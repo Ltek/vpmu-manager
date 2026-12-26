@@ -154,6 +154,36 @@ class Popper(unittest.TestCase):
                 popper.add_game(db, "D:\\Other\\Jaws.vpx", "jaws_102", str(root))
 
 
+class Start(unittest.TestCase):
+    def test_offline_unless_asked(self):
+        self.addCleanup(common.save_json, "settings.json", {})
+        st = app.State()
+        st.data = {"rows": [1]}
+        with mock.patch.object(app, "check") as check, mock.patch.object(vpmu, "installed", return_value={"version": "1"}), \
+                mock.patch.object(app, "update_app") as update, mock.patch.object(selfupdate, "staged", return_value=False):
+            common.save_json("settings.json", {})
+            app.start_work(st, 1, True)
+            self.assertFalse(check.call_args[1]["install"])
+            update.assert_not_called()
+            common.save_json("settings.json", {"check_at_start": "yes"})
+            app.start_work(st, 1, True)
+            self.assertTrue(check.call_args[1]["install"])
+            update.assert_called_once()
+            common.save_json("settings.json", {})
+            with mock.patch.object(vpmu, "installed", return_value={}):  # first run: VPMU still gets installed
+                app.start_work(st, 1, True)
+            self.assertTrue(check.call_args[1]["install"])
+
+    def test_local_check_stays_off_the_internet(self):
+        st = app.State()
+        common.save_json("makers.json", {"entries": makers.parse_stern(STERN)})
+        empty = {"installs": [], "loose_inis": [], "popper": []}
+        with mock.patch.object(vpx, "cached_scan", return_value=empty), mock.patch.object(common, "fetch", side_effect=AssertionError("online")), \
+                mock.patch.object(vpmu, "latest_release", side_effect=AssertionError("online")), mock.patch.object(popper, "find_database", return_value=None):
+            app.check(st, install=False)
+        self.assertEqual(row(st.data["rows"], "Godzilla", "LE")["maker_version"], "1.17.0")
+
+
 class Play(unittest.TestCase):
     def test_starts_vpx_like_popper(self):
         root = TMP / "playvpx"

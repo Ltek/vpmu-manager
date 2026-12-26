@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.26.17
+
+- Starting the app no longer goes online, unless you tick "Check for updates when the app starts" (off by default).
+  The first run still installs VPMU. **Check again** updates VPMU and reads the makers' versions.
+- Changing a setting or installing a table no longer re-reads the makers' pages.
+
 ## v2026.12.26.16
 
 - A **Play** button on Ready tables starts them in VPX 10.9 (with `-PrefPath` for a Unified install).

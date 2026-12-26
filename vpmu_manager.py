@@ -99,10 +99,14 @@ def expected_removed(checks: list[dict[str, str]], states: list[dict[str, Any]])
 
 
 def check(st: State, install: bool = True, force: bool = False, rescan: bool = False) -> str:
-    """The whole round: every VPX 10.9 on the drives, VPMU in each and current, tables, sets and the makers."""
+    """The whole round: every VPX 10.9 on the drives, VPMU in each and current, tables, sets and the makers.
+
+    ``install=False`` stays off the internet: what was last read about releases and makers is used.
+    """
+    online = install
     data: dict[str, Any] = {"when": time.strftime("%Y-%m-%d %H:%M"), "problems": []}
     found = None if rescan else vpx.cached_scan()
-    if found is None or time.time() - (common.DATA / "scan.json").stat().st_mtime > 7 * 86400:
+    if found is None or (online and time.time() - (common.DATA / "scan.json").stat().st_mtime > 7 * 86400):
         st.progress("Searching the drives for Visual Pinball X")
         found = vpx.scan(st.progress)
     chosen = common.settings().get("vpx_dir", "")
@@ -119,7 +123,7 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
         except OSError as exc:
             blocked = f"VPMU could not be installed or updated: {exc}"
     old = st.data.get("vpmu", {})
-    if not release:  # blocked: the latest release is still worth showing
+    if online and not release:  # blocked: the latest release is still worth showing
         try:
             r = vpmu.latest_release()
             release = {"latest": r["version"], "notes": r["notes"], "published": r["published"]}
@@ -152,7 +156,7 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     data.update(checks=expected_removed(checks, states), report="\n\n".join(reports), sets=sets)
 
     st.progress("Reading what VPMU supports")
-    supported = vpmu.supported(version)
+    supported = vpmu.supported(version if online else "")
     known = common.load_json("known.json", {})
     names = [s["set"] for s in supported]
     if known and set(names) - set(known.get("sets", [])):
@@ -160,14 +164,17 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     common.save_json("known.json", {"sets": names, "new": known.get("new", [])})
     data["new_games"] = known.get("new", [])
 
-    st.progress("Reading the makers' pages")
     cached = common.load_json("makers.json", {})
-    entries, failed = makers.read_all(common.fetch)
-    if entries:
-        common.save_json("makers.json", {"entries": entries, "when": data["when"]})
-    else:
-        entries = cached.get("entries", [])
+    entries, failed = cached.get("entries", []), st.data.get("maker_problems", [])
+    if online or not entries:
+        st.progress("Reading the makers' pages")
+        fresh, failed = makers.read_all(common.fetch)
+        if fresh:
+            entries = fresh
+            common.save_json("makers.json", {"entries": entries, "when": data["when"]})
+    data["maker_problems"] = failed
     data["problems"] += failed
+    data["online_when"] = data["when"] if online else st.data.get("online_when", "")
 
     st.progress("Looking at your tables")
     db = popper.find_database(found["popper"])
@@ -412,7 +419,7 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
             if value and not Path(value).is_dir():
                 raise ValueError("There is no such folder.")
             common.set_setting(key, value)
-        elif key in ("keep_downloads", "fetch_parts"):
+        elif key in ("keep_downloads", "fetch_parts", "check_at_start"):
             common.set_setting(key, "yes" if value == "yes" else "")
         elif key == "vpx_dirs":
             common.set_setting(key, sorted(set(common.settings().get(key, []) + ([value] if value else []))))
@@ -424,7 +431,7 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         if key in ("download_folder", "tables_root", "vpx_dirs", "popper_db", "table_folders"):
             for v in value.split(";"):
                 installer.remember_place(v)
-        if key in ("download_folder", "tables_root", "keep_downloads", "fetch_parts"):
+        if key in ("download_folder", "tables_root", "keep_downloads", "fetch_parts", "check_at_start"):
             return {}  # nothing on the computer changes: no new check
         started = st.start("Checking", lambda: check(st, rescan=key == "vpx_dirs") and "")
     else:
@@ -477,6 +484,19 @@ def play(st: State, table: str) -> str:
         raise ValueError(f"Visual Pinball X did not start: {exc}") from exc
     common.log(f"Started {Path(table).stem}")
     return "Starting " + Path(table).stem
+
+
+def start_work(st: State, port: int, first_start: bool) -> str:
+    """What happens when the app opens. Off the internet unless the user asked for checks at start, except to install
+    VPMU where there is none yet (the first run)."""
+    wanted = bool(common.settings().get("check_at_start"))
+    # not after a restart for an update: a copy that failed would otherwise restart for ever
+    if wanted and first_start:
+        said = update_app(st, port)
+        if selfupdate.staged():
+            return said
+    check(st, install=wanted or not vpmu.installed() or not st.data.get("rows"))
+    return ""
 
 
 def make_handler(st: State) -> type[BaseHTTPRequestHandler]:
@@ -540,7 +560,7 @@ def serve(port: int, browser: bool) -> int:
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     print(f"VPMU Manager {VERSION}: {url}", flush=True)
-    st.start("Checking", lambda: check(st) and "")  # hands-off: every start installs or updates VPMU
+    st.start("Checking", lambda: start_work(st, httpd.server_address[1], browser))
     if browser:
         threading.Timer(0.3, lambda: webbrowser.open(url)).start()
     try:
