@@ -24,9 +24,39 @@ SPOOKY_GAMES = {"beetlejuice": "Beetlejuice", "evil_dead": "Evil Dead", "hallowe
                 "texaschainsaw": "Texas Chainsaw Massacre", "ultraman": "Ultraman: Kaiju Rumble!",
                 "alice_cooper": "Alice Cooper's Nightmare Castle", "tna": "Total Nuclear Annihilation",
                 "jetsons": "The Jetsons", "dominos": "Domino's Spectacular Pinball Adventure"}
-# makers whose pages give no version: a link only
+# a maker's page, for rows nothing else gave one
 PAGES = {"American Pinball": "https://americanpinball.com/support/", "Dutch Pinball": "https://dutchpinball.com/support",
-         "Pinball Brothers": "https://www.pinballbrothers.com/support/"}
+         "Pinball Brothers": "https://www.pinballbrothers.com/support/",
+         "Pedretti Gaming": "https://www.pinballremakes.com/downloads/", "Spooky Pinball": SPOOKY,
+         "Chicago Gaming": "https://www.chicago-gaming.com/", "Barrels of Fun": BOF_ALL, "Stern SPIKE 2": STERN}
+DUTCH = "https://dutchpinball.com/games/{}"
+DUTCH_GAMES = {"the-big-lebowski": "The Big Lebowski", "bride-of-pinbot-2-0": "Bride of Pinbot 2.0",
+               "alices-adventures-in-wonderland": "Alice's Adventures in Wonderland"}
+PB = "https://pinballbrothers.freshdesk.com/support/solutions/folders/{}"
+PB_GAMES = {"80000525388": "Alien", "80000701916": "Queen", "80000721281": "ABBA", "80000726819": "Predator"}
+TOTAN = "https://pedrettigaming.freshdesk.com/support/solutions/folders/101000449430"
+
+
+def parse_dutch(page: str, slug: str) -> list[dict[str, Any]]:
+    links = re.findall(r'href="(https://dutchpinball\.com/[^"]+?-v(\d+\.\d+)\.zip)"', page)
+    url, version = max(links, key=lambda x: catalog._vkey(x[1])) if links else ("", "")
+    return [{"maker": "Dutch Pinball", "name": DUTCH_GAMES[slug], "edition": "", "version": version, "url": url,
+             "page": DUTCH.format(slug)}]
+
+
+def parse_pb(page: str, folder: str) -> list[dict[str, Any]]:
+    """The newest "Game Update N" article of a Pinball Brothers game. VPMU builds Alien from the disc image, not from
+    these updates, so no direct download is offered."""
+    versions = re.findall(r">[^<]*Game Update\s+(\d+\.\d+(?:\.\d+)?[A-Z]?)", page, re.I)
+    return [{"maker": "Pinball Brothers", "name": PB_GAMES[folder], "edition": "",
+             "version": max(versions, key=catalog._vkey) if versions else "", "url": "", "page": PB.format(folder)}]
+
+
+def parse_totan(page: str) -> list[dict[str, Any]]:
+    """Pedretti writes 0.9.92 as "0-992" in its update articles' addresses."""
+    found = [f"0.9.{v[1:]}" for v in re.findall(r"how-to-update-game-code-from-[0-9x-]+-0-(9\d\d)\b", page)]
+    return [{"maker": "Pedretti Gaming", "name": "Tales of the Arabian Nights", "edition": "",
+             "version": max(found, key=catalog._vkey) if found else "", "url": "", "page": TOTAN}]
 
 
 def parse_stern(page: str) -> list[dict[str, Any]]:
@@ -100,6 +130,9 @@ def read_all(fetch: Callable[[str], str]) -> tuple[list[dict[str, Any]], list[st
     jobs: list[tuple[str, str, Callable[[str], list[dict[str, Any]]]]] = [
         ("Stern", STERN, parse_stern), ("Spooky", SPOOKY, parse_spooky),
         ("Barrels of Fun", BOF_LAB, parse_bof_labyrinth), ("Barrels of Fun", BOF_ALL, parse_bof_all)]
+    jobs.append(("Pedretti", TOTAN, parse_totan))
+    jobs += [("Dutch Pinball " + DUTCH_GAMES[s], DUTCH.format(s), lambda p, s=s: parse_dutch(p, s)) for s in DUTCH_GAMES]
+    jobs += [("Pinball Brothers " + PB_GAMES[f], PB.format(f), lambda p, f=f: parse_pb(p, f)) for f in PB_GAMES]
     jobs += [("Chicago Gaming " + CHICAGO_GAMES[s], CHICAGO.format(s), lambda p, s=s: parse_chicago(p, s))
              for s in CHICAGO_GAMES]
     entries: list[dict[str, Any]] = []

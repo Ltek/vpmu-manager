@@ -71,71 +71,82 @@ def _verified(release: dict[str, Any], name: str, progress: Progress) -> Path:
     return path
 
 
-def detect(setup: Path) -> tuple[str, list[str]]:
-    """The VPX and settings files VPMU's setup would install for (it installs nothing)."""
-    out = common.DATA / "detect.txt"
-    out.unlink(missing_ok=True)
-    common.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DETECTVPX={out}"], timeout=180)
+def plugin_version(folder: Path) -> str:
+    """The version of VPMU's plugin in ``<folder>/plugins``; empty if it is not there."""
     try:
-        return parse_found(out.read_text(encoding="utf-8", errors="replace"))
+        dirs = [d for d in (folder / "plugins").iterdir() if d.is_dir()]
     except OSError:
-        return "", []
+        return ""
+    for d in dirs:
+        try:
+            cfg = (d / "plugin.cfg").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if re.search(r'(?im)^\s*id\s*=\s*"?VPMU"?\s*$', cfg):
+            m = re.search(r'(?im)^\s*version\s*=\s*"?([^"\r\n]+)', cfg)
+            return m.group(1).strip() if m else "0"
+    return ""
 
 
-def parse_found(text: str) -> tuple[str, list[str]]:
-    lines = text.splitlines()
-    vpx = next((l[4:].strip() for l in reversed(lines) if l.startswith("vpx=")), "")
-    return vpx, [l[4:].strip() for l in lines if l.startswith("ini=")]
+def target_state(target: dict[str, Any]) -> dict[str, Any]:
+    """The VPMU that VPX loads for this settings folder (its program folder first), and where it is turned off."""
+    version = plugin_version(Path(target["app"])) or plugin_version(Path(target["user"]))
+    off = [i for i in target["inis"] if vm_vpx.read_ini(Path(i)).get("plugin.vpmu", {}).get("enable") != "1"]
+    return {**target, "version": version, "off": off}
 
 
-def ensure(progress: Progress, force: bool = False) -> dict[str, Any]:
-    """Hands-off: install or update VPMU to the latest release, unless the user has to do something first."""
+def ensure(all_targets: list[dict[str, Any]], progress: Progress, force: bool = False) -> dict[str, Any]:
+    """Hands-off: VPMU's latest release in every settings folder, turned on in every settings file."""
     progress("Checking VPMU's latest release", -1)
     release = latest_release()
-    have = installed()
-    state = {"latest": release["version"], "installed": have.get("version", ""), "notes": release["notes"],
-             "published": release["published"]}
-    if not force and have and common.version_key(have["version"]) >= common.version_key(release["version"]):
-        return {**state, "done": f"VPMU {have['version']} is up to date."}
+    state = {"latest": release["version"], "notes": release["notes"], "published": release["published"]}
+    if not all_targets:
+        raise common.Blocked("No Visual Pinball X 10.9 with a settings file was found. Install VPX 10.9, start it once "
+                             "and quit it, then press Check again. (The Install tab can point to a folder.)")
+    wanted = common.version_key(release["version"])
+    todo = [t for t in map(target_state, all_targets)
+            if force or t["off"] or common.version_key(t["version"]) < wanted]
+    if not todo:
+        return {**state, "done": f"VPMU {release['version']} is up to date in every VPX 10.9 found."}
     if common.vpx_running():
         raise common.Blocked("Visual Pinball X is running. Close it, then press Check again.")
-    if vm_vpx.user_folder() is None:
-        raise common.Blocked("Start Visual Pinball X 10.9 once and quit it (it makes its settings folder), "
-                             "then press Check again.")
     setup = _verified(release, f"VPMU-{release['tag']}-windows-x64-setup.exe", progress)
-    chosen = common.settings().get("vpx_dir", "")
-    if not have and not chosen:
-        progress("Looking for Visual Pinball X", -1)
-        found, _ = detect(setup)
-        installs = vm_vpx.find_installs([found])
-        common.save_json("installs.json", installs)
-        if len(installs) > 1:
-            raise common.Blocked("More than one VPX 10.9 is on this computer. Pick the one you play with on the Install "
-                                 "tab (VPMU would pick " + (found or "none") + ").")
-    logfile = common.DATA / "vpmu-setup.log"
-    args = [str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={logfile}"]
-    if chosen:
-        args.append(f"/VPXAPP={chosen}")
-    progress(f"Installing VPMU {release['version']}", -1)
-    code, _ = common.run(args, timeout=900)
-    if code != 0:
-        why = ""
-        if logfile.is_file():
-            lines = logfile.read_text(encoding="utf-8", errors="replace").splitlines()
-            why = next((l.split("Not installed:", 1)[1].strip() for l in reversed(lines) if "Not installed:" in l), "")
-        raise common.Blocked(f"VPMU's setup did not finish (code {code}). {why} Its log: {logfile}")
-    common.log(f"Installed VPMU {release['version']}" + (f" (was {have['version']})" if have else ""))
-    return {**state, "installed": release["version"], "done": f"VPMU {release['version']} is installed."}
+    failed = []
+    for n, t in enumerate(todo):
+        logfile = common.DATA / f"vpmu-setup-{n + 1}.log"
+        progress(f"Installing VPMU {release['version']} for {t['user']}", -1)
+        code, _ = common.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={logfile}",
+                              f"/VPXAPP={t['app']}", f"/VPXUSER={t['user']}", "/VPXINI=" + "|".join(t["inis"])],
+                             timeout=900)
+        if code != 0:
+            why = ""
+            if logfile.is_file():
+                lines = logfile.read_text(encoding="utf-8", errors="replace").splitlines()
+                why = next((l.split("Not installed:", 1)[1].strip() for l in reversed(lines) if "Not installed:" in l), "")
+            failed.append(f"{t['user']}: VPMU's setup did not finish (code {code}). {why} Its log: {logfile}")
+        else:
+            common.log(f"Installed VPMU {release['version']} for {t['app']} (settings: {', '.join(t['inis'])})")
+    if failed:
+        raise common.Blocked(" ".join(failed))
+    return {**state, "done": f"VPMU {release['version']} is installed."}
 
 
 # ---------------------------------------------------------------- VPMU's own app
 
-def app(args: list[str], input_text: str = "", timeout: int = 600) -> tuple[int, str]:
+def where(target: dict[str, Any] | None) -> list[str]:
+    if not target:
+        return []
+    out = ["--vpx-app", target["app"], "--vpx-user", target["user"]]
+    for ini in target["inis"]:
+        out += ["--vpx-ini", ini]
+    return out
+
+
+def app(args: list[str], target: dict[str, Any] | None = None, timeout: int = 600) -> tuple[int, str]:
     have = installed()
     if not have:
         raise common.Blocked("VPMU is not installed yet.")
-    chosen = common.settings().get("vpx_dir", "")
-    return common.run([have["exe"], *args] + (["--vpx-app", chosen] if chosen else []), input_text, timeout)
+    return common.run([have["exe"], *args, *where(target)], "", timeout)
 
 
 def parse_games(text: str) -> dict[str, dict[str, str]]:
@@ -154,45 +165,42 @@ def parse_report(text: str) -> dict[str, Any]:
     return {"checks": checks, "head": head, "text": text}
 
 
-def inspect() -> dict[str, Any]:
-    """The VPX in use, its settings files, VPMU's checks and its set status."""
-    out = common.DATA / "found.txt"
-    out.unlink(missing_ok=True)
-    app(["--find-vpx", "--out", str(out)], timeout=180)
-    vpx, inis = parse_found(out.read_text(encoding="utf-8", errors="replace")) if out.is_file() else ("", [])
+def inspect(target: dict[str, Any]) -> dict[str, Any]:
+    """VPMU's own checks and set status for one settings folder."""
     report = common.DATA / "report.txt"
     report.unlink(missing_ok=True)
-    app(["--report", "--out", str(report)])
+    app(["--report", "--out", str(report)], target)
     r = parse_report(report.read_text(encoding="utf-8", errors="replace") if report.is_file() else "")
-    code, games = app(["--games"])
-    return {"vpx": common.settings().get("vpx_dir") or vpx, "inis": inis, **r, "sets": parse_games(games) if code == 0 else {}}
+    code, games = app(["--games"], target)
+    return {**r, "sets": parse_games(games) if code == 0 else {}}
 
 
-def fix(what: str) -> str:
+def fix(what: str, target: dict[str, Any]) -> str:
     if what not in ("enable", "pinmame", "roms", "repair"):
         raise ValueError("Not a VPMU fix: " + what)
     if common.vpx_running():
         raise common.Blocked("Close Visual Pinball X first.")
-    code, text = app(["--fix", what])
+    code, text = app(["--fix", what], target)
     if code != 0:
         raise common.Blocked(text.strip() or "VPMU's fix failed.")
     common.log("VPMU fix: " + what)
     return text.strip()
 
 
-def build_set(source: Path, key: str, may_download: bool, progress: Progress, cancel: threading.Event) -> str:
+def build_set(sources: list[Path], key: str, may_download: bool, progress: Progress, cancel: threading.Event,
+              target: dict[str, Any] | None = None) -> str:
     """Make a ROM set from the game's software with VPMU's own builder (--build)."""
     have = installed()
     if not have:
         raise common.Blocked("VPMU is not installed yet.")
-    args = [have["exe"], "--build", str(source)]
+    args = [have["exe"]]
+    for source in sources:
+        args += ["--build", str(source)]
     if may_download:
         args.append("--download")
     if key:
         args += ["--key-file", "-"]  # through standard input: a key is never written to disk
-    chosen = common.settings().get("vpx_dir", "")
-    if chosen:
-        args += ["--vpx-app", chosen]
+    args += where(target)
     p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          creationflags=common.NO_WINDOW)
     if key:

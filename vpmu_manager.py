@@ -71,44 +71,86 @@ class State:
 
 # ---------------------------------------------------------------- the work
 
-def check(st: State, install: bool = True, force: bool = False) -> str:
-    """The whole round: VPMU installed and current, then what is on the computer and what the makers have."""
+def primary(st: State) -> dict[str, Any] | None:
+    """The settings folder ROMs are added for: the chosen VPX's, else the settings file VPX wrote last."""
+    found = st.data.get("targets", [])
+    if not found:
+        return None
+    chosen = common.settings().get("vpx_dir", "")
+    if chosen:
+        return next((t for t in found if Path(t["app"]) == Path(chosen)), found[0])
+    return max(found, key=lambda t: max((Path(i).stat().st_mtime for i in t["inis"] if Path(i).is_file()), default=0))
+
+
+def merge_sets(into: dict[str, Any], more: dict[str, Any]) -> None:
+    for name, info in more.items():
+        have = into.get(name)
+        if have is None or have["status"] == "Missing" or info["status"] == "Ready":
+            into[name] = info
+
+
+def check(st: State, install: bool = True, force: bool = False, rescan: bool = False) -> str:
+    """The whole round: every VPX 10.9 on the drives, VPMU in each and current, tables, sets and the makers."""
     data: dict[str, Any] = {"when": time.strftime("%Y-%m-%d %H:%M"), "problems": []}
-    blocked = ""
+    found = None if rescan else vpx.cached_scan()
+    if found is None or time.time() - (common.DATA / "scan.json").stat().st_mtime > 7 * 86400:
+        st.progress("Searching the drives for Visual Pinball X")
+        found = vpx.scan(st.progress)
+    chosen = common.settings().get("vpx_dir", "")
+    all_targets = vpx.targets(found["installs"], chosen)
+
+    blocked, done = "", "Checked."
     release: dict[str, Any] = {}
     if install:
         try:
-            release = vpmu.ensure(st.progress, force)
+            release = vpmu.ensure(all_targets, st.progress, force)
+            done = release["done"]
         except common.Blocked as exc:
             blocked = str(exc)
         except OSError as exc:
-            blocked = f"VPMU's release could not be fetched: {exc}"
-    have = vpmu.installed()
-    version = release.get("latest") or st.data.get("vpmu", {}).get("latest", "")
-    data["vpmu"] = {"installed": have.get("version", ""), "latest": version, "blocked": blocked,
-                    "notes": release.get("notes", st.data.get("vpmu", {}).get("notes", "")),
-                    "published": release.get("published", st.data.get("vpmu", {}).get("published", ""))}
-
-    st.progress("Reading Visual Pinball X, its settings and VPMU's checks")
-    found: dict[str, Any] = {"vpx": "", "inis": [], "checks": [], "head": {}, "sets": {}, "text": ""}
-    if have:
+            blocked = f"VPMU could not be installed or updated: {exc}"
+    old = st.data.get("vpmu", {})
+    if not release:  # blocked: the latest release is still worth showing
         try:
-            found = vpmu.inspect()
-            off = any(c["id"] == "enable" and c["level"].lower() != "ok" for c in found["checks"])
-            if off and install and not common.vpx_running():  # hands-off: on in every settings file
-                vpmu.fix("enable")
-                found = vpmu.inspect()
+            r = vpmu.latest_release()
+            release = {"latest": r["version"], "notes": r["notes"], "published": r["published"]}
+        except (OSError, ValueError, KeyError):
+            pass
+    version = release.get("latest") or old.get("latest", "")
+    states = [vpmu.target_state(t) for t in all_targets]
+    have = sorted({t["version"] for t in states if t["version"]}, key=common.version_key)
+    data["vpmu"] = {"installed": have[0] if have else "", "latest": version, "blocked": blocked,
+                    "notes": release.get("notes", old.get("notes", "")),
+                    "published": release.get("published", old.get("published", ""))}
+    data.update(installs=found["installs"], loose_inis=found["loose_inis"], targets=states,
+                folders=vpx.folders(all_targets), popper_dbs=found["popper"])
+
+    checks: list[dict[str, str]] = []
+    sets: dict[str, Any] = {}
+    reports: list[str] = []
+    for t in states:
+        if not t["version"] or not vpmu.installed():
+            continue
+        st.progress(f"Asking VPMU to check {t['user']}")
+        try:
+            r = vpmu.inspect(t)
         except (common.Blocked, OSError) as exc:
-            data["problems"].append(f"VPMU's app could not be asked: {exc}")
-    user = vpx.user_folder()
-    inis = found["inis"] or ([str(user / "VPinballX.ini")] if user else [])
-    vpx_dir = found["vpx"] or common.settings().get("vpx_dir", "")
-    installs = common.load_json("installs.json", [])
-    data.update(vpx=vpx_dir, inis=inis, checks=found["checks"], report=found["text"], installs=installs,
-                folders=vpx.folders(vpx_dir, inis), settings_folder=str(user or ""))
+            data["problems"].append(f"VPMU's app could not be asked about {t['user']}: {exc}")
+            continue
+        checks += [{**c, "user": t["user"]} for c in r["checks"]]
+        reports.append(r["text"])
+        merge_sets(sets, r["sets"])
+    data.update(checks=checks, report="\n\n".join(reports), sets=sets)
 
     st.progress("Reading what VPMU supports")
     supported = vpmu.supported(version)
+    known = common.load_json("known.json", {})
+    names = [s["set"] for s in supported]
+    if known and set(names) - set(known.get("sets", [])):
+        known["new"] = [s["title"] for s in supported if s["set"] not in known["sets"]]
+    common.save_json("known.json", {"sets": names, "new": known.get("new", [])})
+    data["new_games"] = known.get("new", [])
+
     st.progress("Reading the makers' pages")
     cached = common.load_json("makers.json", {})
     entries, failed = makers.read_all(common.fetch)
@@ -119,20 +161,32 @@ def check(st: State, install: bool = True, force: bool = False) -> str:
     data["problems"] += failed
 
     st.progress("Looking at your tables")
-    db = popper.find_database()
+    db = popper.find_database(found["popper"])
     folders = [Path(f["path"]) for f in data["folders"] if f["kind"] == "Tables"]
     folders += [Path(p) for p in common.settings().get("table_folders", [])]
-    known = {s["set"] for s in supported}
-    data["tables"] = tables.find_tables(folders, known)
+    data["tables"] = tables.find_tables(folders, set(names))
     data["popper"] = str(db or "")
-    data["popper_games"] = sorted(popper.games(db) or []) if db else None
-    data["rows"] = catalog.build(supported, entries)
-    data["sets"] = found["sets"]
+    games = popper.games(db)
+    data["popper_games"] = None if games is None else sorted(games)
+    data["emulators"] = []
+    if db:
+        for inst in found["installs"]:
+            data["emulators"].append(popper.emulator_status(db, popper.layout_for(inst, tables_folder(inst, data))))
+    data["rows"] = catalog.build(supported, entries, makers.PAGES)
     st.data = data
     common.save_json("last-check.json", data)
     if blocked:
         raise common.Blocked(blocked)
-    return release.get("done", "Checked.")
+    return done
+
+
+def tables_folder(install: dict[str, Any], data: dict[str, Any]) -> str:
+    """Of this install's Tables folders, the one with the most tables."""
+    mine = vpx.folders(vpx.targets([install]))
+    options = [f["path"] for f in mine if f["kind"] == "Tables"]
+    paths = [Path(t["path"]) for t in data.get("tables", [])]
+    return max(options, key=lambda o: (sum(vpx.under(p, o) for p in paths), sum(1 for _ in Path(o).glob("*/*.vpx"))),
+               default="")
 
 
 def audited(st: State) -> list[dict[str, Any]]:
@@ -150,13 +204,17 @@ def find_row(st: State, mark_id: str) -> dict[str, Any]:
     raise ValueError("That table is not in the list any more; press Check again.")
 
 
-def add_rom(st: State, mark_id: str, source: str, key: str, may_download: bool) -> str:
-    """Build the row's ROM set from the user's file, or from the maker's download when it is VPMU's version."""
-    row = find_row(st, mark_id)
+def title(row: dict[str, Any]) -> str:
+    return f"{row.get('name', '')} {row.get('edition', '')}".strip()
+
+
+def build_rom(st: State, row: dict[str, Any], source: str, key: str, may_download: bool) -> None:
+    """Build the row's ROM set from the user's files, or from the maker's download when it is VPMU's version."""
     if source:
-        path = Path(source.strip().strip('"'))
-        if not path.exists():
-            raise common.Blocked(f"There is no file {path}")
+        paths = [Path(p.strip().strip('"')) for p in source.split(";") if p.strip()]
+        for p in paths:
+            if not p.exists():
+                raise common.Blocked(f"There is no file {p}")
     else:
         url = row.get("url", "")
         versions = {s["version"] for s in row.get("sets", [])}
@@ -167,24 +225,21 @@ def add_rom(st: State, mark_id: str, source: str, key: str, may_download: bool) 
             raise common.Blocked(f"The maker's download is {row.get('maker_version') or 'a version not stated'}, and "
                                  f"VPMU supports {', '.join(sorted(versions))}. It would not run, so it was not "
                                  "downloaded. If you have the supported version, give its path here.")
-        path = common.download(url, common.DOWNLOADS / "software" / common.file_name(url), st.progress, st.cancel)
+        path = common.download(url, common.DOWNLOADS / "software" / common.final_name(url), st.progress, st.cancel)
         if path.suffix.lower() == ".zip" and "BOF_" in path.name:
             with zipfile.ZipFile(path) as z:
                 name = next((n for n in z.namelist() if n.rsplit("/", 1)[-1].lower() == "lab.fun"), "")
                 if name:
-                    target = path.parent / "lab.fun"
-                    target.write_bytes(z.read(name))
-                    path = target
+                    (path.parent / "lab.fun").write_bytes(z.read(name))
+                    path = path.parent / "lab.fun"
+        paths = [path]
     st.progress("Building the ROM set")
-    result = vpmu.build_set(path, key, may_download, st.progress, st.cancel)
-    common.log(f"Added the ROM set for {row.get('name', '')} {row.get('edition', '')} from {path.name}")
-    check(st, install=False)
-    return result
+    vpmu.build_set(paths, key, may_download, st.progress, st.cancel, primary(st))
+    common.log(f"Added the ROM set for {title(row)} from {', '.join(p.name for p in paths)}")
 
 
-def add_popper(st: State, mark_id: str) -> str:
-    row = find_row(st, mark_id)
-    db = popper.find_database()
+def to_popper(st: State, row: dict[str, Any]) -> list[str]:
+    db = popper.find_database(st.data.get("popper_dbs", []))
     if db is None:
         raise common.Blocked("PinUP Popper's database was not found. Give its path on the Install tab.")
     have = set(st.data.get("popper_games") or [])
@@ -193,11 +248,69 @@ def add_popper(st: State, mark_id: str) -> str:
         if Path(table).name.lower() in have:
             continue
         sets = next((t["sets"] for t in st.data.get("tables", []) if t["path"] == table), [""])
-        done.append(popper.add_game(db, table, sets[0], st.data.get("vpx", "")))
+        inst = next((e["install"] for e in st.data.get("emulators", [])), "")
+        done.append(popper.add_game(db, table, sets[0], inst))
     for text in done:
         common.log(text)
+    return done
+
+
+def add_tables(st: State, ids: list[str], source: str, key: str, may_download: bool) -> str:
+    """For each chosen table: its ROM set (if missing), then into Popper (if its .vpx is there)."""
+    results = []
+    for n, mark_id in enumerate(ids):
+        if st.cancel.is_set():
+            break
+        row = find_row(st, mark_id)
+        said = []
+        try:
+            if row.get("sets") and (source or "not_installed" in row["flags"] or "needs_rom" in row["flags"]
+                                    or "update" in row["flags"] or "problem" in row["flags"]):
+                st.progress(f"{title(row)} ({n + 1} of {len(ids)})")
+                build_rom(st, row, source, key, may_download)
+                said.append("ROM set added")
+            if not row["tables"]:
+                said.append("no table (.vpx) yet: get it, then press Check again and add it to Popper")
+            elif st.data.get("popper"):
+                said += to_popper(st, row) or ["already in Popper"]
+        except (common.Blocked, OSError) as exc:
+            said.append(str(exc))
+        results.append(f"{title(row)}: {'; '.join(said) or 'nothing to do'}.")
+    for text in results:
+        common.log(text)
     check(st, install=False)
-    return " ".join(done) or "Already in Popper."
+    return " ".join(results)
+
+
+def add_emulator(st: State, install_dir: str) -> str:
+    db = popper.find_database(st.data.get("popper_dbs", []))
+    inst = next((i for i in st.data.get("installs", []) if i["dir"] == install_dir), None)
+    if db is None or inst is None:
+        raise common.Blocked("Press Check again first.")
+    message = popper.add_emulator(db, popper.layout_for(inst, tables_folder(inst, st.data)))
+    common.log(message)
+    check(st, install=False)
+    return message
+
+
+def fix(st: State, what: str, user: str) -> str:
+    target = next((t for t in st.data.get("targets", []) if t["user"] == user), None) or primary(st)
+    if target is None:
+        raise common.Blocked("Press Check again first.")
+    vpmu.fix(what, target)
+    check(st, install=False)
+    return "Fixed."
+
+
+def report_text(st: State) -> str:
+    parts = [f"VPMU Manager {VERSION}, checked {st.data.get('when', '')}",
+             json.dumps({k: st.data.get(k) for k in ("vpmu", "installs", "loose_inis", "targets", "emulators",
+                                                     "popper", "problems")}, indent=1),
+             st.data.get("report", "")]
+    parts += [f"--- {f.name}\n" + f.read_text(encoding="utf-8", errors="replace")[-20000:]
+              for f in sorted(common.DATA.glob("*.log"))]
+    parts.append("--- history\n" + "\n".join(f"{h['when']} {h['text']}" for h in common.load_json("history.json", [])))
+    return "\n\n".join(parts)
 
 
 def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -211,6 +324,8 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
             job = dict(st.job)
         return {"job": job, "data": d, "rows": audited(st), "history": common.load_json("history.json", [])[-100:],
                 "settings": common.settings(), "version": VERSION}
+    if path == "/api/report":
+        return {"text": report_text(st)}
     if path == "/api/mark":
         marks = common.load_json("marks.json", {})
         mark = marks.setdefault(str(body["id"]), {})
@@ -227,33 +342,39 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
     if path == "/api/stop":
         st.stop.set()
         return {}
-    text = {k: str(body.get(k) or "") for k in ("id", "source", "key", "what", "value")}
+    text = {k: str(body.get(k) or "") for k in ("source", "key", "what", "value", "user", "install")}
+    ids = [str(i) for i in body.get("ids") or []][:200]
     if path == "/api/check":
         started = st.start("Checking", lambda: check(st))
+    elif path == "/api/scan":
+        started = st.start("Searching the drives", lambda: check(st, rescan=True))
     elif path == "/api/repair":
         started = st.start("Installing VPMU again", lambda: check(st, force=True))
     elif path == "/api/fix":
-        started = st.start("Fixing", lambda: (vpmu.fix(text["what"]), check(st, install=False))[0])
-    elif path == "/api/add-rom":
-        started = st.start("Adding the ROM set",
-                           lambda: add_rom(st, text["id"], text["source"], text["key"], bool(body.get("may_download"))))
-    elif path == "/api/popper":
-        started = st.start("Adding to Popper", lambda: add_popper(st, text["id"]))
+        started = st.start("Fixing", lambda: fix(st, text["what"], text["user"]))
+    elif path == "/api/add":
+        if not ids or (text["source"] or text["key"]) and len(ids) != 1:
+            raise ValueError("Choose one table for your own file or key, or one or more without.")
+        started = st.start("Adding", lambda: add_tables(st, ids, text["source"], text["key"],
+                                                        bool(body.get("may_download"))))
+    elif path == "/api/emulator":
+        started = st.start("Adding the Popper emulator", lambda: add_emulator(st, text["install"]))
     elif path == "/api/setting":
         key, value = text["what"], text["value"].strip().strip('"')
-        if key == "vpx_dir" and value and not vpx.install_in(Path(value)):
+        if key in ("vpx_dir", "vpx_dirs") and value and not vpx.install_in(Path(value)):
             raise ValueError("That folder holds no 64-bit Visual Pinball X 10.9 or newer.")
         if key == "popper_db" and value and not Path(value).is_file():
             raise ValueError("There is no such file.")
         if key == "table_folders":
             common.set_setting(key, [v.strip() for v in value.split(";") if v.strip()])
+        elif key == "vpx_dirs":
+            common.set_setting(key, sorted(set(common.settings().get(key, []) + ([value] if value else []))))
         elif key in ("vpx_dir", "popper_db"):
             common.set_setting(key, value)
         else:
             raise ValueError("Unknown setting.")
         common.log(f"Setting changed: {key}")
-        # a newly picked VPX is installed into at once
-        started = st.start("Checking", lambda: check(st, force=key == "vpx_dir" and bool(value)))
+        started = st.start("Checking", lambda: check(st, rescan=key == "vpx_dirs"))
     else:
         raise ValueError("Unknown request.")
     if not started:

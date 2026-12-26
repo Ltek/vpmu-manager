@@ -1,5 +1,17 @@
 # Changelog
 
+## v2026.12.26.2
+
+Not yet run on a Windows cabinet.
+
+- Searches every fixed drive for VPX 10.9, including Unified installs and `-PrefPath` / `-Ini` settings (batch files,
+  shortcuts, Popper launch scripts), and installs VPMU and turns it on for every settings folder found.
+- PinUP Popper: adds or repairs the "Visual Pinball X 10.9" emulator and its launch scripts the way the VPX Migration
+  Wizard does (with a fix for program paths that have spaces).
+- One button, or a selection of tables: download, build the ROM set, add to Popper.
+- Maker versions and links for Dutch Pinball, Pinball Brothers and Pedretti; a maker link on every supported row.
+- MOD rows open and close; new games are listed after a VPMU release; save or copy a troubleshooting report.
+
 ## v2026.12.26.1
 
 First build. Not yet run on a Windows cabinet.

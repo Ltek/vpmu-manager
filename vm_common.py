@@ -82,6 +82,13 @@ def file_name(url: str) -> str:
     return name or "download.bin"
 
 
+def final_name(url: str) -> str:
+    """The file's name after redirects (Chicago Gaming's links all end in /latest)."""
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": AGENT})
+    with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 - https, checked again by download()
+        return file_name(r.geturl())
+
+
 def download(url: str, dest: Path, progress: Callable[[str, float], None] | None = None,
              cancel: threading.Event | None = None) -> Path:
     """HTTPS download to ``dest``; goes on where an interrupted one left off, and checks the size."""

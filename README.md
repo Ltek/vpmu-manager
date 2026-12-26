@@ -11,20 +11,30 @@ in your browser.
 1. Start Visual Pinball X 10.9 once and quit it, if you never have.
 2. Unzip anywhere and double-click **`run_manager.bat`**.
 
-That is all. The app installs the latest VPMU and turns it on, and at every later start it updates VPMU and itself. It
-stops to ask only when Visual Pinball X is running, was never started, or there is more than one 10.9 install.
+That is all. The app searches every drive for VPX 10.9 (default and Unified layouts, `-PrefPath` and `-Ini` settings),
+installs the latest VPMU for each settings folder and turns it on in every settings file. At every later start it updates
+VPMU and itself. It stops only when Visual Pinball X is running or was never started. The first search of large drives
+takes a few minutes. An old copy of VPX 10.9 that has its own settings folder gets VPMU too.
 
 ## Tabs
 
-- **Install**: the VPX 10.9 in use, its settings files and folders, and PinUP Popper's database.
-- **Updates & Maintenance**: installed and latest VPMU, release notes, VPMU's own checks with fixes, repair, history.
-- **Tables**: every table VPMU supports and the makers' titles it does not, with your ROM version, VPMU's and the
-  maker's latest. Filter chips show and hide them by status. Click a row to download the maker's software, add the ROM
-  set, add the table to Popper, mark it Do Not Track or Hide it.
+- **Install**: every VPX 10.9 found, with its settings folders and files, VPMU in each, and all their folders. PinUP
+  Popper: adds or repairs the "Visual Pinball X 10.9" emulator and launch scripts, as the
+  [VPX Migration Wizard](https://github.com/Ltek/vpx-migration-wizard) does, after a database backup.
+- **Updates & Maintenance**: installed and latest VPMU, new games, release notes, VPMU's own checks with fixes, repair,
+  a troubleshooting report, history.
+- **Tables**: every table VPMU supports and makers' titles it does not, with your ROM version, VPMU's and the maker's
+  latest. Filter chips show and hide them by status. **Add this table** (or **Add selected**) downloads the maker's
+  software, builds the ROM set and adds the table to Popper. Mark tables Do Not Track or Hide them, and keep notes.
+
+Versions and direct downloads come from the makers' own pages where they give them. American Pinball, Pedretti's
+FunHouse and Whirlwind kits, and some others give a link only. The "No VPMU support" list covers Stern, Spooky, Dutch,
+Pinball Brothers and Barrels of Fun; it does not list American Pinball's or Chicago Gaming's other titles.
 
 ## What you supply
 
-No ROMs, game software, keys or tables come with VPMU or this app. Maker software is downloaded only for a table you
+No ROMs, game software, keys or tables come with VPMU or this app. The Big Lebowski also needs a zip of the machine's
+game folder, and Alien the maker's disc image. Maker software is downloaded only for a table you
 choose, and the app itself downloads it only when its version is one VPMU supports. Encrypted updates need your key,
 which is used for that build and not saved. Get `.vpx` tables yourself.
 
@@ -36,4 +46,4 @@ Run `run_manager_console.bat`. History and logs are in the `data` folder.
 
 [VPMU](https://github.com/VPMUnleashed/vpmu) by VPMUnleashed does the emulation, its own setup does the install and its
 app builds the ROM sets. The `.vpx` reader is from [sharkusk/vpx109-migrator](https://github.com/sharkusk/vpx109-migrator)
-(MIT). Not affiliated with VPMUnleashed or any pinball maker.
+(MIT); the Popper and layout code is the VPX Migration Wizard's. Not affiliated with VPMUnleashed or any pinball maker.

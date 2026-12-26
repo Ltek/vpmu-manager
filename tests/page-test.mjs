@@ -27,5 +27,5 @@ for (const c of ['nosupport', 'dnt', 'hidden']) ui.chip(c, true);
 console.log('with every chip on:', count());
 ui.chip('not_installed', false); console.log('without "Not installed":', count());
 const first = ui.state().rows.find(r => r.flags.includes('needs_rom'));
-ui.open(first.mark_id); console.log('detail:', first.name, first.flags.join(','), view().includes('Add ROM'), first.issues);
+ui.open(first.mark_id); console.log('detail:', first.name, first.flags.join(','), view().includes('Add this table'), first.issues);
 console.log('job:', ui.state().job.error || ui.state().job.done);

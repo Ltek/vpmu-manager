@@ -70,7 +70,8 @@ def _row_id(name: str, edition: str) -> str:
     return key(name) + ("|" + edition.lower() if edition else "")
 
 
-def build(supported: list[dict[str, Any]], makers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def build(supported: list[dict[str, Any]], makers: list[dict[str, Any]],
+          pages: dict[str, str] | None = None) -> list[dict[str, Any]]:
     """Rows for the Tables tab. ``makers``: [{maker, name, edition, version, url, page}] from vm_makers."""
     rows: dict[str, dict[str, Any]] = {}
 
@@ -113,6 +114,7 @@ def build(supported: list[dict[str, Any]], makers: list[dict[str, Any]]) -> list
                 row["note"] = f"Same software as {le['name']} LE"
         _take(rows[rid], m)
     for r in rows.values():
+        r["page"] = r["page"] or (pages or {}).get(r["maker"], "")
         r["sets"].sort(key=lambda s: _vkey(s["version"]))
         r["vpmu_version"] = r["sets"][-1]["version"] if r["sets"] else ""
     return sorted(rows.values(), key=lambda r: (key(r["name"]), r["edition"]))

@@ -8,25 +8,85 @@ from __future__ import annotations
 import ntpath
 import os
 import sqlite3
-import string
 import time
 from pathlib import Path
 from typing import Any
 
 import vm_common as common
+import vpx109_layout as lay
+import vpx109_popper as wizard
 
 
-def find_database() -> Path | None:
+def find_database(scanned: list[str] = ()) -> Path | None:
+    """The one the user named, else the first the drive search found (PinUPSystem first)."""
     chosen = common.settings().get("popper_db")
     if chosen:
         return Path(chosen) if Path(chosen).is_file() else None
-    if common.WINDOWS:
-        for letter in string.ascii_uppercase[2:]:
-            for base in ("PinUPSystem", "vPinball\\PinUPSystem", "Pinball\\PinUPSystem"):
-                p = Path(f"{letter}:\\{base}\\PUPDatabase.db")
-                if p.is_file():
-                    return p
-    return None
+    found = [Path(p) for p in scanned if Path(p).is_file()]
+    found.sort(key=lambda p: (p.parent.name.lower() != "pinupsystem", len(str(p))))
+    return found[0] if found else None
+
+
+def layout_for(install: dict[str, Any], tables: str) -> lay.Vpx109Layout:
+    """The Wizard's layout for this install: Unified when it runs with -PrefPath, else the default (%APPDATA%) one."""
+    pref = next((t["user"] for t in install["targets"] if "PrefPath" in t["why"]), "")
+    if pref:
+        return lay.layout_from_values(install["dir"], pref, tables)
+    return lay.layout_from_values(install["dir"], lay.APPDATA_VALUE, tables)
+
+
+def emulator_status(db: Path, layout: lay.Vpx109Layout) -> dict[str, Any]:
+    """Whether Popper has an emulator that starts this VPX 10.9, and what is wrong with its launch scripts."""
+    out: dict[str, Any] = {"install": layout.root, "name": "", "issues": [], "can_add": False, "changes": [],
+                           "manual": "", "launch_line": layout.launch_line()}
+    try:
+        con = _open(db)
+        try:
+            rows = emulators(con)
+        finally:
+            con.close()
+    except sqlite3.Error as exc:
+        out["manual"] = f"Popper's database could not be read ({exc})."
+        return out
+    exe_dir = _norm(layout.root)
+
+    def runs(e: dict[str, Any]) -> bool:
+        text = " ".join(str(v) for k, v in e.items() if "script" in k.lower()).lower()
+        if _norm(str(e.get("EmuLaunchDir") or "")) == exe_dir:
+            return "vpinball" in (text + str(e.get("EmuName", ""))).lower()
+        return (layout.root.lower() + "\\vpinballx") in text
+
+    ours = next((e for e in rows if runs(e)), None) or next((e for e in rows if e.get("EmuName") == wizard.EMU_NAME), None)
+    if ours:
+        out["name"] = str(ours.get("EmuName"))
+        for col, value in ours.items():
+            if "script" in col.lower() and "vpinballx" in str(value or "").lower():
+                out["issues"] += [f"{col}: {i}" for i in wizard.script_issues(str(value), layout)]
+    if not ours or (out["issues"] and out["name"] == wizard.EMU_NAME):
+        plan = wizard.plan_popper(db, layout, _media(db))
+        out["can_add"] = plan.can_auto
+        out["changes"] = [{"column": c, "before": b, "after": a} for c, b, a in plan.changes]
+        if not plan.can_auto:
+            out["manual"] = f"{plan.reason}. Add it in Popper's setup; it starts a table with: {layout.launch_line()}"
+    return out
+
+
+def _media(db: Path) -> str:
+    media = db.parent / "POPMedia" / "Visual Pinball X"
+    return str(media) if media.is_dir() else ""
+
+
+def add_emulator(db: Path, layout: lay.Vpx109Layout) -> str:
+    """Add (or repair) the "Visual Pinball X 10.9" emulator and its launch scripts, as the VPX Migration Wizard does."""
+    if not Path(layout.exe).is_file():
+        raise common.Blocked(f"{layout.exe} is not there; the Wizard's Popper setup starts that program.")
+    if not layout.tables:
+        raise common.Blocked("No Tables folder was found for this VPX.")
+    try:
+        _, message = wizard.apply_popper(wizard.plan_popper(db, layout, _media(db)))
+    except OSError as exc:
+        raise common.Blocked(str(exc)) from exc
+    return message.split(" Then move")[0]
 
 
 def _open(db: Path, write: bool = False) -> sqlite3.Connection:
@@ -62,7 +122,7 @@ def emulator_for(con: sqlite3.Connection, table: str, vpx_dir: str) -> tuple[dic
         fits.append((score, e, table.replace("/", "\\")[len(folder) + 1:]))
     if not fits:
         raise common.Blocked(f"No Visual Pinball X emulator in Popper has a games folder holding {table}. "
-                             "Add a VPX 10.9 emulator in Popper (the VPX Migration Wizard does this), then try again.")
+                             "Add the 10.9 emulator on the Install tab, then try again.")
     best = max(f[0] for f in fits)
     top = [f for f in fits if f[0] == best]
     if len(top) > 1:
@@ -85,20 +145,6 @@ def games(db: Path | None) -> set[str] | None:
         return None
 
 
-def backup(db: Path) -> Path:
-    dest = db.with_name(f"{db.name}.vpmu-manager-{time.strftime('%Y%m%d-%H%M%S')}.bak")
-    src = _open(db)
-    out = sqlite3.connect(dest)
-    try:
-        src.backup(out)
-        if out.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-            raise common.Blocked("The copy of Popper's database is not sound; nothing was changed.")
-    finally:
-        out.close()
-        src.close()
-    return dest
-
-
 def add_game(db: Path, table: str, rom: str, vpx_dir: str) -> str:
     if common.popper_running():
         raise common.Blocked("Close PinUP Popper first.")
@@ -119,7 +165,7 @@ def add_game(db: Path, table: str, rom: str, vpx_dir: str) -> str:
     for c, (kind, notnull, default) in cols.items():
         if notnull and default is None and c not in values and c != "GameID":
             values[c] = 0 if "INT" in str(kind).upper() else ""
-    saved = backup(db)
+    saved = wizard.backup_database(db)
     con = _open(db, write=True)
     try:
         with con:
