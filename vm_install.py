@@ -127,6 +127,7 @@ def place_table(source: Path, folder: Path) -> list[str]:
 
 def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, popper_db: str) -> dict[str, Any]:
     """``want``: {game (row id), folder, vpx, rom, software (";" list), key}; blank is "I do not have it".
+    Edits to the steps: ``target`` (another table folder) and ``popper`` ("no": leave Popper alone).
 
     Returns the steps in words, what stands in the way, and what ``run`` needs.
     """
@@ -194,6 +195,14 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         inside = vpx.suffix.lower() == ".vpx" and vpx.parent.name.lower() == stem.lower()
         folder = vpx.parent if inside else Path(tables_root) / stem
 
+    target = normal(str(want.get("target") or ""))
+    if target:  # the user's own choice of table folder
+        folder = Path(target)
+        if not folder.is_absolute() or folder.is_file():
+            problems.append(f"The table folder has to be a full path to a folder: {folder}")
+            return out
+    add_to_popper = bool(popper_db) and str(want.get("popper") or "") != "no"
+
     # the ROM set
     rom_set, build, download = "", [], ""
     if rom is not None:
@@ -252,10 +261,10 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
                      f"Put {rom_set or 'the set'} in {folder / 'pinmame' / 'roms'}")
         if not any(folder.glob("*.vpx")) and vpx is None:
             steps.append("The folder has no .vpx yet: add the table to Popper once it does")
-        elif popper_db:
+        elif add_to_popper:
             steps.append("Add the table to PinUP Popper")
     steps.append("Have VPMU check the set")
-    out.update(ok=not problems, game_id=item["id"], game=name, set=rom_set, wanted=wanted, folder=str(folder or ""), vpx=str(vpx or ""),
+    out.update(ok=not problems, game_id=item["id"], popper=add_to_popper, game=name, set=rom_set, wanted=wanted, folder=str(folder or ""), vpx=str(vpx or ""),
                rom=str(rom or ""), software=[str(p) for p in build], download=download, sets=sorted(versions))
     return out
 
@@ -333,7 +342,7 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         table = next(iter(sorted(folder.glob("*.vpx"), key=lambda f: f.stat().st_mtime, reverse=True)), None)
         if table is None:
             said.append("the folder has no .vpx yet")
-        elif popper_db is not None and table.name.lower() not in have_popper:
+        elif p["popper"] and popper_db is not None and table.name.lower() not in have_popper:
             try:
                 said.append(popper.add_game(popper_db, str(table), p["set"], vpx_dir))
             except common.Blocked as exc:

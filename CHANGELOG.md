@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.26.15
+
+- Install a new table: "Plan" is now "Steps". The table folder can be changed, and adding to Popper switched off.
+
 ## v2026.12.26.14
 
 - Install a new table: the table file decides the edition. Choosing LE for a table that runs the Pro code (or the

@@ -154,6 +154,18 @@ def games(db: Path | None) -> set[str] | None:
         return None
 
 
+def check_folder(db: Path, table: str, vpx_dir: str) -> None:
+    """Raises Blocked when no VPX emulator in Popper has a games folder holding this table."""
+    try:
+        con = _open(db)
+        try:
+            emulator_for(con, table, vpx_dir)
+        finally:
+            con.close()
+    except sqlite3.Error as exc:
+        raise common.Blocked(f"Popper's database could not be read ({exc}).") from exc
+
+
 def add_game(db: Path, table: str, rom: str, vpx_dir: str) -> str:
     if common.popper_running():
         raise common.Blocked("Close PinUP Popper first.")

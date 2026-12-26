@@ -485,6 +485,23 @@ class Install(unittest.TestCase):
         self.assertIn("runs Deadpool Pro (dpool_116), not Deadpool LE", p["steps"][0])
         self.assertNotIn("not Deadpool", " ".join(p["problems"]))
 
+    def test_edited_folder_and_no_popper(self):
+        vpx_file = self.table(self.dir / "Downloads")
+        other = self.dir / "Elsewhere" / "My Godzilla"
+        rom = self.dir / "godzilla_117h.zip"
+        rom.write_bytes(b"x")
+        p = installer.plan({"vpx": str(vpx_file), "rom": str(rom), "target": str(other), "popper": "no"}, self.rows,
+                           str(self.root), "C:/PUPDatabase.db")
+        self.assertEqual((p["folder"], p["popper"]), (str(other), False))
+        self.assertNotIn("Add the table to PinUP Popper", p["steps"])
+        with mock.patch.object(installer.popper, "add_game") as add:
+            installer.run(p, "", lambda *a: None, threading.Event(), None, Path("db"), set(), "")
+        add.assert_not_called()
+        self.assertTrue((other / "pinmame" / "roms" / "godzilla_117h.zip").is_file())
+        self.assertTrue((other / vpx_file.name).is_file())
+        yes = installer.plan({"vpx": str(vpx_file), "rom": str(rom)}, self.rows, str(self.root), "C:/PUPDatabase.db")
+        self.assertTrue(yes["popper"] and "Add the table to PinUP Popper" in yes["steps"])
+
     def test_what_stands_in_the_way(self):
         self.assertIn("Choose the game", " ".join(self.plan()["problems"]))
         other = self.table(self.dir / "o", "Other", "mm_109c")

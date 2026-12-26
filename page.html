@@ -149,8 +149,8 @@ function setupView(d){
 const HAVE=[['folder','A table folder','Its folder under Tables',null],['vpx','A table file','The .vpx, or a ZIP holding it',['.vpx','.zip']],
  ['rom','A ROM set','The <set>.zip VPMU can already use',['.zip','.7z']],['software','A maker download','What you downloaded from the maker',['*']]];
 const items=()=>S.rows.flatMap(r=>[r,...r.mods.map(m=>({...m,maker:r.maker,label:r.name+' '+r.edition+' ('+m.name+')'}))]).filter(x=>x.sets&&x.sets.length);
-function newWizard(game){W={game:game||'',have:{},path:{},key:'',plan:null};open=null;render(true)}
-const want=()=>Object.assign({game:W.game,key:W.key},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
+function newWizard(game){W={game:game||'',have:{},path:{},key:'',target:'',popper:true,plan:null};open=null;render(true)}
+const want=()=>Object.assign({game:W.game,key:W.key,target:W.target,popper:W.popper?'':'no'},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
 async function replan(){if(!W)return;const w=W,r=await api('/api/plan',want());if(w===W){W.plan=r;if(r.game_id)W.game=r.game_id;render(true)}}
 function wizardView(){
  const list=items().sort((a,b)=>(a.label||a.name+a.edition).localeCompare(b.label||b.name+b.edition));
@@ -161,7 +161,10 @@ function wizardView(){
  ${HAVE.map(([id,label,hint])=>`<div class="opt ${W.have[id]?'sel':''}"><label><input type="checkbox" data-have="${id}" ${W.have[id]?'checked':''}> ${esc(label)}</label> <span class="muted small">${esc(hint)}</span>
   ${W.have[id]?`<div class="row"><input type="text" data-w="${id}" id="w-${id}" value="${esc(W.path[id]||'')}" placeholder="${id==='software'?'Path, local or \\\\nas\\...; several files separated by ;':'Path, local or \\\\nas\\...'}"><button data-browse="${id}">Browse...</button></div>`:''}</div>`).join('')}
  <p><input type="password" class="wide" id="wkey" data-w="key" autocomplete="off" placeholder="Key, only for encrypted updates (used once, not saved)" value="${esc(W.key)}"></p>
- ${p&&started?`<h3>Plan${p.game?': '+esc(p.game):''}</h3>${p.problems.length?`<ul class="plan warn-t">${p.problems.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<ol class="plan">${p.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'<p class="muted">Choose the game or point to something you have, and the steps are listed here.</p>'}
+ ${p&&started?`<h3>Steps${p.game?': '+esc(p.game):''}</h3>${p.problems.length?`<ul class="plan warn-t">${p.problems.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+ ${p.folder||W.target?`<p>Table folder<br><input type="text" class="wide" id="wtarget" data-w="target" value="${esc(W.target||p.folder||'')}"> <button data-browse="target" title="Pick the folder to make the table folder in">Put it in another folder...</button>${W.target?' <button data-resettarget="1">Use the suggested one</button>':''}</p>`:''}
+ ${S.data.popper?`<p><label><input type="checkbox" data-wpopper="1" ${W.popper?'checked':''}> Add to PinUP Popper</label></p>`:''}
+ <ol class="plan">${p.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'<p class="muted">Choose the game or point to something you have, and the steps are listed here.</p>'}
  <p><button class="primary" data-start="1" ${p&&p.ok&&started?'':'disabled'}>Start</button> <button data-closew="1">Close</button></p></div>`;
 }
 async function browseTo(path){const kinds=F.kinds;
@@ -181,6 +184,8 @@ async function browse(field,title,kinds,start){F={field,title,kinds};await brows
 function chosen(path){
  $('#fs').close();
  if(F.field.startsWith('set:')){api('/api/setting',{what:F.field.slice(4),value:path}).then(()=>refresh(true));return}
+ if(F.field==='target'){const now=W.target||W.plan?.folder||'',sep=path.includes('\\')?'\\':'/',name=now.split(/[\\/]/).filter(Boolean).pop()||'';
+  W.target=name?path.replace(/[\\/]+$/,'')+sep+name:path;render(true);replan();return}
  W.path[F.field]=F.field==='software'&&W.path.software?W.path.software+';'+path:path;W.plan=null;render(true);replan();
 }
 
@@ -255,6 +260,8 @@ document.addEventListener('click',async e=>{
  else if(d.choose)chosen(d.choose);
  else if(d.fsclose){F.seq++;$('#fs').close()}
  else if(d.fsgo)browseTo($('#fspath').value);
+ else if(d.resettarget){W.target='';replan()}
+ else if(d.browse==='target')browse('target','Make the table folder in',[],S.tables_root);
  else if(d.browse){const h=HAVE.find(x=>x[0]===d.browse);browse(d.browse,h[1],h[3]||[],d.browse==='folder'?S.tables_root:S.download_folder)}
  else if(d.pickdir)browse('set:'+d.pickdir,'Choose a folder',[],$('#'+d.pickdir).value||S.tables_root);
  else if(d.install!==undefined){tab='tables';newWizard(d.install);if(d.install)replan()}
@@ -279,7 +286,8 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
  if(t.id==='download_folder'||t.id==='tables_root'){try{await api('/api/setting',{what:t.id,value:t.value})}finally{refresh(true)}}
  else if(d.have){W.have[d.have]=t.checked;W.plan=null;render(true);replan()}
- else if(d.w){if(d.w==='game')W.game=t.value;else if(d.w==='key')W.key=t.value;else W.path[d.w]=t.value;t.blur();replan()}
+ else if(d.wpopper){W.popper=t.checked;replan()}
+ else if(d.w){if(d.w==='target')W.target=t.value.trim();else if(d.w==='game')W.game=t.value;else if(d.w==='key')W.key=t.value;else W.path[d.w]=t.value;t.blur();replan()}
  else if(d.flag){await api('/api/setting',{what:d.flag,value:t.checked?'yes':''});refresh(true)}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='download_folder'||e.target.id==='tables_root'))e.target.blur()});

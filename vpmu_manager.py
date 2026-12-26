@@ -247,7 +247,14 @@ def tables_root(st: State) -> str:
 
 def make_plan(st: State, want: dict[str, Any]) -> dict[str, Any]:
     db = popper.find_database(st.data.get("popper_dbs", []))
-    return installer.plan(want, st.data.get("rows", []), tables_root(st), str(db or ""))
+    plan = installer.plan(want, st.data.get("rows", []), tables_root(st), str(db or ""))
+    if db and plan.get("popper") and plan.get("folder"):
+        try:
+            popper.check_folder(db, str(Path(plan["folder"]) / "table.vpx"),
+                                next((e["install"] for e in st.data.get("emulators", [])), ""))
+        except common.Blocked as exc:
+            plan["steps"].append(f"Popper will not take it from this folder: {exc}")
+    return plan
 
 
 def install_table(st: State, want: dict[str, Any]) -> str:
@@ -259,6 +266,11 @@ def install_table(st: State, want: dict[str, Any]) -> str:
             installer.remember_place(p)
     said = installer.run(plan, str(want.get("key") or ""), st.progress, st.cancel, primary(st), db,
                        set(st.data.get("popper_games") or []), vpx_dir)
+    if plan["folder"]:
+        known = [f["path"] for f in st.data.get("folders", []) if f["kind"] == "Tables"]
+        known += common.settings().get("table_folders", [])
+        if not any(vpx.under(plan["folder"], k) for k in known):  # or the Tables page would not see it
+            common.set_setting("table_folders", common.settings().get("table_folders", []) + [plan["folder"]])
     check(st, install=False)
     return said
 
