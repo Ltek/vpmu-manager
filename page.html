@@ -66,8 +66,12 @@ dialog{background:var(--card);color:var(--text);border:1px solid var(--border);b
 const TOKEN='__TOKEN__';
 const CHIPS=[['ready','Ready',1],['update','Update available',1],['problem','Problem',1],['needs_rom','Needs ROM',1],['needs_table','Needs table',1],
  ['not_popper','Not in Popper',1],['old_script','Table script outdated',1],['maker_newer','Maker has newer code',1],['not_installed','Not installed',1],
- ['nosupport','No VPMU support',0],['dnt','Do Not Track',0],['hidden','Hidden',0]];
+ ['needs_nix','Needs NIX',1],['needs_ini','Needs INI',1],['nosupport','No VPMU support',0],['dnt','Do Not Track',0],['hidden','Hidden',0]];
 const SPECIAL=['nosupport','dnt','hidden'];
+// marks beside a status: they never decide on their own whether a row shows
+const EXTRA=['needs_nix','needs_ini'];
+const MAKERS=['Stern SPIKE 1','Stern SPIKE 2','Stern SPIKE 3','Chicago Gaming','Pedretti Gaming','Spooky Pinball','American Pinball','Dutch Pinball','Barrels of Fun','Pinball Brothers'];
+let mk=JSON.parse(localStorage.getItem('vpmu-makers')||'{}');
 let S=null,tab='setup',open=null,search='',last='',expanded=new Set(),W=null,F=null;
 let on=JSON.parse(localStorage.getItem('vpmu-chips')||'null')||Object.fromEntries(CHIPS.map(c=>[c[0],!!c[2]]));
 let folds=JSON.parse(localStorage.getItem('vpmu-folds')||'{}');
@@ -75,12 +79,13 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Token':TOKEN},body:JSON.stringify(body||{})});
  const j=await r.json();if(!r.ok){alert(j.error||'Failed');throw new Error(j.error)}return j}
-const KIND={ready:'st-done',problem:'st-bad',update:'st-todo',needs_rom:'st-todo',needs_table:'st-todo',not_popper:'st-todo',old_script:'st-todo',maker_newer:'st-todo'};
+const KIND={ready:'st-done',problem:'st-bad',update:'st-todo',needs_rom:'st-todo',needs_table:'st-todo',not_popper:'st-todo',old_script:'st-todo',maker_newer:'st-todo',needs_nix:'st-todo',needs_ini:'st-todo'};
 const chip=f=>`<span class="stchip ${KIND[f]||'st-idle'}">${esc(CHIPS.find(c=>c[0]===f)?.[1]||f)}</span>`;
 function shown(r){
- const all=[r,...r.mods];
+ if(mk[r.maker]===false)return false;const all=[r,...r.mods];
  return all.some(x=>{const sp=x.flags.filter(f=>SPECIAL.includes(f));if(sp.some(f=>!on[f]))return false;
-  const st=x.flags.filter(f=>!SPECIAL.includes(f));return st.length?st.some(f=>on[f]):sp.length>0});
+  const st=x.flags.filter(f=>!SPECIAL.includes(f)&&!EXTRA.includes(f));
+  if(x.flags.some(f=>EXTRA.includes(f)&&on[f]))return true;return st.length?st.some(f=>on[f]):sp.length>0});
 }
 // One section: its header says what matters while it is closed. Open by itself only when something needs attention.
 function section(id,title,state,summary,body){
@@ -204,7 +209,7 @@ function detail(x){
  <p><input type="text" class="wide" id="note" placeholder="Your note" value="${esc(x.note_text)}"> <button data-note="${esc(x.mark_id)}">Save note</button></p></td></tr>`;
 }
 function rowHtml(x,label,mod){
- return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
+ return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}${x.nix?' <span class="stchip st-idle" title="This table has a .nix screen layout">NIX</span>':''}${x.ini?' <span class="stchip st-idle" title="This table has its own .ini settings">INI</span>':''}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
  <td>${esc(x.vpmu_version||'-')}</td><td>${esc(x.maker_version||'-')}</td><td>${x.flags.map(chip).join(' ')}${x.flags.includes('ready')&&x.tables.length?` <button class="small-btn primary" data-play="${esc(x.tables[0])}" title="Start this table in VPX 10.9">&#9654; Play</button>`:''}</td></tr>${open===x.mark_id?detail(x):''}`;
 }
 function tablesView(){
@@ -212,7 +217,9 @@ function tablesView(){
  const q=search.toLowerCase();
  const hit=x=>(x.name+' '+(x.edition||'')+' '+(x.maker||'')).toLowerCase().includes(q);
  const rows=S.rows.filter(shown).filter(r=>!q||hit(r)||r.mods.some(hit));
- return `<div class="panel"><h3>Show</h3><div>${CHIPS.map(c=>`<button class="pill ${on[c[0]]?'active':''}" data-chip="${c[0]}">${esc(c[1])} (${count(c[0])})</button>`).join('')}</div>
+ const makers=MAKERS.filter(m=>S.rows.some(r=>r.maker===m));
+ return `<div class="panel"><h3>Makers</h3><div>${makers.map(m=>`<button class="pill ${mk[m]===false?'':'active'}" data-maker="${esc(m)}">${esc(m)} (${S.rows.filter(r=>r.maker===m).length})</button>`).join('')}
+ <button class="small-btn" data-makers="all">All</button> <button class="small-btn" data-makers="none">None</button></div><h3>Status</h3><div>${CHIPS.map(c=>`<button class="pill ${on[c[0]]?'active':''}" data-chip="${c[0]}">${esc(c[1])} (${count(c[0])})</button>`).join('')}</div>
  <p><input type="text" id="search" class="wide" placeholder="Search by name or maker" value="${esc(search)}"> <span class="muted">${rows.length} of ${S.rows.length}</span></p>
  <p><button class="primary" data-install="">Install a new table</button></p>
  <table><tr><th>Table</th><th>Maker</th><th>Yours</th><th>VPMU</th><th>Maker's latest</th><th>Status</th></tr>
@@ -237,7 +244,7 @@ function render(force){
  $('#banner').innerHTML=j.running?'':j.error?`<div class="err">${esc(j.error)}</div>`:j.done?`<div class="ok">${esc(j.done)}</div>`:'';
  const busy=()=>document.querySelectorAll('[data-act=self-update],[data-act=check],[data-act=repair],[data-act=scan],[data-start],[data-popper],[data-copyrom],[data-emu],[data-fix],[data-set],[data-flag]').forEach(b=>{if(j.running)b.disabled=true});
  document.querySelectorAll('[data-act=check],[data-act=self-update]').forEach(b=>b.disabled=j.running);
- const sig=JSON.stringify([tab,open,S.data,S.rows,S.history,S.settings,on,search,j.running,[...expanded],W]);
+ const sig=JSON.stringify([tab,open,S.data,S.rows,S.history,S.settings,on,mk,search,j.running,[...expanded],W]);
  const typing=document.activeElement?.matches('#view input[type=text]:not(#search),#view input[type=password],#view select');
  if(!force&&(sig===last||typing))return;
  last=sig;
@@ -273,6 +280,8 @@ document.addEventListener('click',async e=>{
  else if(d.copyrom){await api('/api/copy-rom',{id:d.copyrom});refresh(true)}
  else if(d.mods){expanded.has(d.mods)?expanded.delete(d.mods):expanded.add(d.mods);render(true)}
  else if(d.tab){tab=d.tab;W=null;render(true)}
+ else if(d.maker){mk[d.maker]=mk[d.maker]===false;localStorage.setItem('vpmu-makers',JSON.stringify(mk));render(true)}
+ else if(d.makers){mk=d.makers==='all'?{}:Object.fromEntries(MAKERS.map(m=>[m,false]));localStorage.setItem('vpmu-makers',JSON.stringify(mk));render(true)}
  else if(d.chip){on[d.chip]=!on[d.chip];localStorage.setItem('vpmu-chips',JSON.stringify(on));render(true)}
  else if(d.act){await api('/api/'+d.act);if(d.act==='stop'){document.body.innerHTML='<p>VPMU Manager has stopped. You can close this page.</p>';S=null;return}refresh(true)}
  else if(d.pick!==undefined){await api('/api/setting',{what:'vpx_dir',value:d.pick});refresh(true)}

@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 import vm_catalog as catalog  # noqa: E402
 import vm_common as common  # noqa: E402
 import vm_install as installer  # noqa: E402
+import vm_layouts as layouts  # noqa: E402
 import vm_makers as makers  # noqa: E402
 import vm_popper as popper  # noqa: E402
 import vm_selfupdate as selfupdate  # noqa: E402
@@ -152,6 +153,47 @@ class Popper(unittest.TestCase):
             self.assertEqual(popper.games(db), {"jaws.vpx"})
             with self.assertRaises(common.Blocked):
                 popper.add_game(db, "D:\\Other\\Jaws.vpx", "jaws_102", str(root))
+
+
+class Spike1(unittest.TestCase):
+    def test_rows_and_makers(self):
+        stern = makers.parse_stern('<a data-url="https://x/KISS_LE-1_41_0.iso.zip" href="#">KISS LE \u2013 v1.41.0</a>'
+                                   '<a data-url="https://x/fallout_pro-0_83_0_spike3.Release.raw.zip" href="#">Fallout Pro v0.83.0</a>'
+                                   '<a data-url="https://x/WWE-1_35.iso.zip" href="#">WWE Pro \u2013 V1.35.0</a>')
+        rows = catalog.build(SUPPORTED + catalog.SPIKE1, stern, makers.PAGES)
+        kiss = row(rows, "KISS", "LE")
+        self.assertEqual((kiss["maker"], kiss["support"], kiss["maker_version"]), ("Stern SPIKE 1", True, "1.41.0"))
+        self.assertEqual(row(rows, "Fallout", "Pro")["maker"], "Stern SPIKE 3")
+        self.assertEqual(row(rows, "WWE WrestleMania", "Pro")["maker_version"], "1.35.0")
+        self.assertEqual(sum(len(r["sets"]) for r in rows if r["maker"] == "Stern SPIKE 1"), 18)
+        names = {r["name"] for r in rows if r["maker"] == "Stern SPIKE 1"}
+        self.assertEqual(len(names), 12, sorted(names))
+
+
+class Layouts(unittest.TestCase):
+    NIX = ("- ScoreView\n\tWidth: 1360\n\tHeight: 768\n\tVisuals:\n\t\t- Screen:\n\t\t\tRect: [0, 0, 1360, 768]\n"
+           "\t\t\tSize: [1360, 768]\n\t\t\tSrc: ctrl://VPMU/display?id=0\n")
+
+    def test_what_a_table_needs(self):
+        d = TMP / "layouts" / "Deadpool"
+        d.mkdir(parents=True, exist_ok=True)
+        table = d / "Deadpool.vpx"
+        table.write_bytes(b"x")
+        look = lambda ini={}: layouts.inspect(str(table), ["dpool_116"], layouts.SPIKE2, ini, [])  # noqa: E731
+        got = look()
+        self.assertIn("1360x768", got["needs_nix"])
+        self.assertEqual((got["nix"], got["ini"], got["needs_ini"]), (False, False, ""))
+        self.assertEqual(look({"scoreview": {"scoreviewoutput": "0"}})["needs_nix"], "")  # no DMD screen
+        (d / "Deadpool.nix").write_text(self.NIX)
+        self.assertEqual((look()["nix"], look()["needs_nix"]), (True, ""))
+        self.assertIn("switched off", look({"plugin.nixie": {"enable": "0"}})["needs_ini"])
+        (d / "medias").mkdir(exist_ok=True)
+        (d / "medias" / "(ScoreView) Deadpool.mp4").write_bytes(b"x")
+        wizard = {"plugin.medialoop": {"enable": "1"}, "scoreview": {"priority.medialoop": "35"}}
+        self.assertIn("MediaLoop", look(wizard)["needs_ini"])
+        (d / "Deadpool.ini").write_text("[ScoreView]\nPriority.Nixie = 50\n")
+        self.assertEqual((look(wizard)["ini"], look(wizard)["needs_ini"]), (True, ""))
+        self.assertIsNone(layouts.lcd_size("evildead_261030", "Spooky Pinball"))
 
 
 class Start(unittest.TestCase):

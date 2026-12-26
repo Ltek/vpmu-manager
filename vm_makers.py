@@ -28,7 +28,7 @@ SPOOKY_GAMES = {"beetlejuice": "Beetlejuice", "evil_dead": "Evil Dead", "hallowe
 PAGES = {"American Pinball": "https://americanpinball.com/support/", "Dutch Pinball": "https://dutchpinball.com/support",
          "Pinball Brothers": "https://www.pinballbrothers.com/support/",
          "Pedretti Gaming": "https://www.pinballremakes.com/downloads/", "Spooky Pinball": SPOOKY,
-         "Chicago Gaming": "https://www.chicago-gaming.com/", "Barrels of Fun": BOF_ALL, "Stern SPIKE 2": STERN}
+         "Chicago Gaming": "https://www.chicago-gaming.com/", "Barrels of Fun": BOF_ALL, "Stern SPIKE 2": STERN, "Stern SPIKE 1": STERN, "Stern SPIKE 3": STERN}
 DUTCH = "https://dutchpinball.com/games/{}"
 DUTCH_GAMES = {"the-big-lebowski": "The Big Lebowski", "bride-of-pinbot-2-0": "Bride of Pinbot 2.0",
                "alices-adventures-in-wonderland": "Alice's Adventures in Wonderland"}
@@ -73,7 +73,8 @@ def parse_stern(page: str) -> list[dict[str, Any]]:
             if found:
                 name, edition = name[: found.start()].strip(), shown
                 break
-        out.append({"maker": "Stern SPIKE 2", "name": name, "edition": edition, "version": version, "url": url, "page": STERN})
+        system = "3" if "spike3" in url else "1" if url.endswith(".iso.zip") else "2"
+        out.append({"maker": f"Stern SPIKE {system}", "name": name, "edition": edition, "version": version, "url": url, "page": STERN})
     return out
 
 

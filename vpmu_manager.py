@@ -19,6 +19,7 @@ from typing import Any, Callable
 import vm_catalog as catalog
 import vm_common as common
 import vm_install as installer
+import vm_layouts as layouts
 import vm_makers as makers
 import vm_popper as popper
 import vm_selfupdate as selfupdate
@@ -74,7 +75,10 @@ class State:
 
 def primary(st: State) -> dict[str, Any] | None:
     """The settings folder ROMs are added for: the chosen VPX's, else the settings file VPX wrote last."""
-    found = st.data.get("targets", [])
+    return primary_of(st.data.get("targets", []))
+
+
+def primary_of(found: list[dict[str, Any]]) -> dict[str, Any] | None:
     if not found:
         return None
     chosen = common.settings().get("vpx_dir", "")
@@ -156,9 +160,9 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     data.update(checks=expected_removed(checks, states), report="\n\n".join(reports), sets=sets)
 
     st.progress("Reading what VPMU supports")
-    supported = vpmu.supported(version if online else "")
+    supported = vpmu.supported(version if online else "") + catalog.SPIKE1
     known = common.load_json("known.json", {})
-    names = [s["set"] for s in supported]
+    names = [s["set"] for s in supported if s["maker"] != "Stern SPIKE 1"]  # VPMU's own, for "new in VPMU"
     if known and set(names) - set(known.get("sets", [])):
         known["new"] = [s["title"] for s in supported if s["set"] not in known["sets"]]
     common.save_json("known.json", {"sets": names, "new": known.get("new", [])})
@@ -180,8 +184,10 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     db = popper.find_database(found["popper"])
     folders = [Path(f["path"]) for f in data["folders"] if f["kind"] == "Tables"]
     folders += [Path(p) for p in common.settings().get("table_folders", [])]
-    data["tables"] = tables.find_tables(folders, set(names))
+    data["tables"] = tables.find_tables(folders, {s["set"] for s in supported})
     data["popper"] = str(db or "")
+    look_at_screens(data, supported, db, all_targets)
+    disk_sets(data, sets)
     games = popper.games(db)
     data["popper_games"] = None if games is None else sorted(games)
     data["emulators"] = []
@@ -194,6 +200,27 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     if blocked:
         raise common.Blocked(blocked)
     return done
+
+
+def look_at_screens(data: dict[str, Any], supported: list[dict[str, Any]], db: Path | None,
+                    all_targets: list[dict[str, Any]]) -> None:
+    """Each table's .nix / .ini: whether it has one and whether the game's screen needs it."""
+    main = primary_of(all_targets)
+    settings = vpx.read_ini(Path(main["inis"][0])) if main and main["inis"] else {}
+    pups = [db.parent / "PUPVideos"] if db else []
+    sizes = {s["set"]: layouts.lcd_size(s["set"], s["maker"]) for s in supported}
+    for t in data["tables"]:
+        size = next((sizes[s] for s in t["sets"] if sizes.get(s)), None)
+        t.update(layouts.inspect(t["path"], t["sets"], size, settings, pups))
+
+
+def disk_sets(data: dict[str, Any], sets: dict[str, Any]) -> None:
+    """SPIKE 1 sets are not VPMU's, so its check does not list them: look in the roms folders."""
+    roms = [Path(f["path"]) for f in data.get("folders", []) if f["kind"] == "ROMs"]
+    for s in catalog.SPIKE1:
+        found = installer.find_set(s["set"], roms)
+        if found:
+            sets[s["set"]] = {"status": "Ready", "title": s["title"], "where": str(found.parent)}
 
 
 def tables_folder(install: dict[str, Any], data: dict[str, Any]) -> str:

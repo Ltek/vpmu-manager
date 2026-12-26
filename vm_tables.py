@@ -107,13 +107,18 @@ def audit(rows: list[dict[str, Any]], tables: list[dict[str, Any]], sets: dict[s
                 issues.append("The table is not in PinUP Popper.")
             if mine and have and not {"problem", "update"} & set(flags):
                 flags.append("ready")
+        for key in ("needs_nix", "needs_ini"):
+            why = next((t[key] for t in mine if t.get(key)), "")
+            if why and not mark.get("dnt"):
+                flags.append(key)
+                issues.append(why)
         own_version = have[-1]["version"] if have else ""
         if support and maker_version and newest and not mark.get("dnt") \
                 and common.version_key(maker_version) > common.version_key(newest["version"]):
             flags.append("maker_newer")
         return {**entry, "mark_id": mark_id, "flags": sorted(set(flags)), "issues": issues, "your_version": own_version,
                 "tables": [t["path"] for t in mine], "note_text": mark.get("note", ""),
-                "misplaced": misplaced,
+                "misplaced": misplaced, "nix": any(t.get("nix") for t in mine), "ini": any(t.get("ini") for t in mine),
                 "where": sorted({sets[s["set"]]["where"] for s in have if sets.get(s["set"], {}).get("where")})}
 
     out = []

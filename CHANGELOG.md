@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.26.18
+
+- Stern SPIKE 1 games (played by PinMAME; VPMU's app builds their sets) are listed, with Stern's other titles marked
+  SPIKE 1 or SPIKE 3.
+- Maker filter chips, with Stern split into SPIKE 1, 2 and 3.
+- Each table shows whether it has a `.nix` or `.ini`, and **Needs NIX** / **Needs INI** when the game's screen would not
+  show on the DMD screen without one.
+
 ## v2026.12.26.17
 
 - Starting the app no longer goes online, unless you tick "Check for updates when the app starts" (off by default).

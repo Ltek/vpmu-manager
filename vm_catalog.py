@@ -14,7 +14,21 @@ EDITIONS = (  # as written -> as shown; longest first
     ("30th le", "30th LE"), ("blood red kiss", "Blood Red Kiss"), ("premium", "Premium"), ("platinum", "Platinum"),
     ("diamond", "Diamond"), ("gold", "Gold"), ("pro", "Pro"), ("sle", "SLE"), ("le", "LE"), ("se", "SE"), ("40th", "40th"),
 )
+# The SPIKE 1 sets VPMU's app builds (src/vpmu-app/rombuild/sets_data.cpp). PinMAME plays these games, not VPMU.
+SPIKE1 = [{"maker": "Stern SPIKE 1", "set": s, "title": f"{n} ({e + ' ' if e else ''}{v})"} for s, n, e, v in (
+    ("gbust_117h", "Ghostbusters", "Limited Edition", "1.17.0"), ("gbust_117", "Ghostbusters", "Pro", "1.17.0"),
+    ("got_137h", "Game of Thrones", "Limited Edition", "1.37.0"), ("got_137", "Game of Thrones", "Pro", "1.37.0"),
+    ("kiss15_141h", "KISS", "Limited Edition", "1.41.0"), ("kiss15_141", "KISS", "Pro", "1.41.0"),
+    ("wwe_135h", "WWE WrestleMania", "Limited Edition", "1.35.0"), ("wwe_135", "WWE WrestleMania", "Pro", "1.35.0"),
+    ("wnbjm_155", "Whoa Nellie! Big Juicy Melons", "", "1.55.0"), ("primus_103", "Primus", "", "1.03.0"),
+    ("primus_104", "Primus", "", "1.04.0"), ("pabst_101", "Pabst Can Crusher", "", "1.01.0"),
+    ("pabst_102", "Pabst Can Crusher", "", "1.02.0"), ("heavym20_102", "Heavy Metal", "", "1.02.0"),
+    ("supreme_101", "Supreme", "", "1.01.0"), ("smancp_101", "Spider-Man CP", "", "1.01"),
+    ("tfcp_1018", "Transformers The Pin", "", "1.0.18"), ("avscp_103", "Avengers The Pin", "", "1.0.3"))]
+
 ALIASES = {  # a maker's name -> VPMU's name
+    "whoa nellie": "Whoa Nellie! Big Juicy Melons",
+    "wwe": "WWE WrestleMania",
     "iron maiden": "Iron Maiden: Legacy of the Beast",
     "james bond": "James Bond 007",
     "james bond 60th": "James Bond 007 60th Anniversary",

@@ -30,6 +30,10 @@ takes a few minutes. An old copy of VPX 10.9 that has its own settings folder ge
   latest. Filter chips show and hide them by status. Mark tables Do Not Track or Hide them, and keep notes. A
   Ready table has a **Play** button that starts it in VPX 10.9.
 
+  Chips filter by maker (Stern split into SPIKE 1, 2 and 3) and by status. Stern SPIKE 1 games are listed too: PinMAME
+  plays them, and VPMU's app builds their sets. Each table is marked when it has a `.nix` (screen layout) or `.ini`, and
+  **Needs NIX** / **Needs INI** show when the game's screen would not appear on the DMD screen without one.
+
 **Check for app update** at the top installs a newer VPMU Manager and restarts it. By default the app is updated only then.
 
 ## Install a new table
