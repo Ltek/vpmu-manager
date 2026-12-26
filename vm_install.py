@@ -272,7 +272,8 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
 # ---------------------------------------------------------------- the run
 
 def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event, target: dict[str, Any] | None,
-        popper_db: Path | None, have_popper: set[str], vpx_dir: str) -> str:
+        popper_db: Path | None, have_popper: set[str], vpx_dir: str,
+        screens: Callable[[str, str], list[str]] | None = None) -> str:
     if not p.get("ok"):
         raise common.Blocked(" ".join(p.get("problems") or ["There is nothing to do."]))
     said: list[str] = []
@@ -340,6 +341,12 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         if not find_set(p["set"], [roms]):
             raise common.Blocked(f"{p['set']} is not in {roms} after the copy.")
         table = next(iter(sorted(folder.glob("*.vpx"), key=lambda f: f.stat().st_mtime, reverse=True)), None)
+        if table is not None and screens is not None:
+            progress("Checking what the game's screen needs", -1)
+            try:
+                said += screens(str(table), p["set"])
+            except OSError as exc:
+                said.append(f"the screen files could not be written: {exc}")
         if table is None:
             said.append("the folder has no .vpx yet")
         elif p["popper"] and popper_db is not None and table.name.lower() not in have_popper:

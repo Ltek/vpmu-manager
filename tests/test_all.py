@@ -196,6 +196,41 @@ class Layouts(unittest.TestCase):
         self.assertIsNone(layouts.lcd_size("evildead_261030", "Spooky Pinball"))
 
 
+class Write(unittest.TestCase):
+    def test_nix_and_ini(self):
+        d = TMP / "write" / "Deadpool"
+        d.mkdir(parents=True, exist_ok=True)
+        table = d / "Deadpool.vpx"
+        table.write_bytes(b"x")
+        (d / "Deadpool.nix").write_text("- ScoreView\nbroken\n")
+        (d / "Deadpool.ini").write_bytes(b"[Player]\r\nFoo = 1\r\n\r\n[ScoreView]\r\nScoreViewWidth = 10\r\n")
+        (d / "Deadpool.directb2s").write_bytes(b"x")
+        app_ini = TMP / "write" / "VPinballX.ini"
+        app_ini.write_bytes(b"[Plugin.Nixie]\r\nEnable = 0\r\n")
+        globals_ = {"plugin.nixie": {"enable": "0"}}
+        said = layouts.write(str(table), ["dpool_116"], layouts.SPIKE2, globals_, [], [str(app_ini)])
+        self.assertEqual(len(said), 3, said)
+        self.assertTrue(layouts.shows(d / "Deadpool.nix", layouts.SPIKE2))
+        self.assertEqual(len(list(d.glob("Deadpool.nix.bak-*"))), 1)
+        ini = (d / "Deadpool.ini").read_bytes()
+        self.assertIn(b"Foo = 1\r\n", ini)
+        self.assertIn(b"ScoreViewWidth = 10", ini)
+        self.assertIn(b"[Plugin.Nixie]\r\nEnable = 1", ini)
+        self.assertIn(b"Enable = 1", app_ini.read_bytes())
+        after = layouts.inspect(str(table), ["dpool_116"], layouts.SPIKE2, {}, [])
+        self.assertEqual((after["needs_nix"], after["needs_ini"]), ("", ""))
+        self.assertEqual(layouts.write(str(table), ["dpool_116"], layouts.SPIKE2, {}, [], []), [])
+
+    def test_outranked_by_a_backglass(self):
+        d = TMP / "write2"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "a.vpx").write_bytes(b"x")
+        (d / "a.directb2s").write_bytes(b"x")
+        high = {"scoreview": {"priority.b2s": "40"}}
+        layouts.write(str(d / "a.vpx"), ["dpool_116"], layouts.SPIKE2, high, [], [])
+        self.assertIn(b"Priority.Nixie = 50", (d / "a.ini").read_bytes())
+
+
 class Start(unittest.TestCase):
     def test_offline_unless_asked(self):
         self.addCleanup(common.save_json, "settings.json", {})

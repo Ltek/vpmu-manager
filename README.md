@@ -44,6 +44,7 @@ maker download. Paths can be on a network share: in the picker, type or paste `\
 - uses your table folder, or makes `<Tables>\<name of the .vpx>` and copies the table into it;
 - takes your ROM set, or builds it with VPMU from your maker download, or downloads from the maker first;
 - puts the set in that folder's `pinmame\roms`, where VPMU looks for it;
+- writes the `.nix` / `.ini` the game's screen needs on the DMD screen (existing files are backed up);
 - adds the table to PinUP Popper and has VPMU check it.
 
 Your files are copied, never moved or written over. A download the app made is deleted once its set is built, unless you

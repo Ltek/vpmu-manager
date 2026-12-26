@@ -8,6 +8,8 @@ Nixie is off, or another renderer with something to draw outranks it on the Scor
 
 from __future__ import annotations
 
+import shutil
+import time
 from pathlib import Path
 from typing import Any
 
@@ -87,10 +89,85 @@ def inspect(table: str, sets: list[str], size: tuple[int, int] | None, global_in
         out["needs_nix"] = (f"The game's screen is {size[0]}x{size[1]}, which VPX's own layouts do not show: "
                             + ("its .nix does not fit it." if found else "it needs a .nix."))
     if settings.get("plugin.nixie", {}).get("enable") == "0":
-        out["needs_ini"] = "The Nixie plugin, which draws the game's screen, is switched off: the table's .ini has to switch it on."
+        out["needs_ini"] = "The Nixie plugin, which draws the game's screen, is switched off: it has to be switched on."
     else:
         above = outranking(path, sets, settings, pup_roots)
         if above:
             out["needs_ini"] = (f"{' and '.join(above)} would draw on the DMD screen instead of the game's screen: the "
                                 "table's .ini has to give Nixie the higher priority.")
     return out
+
+
+# ---------------------------------------------------------------- writing them
+
+def nix_text(size: tuple[int, int]) -> str:
+    """The game's screen filling the DMD screen, kept in shape."""
+    w, h = size
+    return "".join(line + "\r\n" for line in (
+        "- ScoreView", f"\tWidth: {w}", f"\tHeight: {h}", "\tFit: Contain", "\tVisuals:", "\t\t- Screen:",
+        f"\t\t\tRect: [0, 0, {w}, {h}]", f"\t\t\tSize: [{w}, {h}]", "\t\t\tStyle: LCD",
+        "\t\t\tSrc: ctrl://VPMU/display?id=0"))
+
+
+def backup(path: Path) -> str:
+    copy = path.with_name(f"{path.name}.bak-{time.strftime('%Y%m%d-%H%M%S')}")
+    shutil.copy2(path, copy)
+    return copy.name
+
+
+def set_ini(path: Path, changes: dict[str, dict[str, str]]) -> str:
+    """Set these keys and leave every other line as it is; the backup's name, or "" for a new file."""
+    old = path.read_bytes() if path.is_file() else b""
+    saved = backup(path) if old else ""
+    eol = b"\r\n" if b"\r\n" in old or not old else b"\n"
+    lines = old.split(eol) if old else []
+    if lines and not lines[-1]:
+        lines.pop()
+    for section, values in changes.items():
+        head = f"[{section}]".lower().encode()
+        start = next((i for i, l in enumerate(lines) if l.strip().lstrip(b"\xef\xbb\xbf").lower() == head), None)
+        if start is None:
+            lines += ([b""] if lines else []) + [f"[{section}]".encode()]
+            start = len(lines) - 1
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith(b"[")), len(lines))
+        for key, value in values.items():
+            line = f"{key} = {value}".encode()
+            at = next((i for i in range(start + 1, end) if lines[i].split(b"=")[0].strip().lower() == key.lower().encode()), None)
+            if at is None:
+                lines.insert(end, line)
+                end += 1
+            else:
+                lines[at] = line
+    path.write_bytes(eol.join(lines) + eol)
+    return saved
+
+
+def write(table: str, sets: list[str], size: tuple[int, int] | None, global_ini: dict[str, dict[str, str]],
+          pup_roots: list[Path], settings_files: list[str]) -> list[str]:
+    """Write what the table needs to show the game's screen; says what was done."""
+    need = inspect(table, sets, size, global_ini, pup_roots)
+    path = Path(table)
+    said = []
+    if need["needs_nix"] and size:
+        target = path.with_suffix(".nix")
+        saved = backup(target) if target.is_file() else ""
+        target.write_bytes(nix_text(size).encode("utf-8"))
+        said.append(f"wrote {target.name}" + (f" (the old one is {saved})" if saved else ""))
+    if need["needs_ini"]:
+        ini = path.with_suffix(".ini")
+        settings = merged(global_ini, vpx.read_ini(ini))
+        changes: dict[str, dict[str, str]] = {}
+        if settings.get("plugin.nixie", {}).get("enable") == "0":
+            changes["Plugin.Nixie"] = {"Enable": "1"}
+            for name in settings_files:  # VPX loads plugins from its own settings: switch it on there too
+                if vpx.read_ini(Path(name)).get("plugin.nixie", {}).get("enable") == "0":
+                    saved = set_ini(Path(name), changes)
+                    said.append(f"switched the Nixie plugin on in {name} (the old file is {saved})")
+        if outranking(path, sets, settings, pup_roots):
+            view = settings.get("scoreview", {})
+            top = max(_number(view.get("priority." + n, ""), d) for n, d in PRIORITY.items() if n != "nixie")
+            changes["ScoreView"] = {"Priority.Nixie": str(max(50, top + 5))}
+        if changes:
+            saved = set_ini(ini, changes)
+            said.append(f"wrote {ini.name}" + (f" (the old one is {saved})" if saved else ""))
+    return said

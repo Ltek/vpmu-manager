@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.26.19
+
+- The app writes the `.nix` (and `.ini` when needed) that shows the game's screen on the DMD screen: in Install a new
+  table, and with a button on a table's row. Existing files are backed up first.
+
 ## v2026.12.26.18
 
 - Stern SPIKE 1 games (played by PinMAME; VPMU's app builds their sets) are listed, with Stern's other titles marked

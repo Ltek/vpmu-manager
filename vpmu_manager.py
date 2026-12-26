@@ -280,9 +280,43 @@ def tables_root(st: State) -> str:
     return ""
 
 
+def screen_needs(st: State, sets: list[str]) -> tuple[tuple[int, int] | None, dict[str, Any], list[Path], list[str]]:
+    """The game's LCD size, VPX's settings (the main install's), where PuP packs are, and every settings file."""
+    makers_of = {s["set"]: r["maker"] for r in st.data.get("rows", []) for x in [r, *r.get("mods", [])] for s in x["sets"]}
+    size = next((layouts.lcd_size(s, makers_of.get(s, "")) for s in sets if layouts.lcd_size(s, makers_of.get(s, ""))), None)
+    main = primary(st)
+    settings = vpx.read_ini(Path(main["inis"][0])) if main and main["inis"] else {}
+    db = st.data.get("popper", "")
+    pups = [Path(db).parent / "PUPVideos"] if db else []
+    return size, settings, pups, [i for t in st.data.get("targets", []) for i in t["inis"]]
+
+
+def write_screens(st: State, table: str, sets: list[str]) -> list[str]:
+    size, settings, pups, files = screen_needs(st, sets)
+    return layouts.write(table, sets, size, settings, pups, files)
+
+
+def screens(st: State, mark_id: str) -> str:
+    """The row's button: write the .nix / .ini its tables need."""
+    if common.vpx_running():
+        raise common.Blocked("Close Visual Pinball X first: it writes the table's settings when it quits.")
+    row = find_row(st, mark_id)
+    said = []
+    for t in st.data.get("tables", []):
+        if t["path"] in row["tables"]:
+            said += [f"{Path(t['path']).stem}: {x}" for x in write_screens(st, t["path"], t["sets"])]
+    for text in said:
+        common.log(text)
+    check(st, install=False)
+    return "; ".join(said) or "Nothing needed writing."
+
+
 def make_plan(st: State, want: dict[str, Any]) -> dict[str, Any]:
     db = popper.find_database(st.data.get("popper_dbs", []))
     plan = installer.plan(want, st.data.get("rows", []), tables_root(st), str(db or ""))
+    size, settings, _, _ = screen_needs(st, [plan.get("set", "")])
+    if size and plan.get("folder") and settings.get("scoreview", {}).get("scoreviewoutput") != "0":
+        plan["steps"].insert(-1, "Write the .nix (and .ini if needed) that shows the game's screen on the DMD screen")
     if db and plan.get("popper") and plan.get("folder"):
         try:
             popper.check_folder(db, str(Path(plan["folder"]) / "table.vpx"),
@@ -300,7 +334,8 @@ def install_table(st: State, want: dict[str, Any]) -> str:
         for p in str(want.get(k) or "").split(";"):
             installer.remember_place(p)
     said = installer.run(plan, str(want.get("key") or ""), st.progress, st.cancel, primary(st), db,
-                       set(st.data.get("popper_games") or []), vpx_dir)
+                       set(st.data.get("popper_games") or []), vpx_dir,
+                       lambda table, name: write_screens(st, table, [name]))
     if plan["folder"]:
         known = [f["path"] for f in st.data.get("folders", []) if f["kind"] == "Tables"]
         known += common.settings().get("table_folders", [])
@@ -421,6 +456,8 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         started = st.start("Installing the table", lambda: install_table(st, want))
     elif path == "/api/popper":
         started = st.start("Adding to Popper", lambda: add_popper(st, text["id"]))
+    elif path == "/api/screens":
+        started = st.start("Writing the screen files", lambda: screens(st, text["id"]))
     elif path == "/api/copy-rom":
         started = st.start("Copying the ROM set", lambda: copy_rom(st, text["id"]))
     elif path == "/api/emulator":
