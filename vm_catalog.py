@@ -1,0 +1,129 @@
+"""The list of tables: what VPMU supports (from its release's README) merged with what the makers publish.
+
+One row per game and edition (Pro, LE, ... are separate tables). A MOD of the same game is a child of that row;
+a MOD with a name of its own (Beastie Boys) is its own row.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+EDITIONS = (  # as written -> as shown; longest first
+    ("home edition plus", "Home Edition Plus"), ("home edition", "Home Edition"), ("limited edition", "LE"),
+    ("30th le", "30th LE"), ("blood red kiss", "Blood Red Kiss"), ("premium", "Premium"), ("platinum", "Platinum"),
+    ("diamond", "Diamond"), ("gold", "Gold"), ("pro", "Pro"), ("sle", "SLE"), ("le", "LE"), ("se", "SE"), ("40th", "40th"),
+)
+ALIASES = {  # a maker's name -> VPMU's name
+    "iron maiden": "Iron Maiden: Legacy of the Beast",
+    "james bond": "James Bond 007",
+    "james bond 60th": "James Bond 007 60th Anniversary",
+    "dungeons dragons tyrants eye": "Dungeons & Dragons",
+    "batman 66": "Batman 66",
+}
+
+
+def key(name: str) -> str:
+    """A name as it is compared: letters and digits, without "the"."""
+    words = re.sub(r"['\u2019]", "", name.lower().replace("\u2019", "'"))
+    words = re.sub(r"[^a-z0-9]+", " ", words).split()
+    return " ".join(w for w in words if w != "the")
+
+
+def split_title(title: str) -> tuple[str, str, str, str]:
+    """VPMU's "Name (Limited Edition 1.17.0)" -> (name, edition, version, mod)."""
+    m = re.match(r"^(.*?)\s*\((.*)\)\s*$", title)
+    if not m:
+        return title.strip(), "", "", ""
+    name, inside = m.group(1), m.group(2)
+    mod = ""
+    mm = re.search(r",\s*(unofficial[^,]*MOD)\s*$", inside)
+    if mm:
+        mod, inside = mm.group(1), inside[: mm.start()]
+    edition = next((shown for written, shown in EDITIONS
+                    if re.search(rf"\b{written}\b", inside.lower())), "")
+    versions = re.findall(r"v?(\d+(?:\.\d+)+[A-Z]?)", inside)
+    if "unofficial MOD" in inside:  # a MOD with its own name: "(Iron Maiden: ... LE 1.16.0 unofficial MOD)"
+        mod_note = "unofficial MOD of " + re.sub(r"\s*(Limited Edition|Pro)?\s*\d+\.\d+.*$", "", inside)
+        return name.strip(), edition, versions[-1] if versions else "", "own:" + mod_note
+    return name.strip(), edition, versions[-1] if versions else "", mod
+
+
+def parse_supported(markdown: str) -> list[dict[str, Any]]:
+    """The "Supported machines" tables of VPMU's README -> [{maker, title, set}]."""
+    out: list[dict[str, Any]] = []
+    maker = ""
+    inside = False
+    for line in markdown.splitlines():
+        if line.startswith("## "):
+            inside = line.strip() == "## Supported machines"
+        elif inside and line.startswith("### "):
+            maker = line[4:].strip()
+        elif inside:
+            m = re.match(r"^\|\s*(.+?)\s*\|\s*`([a-z0-9_]+)`\s*\|\s*$", line)
+            if m:
+                out.append({"maker": maker, "title": m.group(1), "set": m.group(2)})
+    return out
+
+
+def _row_id(name: str, edition: str) -> str:
+    return key(name) + ("|" + edition.lower() if edition else "")
+
+
+def build(supported: list[dict[str, Any]], makers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rows for the Tables tab. ``makers``: [{maker, name, edition, version, url, page}] from vm_makers."""
+    rows: dict[str, dict[str, Any]] = {}
+
+    def new_row(rid: str, maker: str, name: str, edition: str, support: bool) -> dict[str, Any]:
+        return rows.setdefault(rid, {"id": rid, "maker": maker, "name": name, "edition": edition, "support": support,
+                                     "sets": [], "mods": [], "maker_version": "", "url": "", "page": "", "note": ""})
+
+    for s in supported:
+        name, edition, version, mod = split_title(s["title"])
+        row = new_row(_row_id(name, edition), s["maker"], name, edition, True)
+        entry = {"set": s["set"], "version": version}
+        if mod.startswith("own:"):
+            row["note"] = mod[4:]
+            row["sets"].append(entry)
+        elif mod:
+            child = next((c for c in row["mods"] if c["name"] == mod), None)
+            if child is None:
+                child = {"id": row["id"] + "|" + key(mod), "name": mod, "sets": []}
+                row["mods"].append(child)
+            child["sets"].append(entry)
+        else:
+            row["sets"].append(entry)
+
+    for m in makers:
+        name = ALIASES.get(key(m["name"]), m["name"])
+        edition = m.get("edition", "")
+        rid = _row_id(name, edition)
+        if rid not in rows:
+            same = [r for r in rows.values() if key(r["name"]) == key(name) and r["support"]]
+            if len(same) == 1 and not same[0]["edition"]:  # VPMU has one row without editions (The Beatles)
+                rid = same[0]["id"]
+            elif same and not edition:
+                for r in same:  # the maker has one code for all of VPMU's editions of the game
+                    _take(r, m)
+                continue
+        if rid not in rows:
+            row = new_row(rid, m["maker"], name, edition, False)
+            le = rows.get(_row_id(name, "LE"))
+            if edition == "Premium" and le and le["support"] and m.get("url") and m["url"] == le["url"]:
+                row["note"] = f"Same software as {le['name']} LE"
+        _take(rows[rid], m)
+    for r in rows.values():
+        r["sets"].sort(key=lambda s: _vkey(s["version"]))
+        r["vpmu_version"] = r["sets"][-1]["version"] if r["sets"] else ""
+    return sorted(rows.values(), key=lambda r: (key(r["name"]), r["edition"]))
+
+
+def _vkey(v: str) -> tuple[int, ...]:
+    return tuple(int(n) for n in re.findall(r"\d+", v or "")) or (0,)
+
+
+def _take(row: dict[str, Any], m: dict[str, Any]) -> None:
+    if _vkey(m.get("version", "")) >= _vkey(row["maker_version"]):
+        row["maker_version"] = m.get("version", "") or row["maker_version"]
+        row["url"] = m.get("url", "") or row["url"]
+        row["page"] = m.get("page", "") or row["page"]

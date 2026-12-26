@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>VPMU Manager</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#111418;--card:#1b2027;--line:#2c333d;--text:#e6e9ee;--muted:#98a2b0;--blue:#4c8dff;--green:#3fbf6f;--yellow:#e0b341;--red:#e5645c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,Segoe UI,sans-serif}
+header{display:flex;gap:12px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}h1{font-size:18px;margin:0}
+h2{font-size:15px;margin:0 0 8px}main{padding:16px 20px;max-width:1300px;margin:auto}
+nav button{background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);padding:8px 14px;font-size:15px;cursor:pointer}
+nav button.on{color:var(--text);border-color:var(--blue)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px}
+button.b{background:var(--blue);border:0;color:#fff;border-radius:6px;padding:6px 12px;cursor:pointer}button.s{background:#323a46}
+button:disabled{opacity:.5;cursor:default}input,textarea{background:#0d1014;border:1px solid var(--line);color:var(--text);border-radius:6px;padding:6px 8px}
+input.wide{width:min(620px,100%)}.muted{color:var(--muted)}a{color:var(--blue)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:12px;padding:1px 9px;margin:0 4px 4px 0;font-size:12px;white-space:nowrap}
+.filter{cursor:pointer;user-select:none;color:var(--muted);font-size:13px;padding:4px 11px}.filter.on{background:#2a3b5c;border-color:var(--blue);color:var(--text)}
+.ready{color:var(--green)}.update,.needs_rom,.needs_table,.not_popper,.old_script,.maker_newer{color:var(--yellow)}.problem{color:var(--red)}
+.not_installed,.nosupport,.dnt,.hidden{color:var(--muted)}
+#job{position:sticky;top:0;z-index:2}.err{border-color:var(--red)}progress{width:100%}
+tr.mod td:first-child{padding-left:30px}tr.detail td{background:#161b22}pre{white-space:pre-wrap;font-size:12px}
+</style></head><body>
+<header><h1>VPMU Manager</h1><span class="muted">__VERSION__</span>
+<nav><button data-tab="install">Install</button><button data-tab="update">Updates &amp; Maintenance</button><button data-tab="tables">Tables</button></nav>
+<span style="flex:1"></span><button class="b" data-act="check">Check again</button><button class="b s" data-act="stop">Stop</button></header>
+<main><div id="job"></div><div id="view"></div></main>
+<script>
+const TOKEN='__TOKEN__';
+const CHIPS=[['ready','Ready',1],['update','Update available',1],['problem','Problem',1],['needs_rom','Needs ROM',1],['needs_table','Needs table',1],
+ ['not_popper','Not in Popper',1],['old_script','Table script outdated',1],['maker_newer','Maker has newer code',1],['not_installed','Not installed',1],
+ ['nosupport','No VPMU support',0],['dnt','Do Not Track',0],['hidden','Hidden',0]];
+const SPECIAL=['nosupport','dnt','hidden'];
+let S=null,tab='install',open=null,search='',busy=false,last='';
+let on=JSON.parse(localStorage.getItem('vpmu-chips')||'null')||Object.fromEntries(CHIPS.map(c=>[c[0],!!c[2]]));
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Token':TOKEN},body:JSON.stringify(body||{})});
+ const j=await r.json();if(!r.ok){alert(j.error||'Failed');throw new Error(j.error)}return j}
+const chip=f=>`<span class="chip ${f}">${esc(CHIPS.find(c=>c[0]===f)?.[1]||f)}</span>`;
+function shown(r){
+ const all=[r,...r.mods];
+ return all.some(x=>{const sp=x.flags.filter(f=>SPECIAL.includes(f));if(sp.some(f=>!on[f]))return false;
+  const st=x.flags.filter(f=>!SPECIAL.includes(f));return st.length?st.some(f=>on[f]):sp.length>0});
+}
+function install(d){
+ const v=d.vpmu||{};
+ return `<div class="card"><h2>VPMU</h2>${v.installed?`Installed: <b>${esc(v.installed)}</b>`:'Not installed yet'} &middot; Latest: <b>${esc(v.latest||'unknown')}</b></div>
+ <div class="card"><h2>Visual Pinball X 10.9</h2><p>Folder: <b>${esc(d.vpx||'not found yet')}</b></p>
+ ${(d.installs||[]).length>1?'<p>Found on this computer: '+d.installs.map(i=>`<button class="b s" data-pick="${esc(i.dir)}">${esc(i.dir)} (${esc(i.version)})</button>`).join(' ')+'</p>':''}
+ <p><input class="wide" id="vpx_dir" placeholder="Use another VPX 10.9 folder" value="${esc(S.settings.vpx_dir||'')}"> <button class="b s" data-set="vpx_dir">Save</button></p>
+ <p>Settings folder: ${esc(d.settings_folder||'none: start VPX 10.9 once')}</p><p>Settings files:<br>${(d.inis||[]).map(esc).join('<br>')||'none'}</p></div>
+ <div class="card"><h2>Folders</h2><table><tr><th>What</th><th>Folder</th><th>From</th></tr>${(d.folders||[]).map(f=>`<tr><td>${esc(f.kind)}</td><td>${esc(f.path)}</td><td class="muted">${esc(f.from)}</td></tr>`).join('')}</table>
+ <p><input class="wide" id="table_folders" placeholder="More table folders, separated by ;" value="${esc((S.settings.table_folders||[]).join(';'))}"> <button class="b s" data-set="table_folders">Save</button></p></div>
+ <div class="card"><h2>PinUP Popper</h2><p>Database: ${esc(d.popper||'not found')}</p><p><input class="wide" id="popper_db" placeholder="Full path to PUPDatabase.db" value="${esc(S.settings.popper_db||'')}"> <button class="b s" data-set="popper_db">Save</button></p></div>`;
+}
+function update(d){
+ const v=d.vpmu||{};const bad=(d.checks||[]).filter(c=>!/^ok$/i.test(c.level));
+ const fixes={enable:'enable',pinmame:'pinmame',roms:'roms'};
+ return `<div class="card"><h2>VPMU ${esc(v.installed||'(not installed)')}</h2><p>Latest release: ${esc(v.latest||'unknown')} ${esc(v.published||'')} &middot; updates install by themselves at every start. Last check: ${esc(d.when||'never')}.</p>
+ <button class="b" data-act="repair">Install again (repair)</button>
+ ${v.notes?`<details><summary>Release notes</summary><pre>${esc(v.notes)}</pre></details>`:''}</div>
+ <div class="card"><h2>VPMU's checks</h2>${bad.length?`<table>${bad.map(c=>`<tr><td class="problem">${esc(c.title)}</td><td>${esc(c.text)}</td><td>${fixes[c.id]?`<button class="b" data-fix="${c.id}">Fix</button>`:''}</td></tr>`).join('')}</table>`:((d.checks||[]).length?'<span class="ready">All checks pass.</span>':'No checks yet.')}
+ ${d.report?`<details><summary>Full report</summary><pre>${esc(d.report)}</pre></details>`:''}</div>
+ ${(d.problems||[]).length?`<div class="card"><h2>Not read</h2>${d.problems.map(esc).join('<br>')}</div>`:''}
+ <div class="card"><h2>History</h2>${S.history.slice().reverse().map(h=>`<div><span class="muted">${esc(h.when)}</span> ${esc(h.text)}</div>`).join('')||'Nothing yet.'}</div>`;
+}
+function detail(x){
+ const sets=(x.sets||[]).map(s=>`<code>${esc(s.set)}</code> ${esc(s.version)}`).join(', ');
+ return `<tr class="detail"><td colspan="6">${x.issues.map(i=>`<div>&bull; ${esc(i)}</div>`).join('')}
+ ${x.note?`<div class="muted">${esc(x.note)}</div>`:''}${sets?`<div>ROM sets: ${sets}</div>`:''}
+ ${x.tables.map(t=>`<div class="muted">Table: ${esc(t)}</div>`).join('')}${(x.where||[]).map(w=>`<div class="muted">ROM in: ${esc(w)}</div>`).join('')}
+ <p>${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">Download the maker's software</a> (${esc(x.maker_version||'version not stated')}) &middot; `:''}${x.page?`<a href="${esc(x.page)}" target="_blank" rel="noopener">Maker's page</a>`:''}</p>
+ ${x.sets&&x.sets.length?`<p><b>Add ROM</b><br><input class="wide" id="src" placeholder="Path of a software file you already have (empty: download it from the maker)"><br>
+ <input class="wide" id="key" type="password" autocomplete="off" placeholder="Key, only for encrypted updates (not saved)"><br>
+ <label><input type="checkbox" id="dl"> Let VPMU fetch the extra parts it needs (Unity, Python or Godot)</label><br><button class="b" data-rom="${esc(x.mark_id)}">Add ROM</button></p>`:''}
+ <p>${x.flags.includes('not_popper')?`<button class="b" data-popper="${esc(x.mark_id)}">Add to Popper</button> `:''}
+ <button class="b s" data-mark="${esc(x.mark_id)}" data-k="dnt" data-v="${x.flags.includes('dnt')?0:1}">${x.flags.includes('dnt')?'Track again':'Do Not Track'}</button>
+ <button class="b s" data-mark="${esc(x.mark_id)}" data-k="hidden" data-v="${x.flags.includes('hidden')?0:1}">${x.flags.includes('hidden')?'Unhide':'Hide'}</button></p>
+ <p><input class="wide" id="note" placeholder="Your note" value="${esc(x.note_text)}"> <button class="b s" data-note="${esc(x.mark_id)}">Save note</button></p></td></tr>`;
+}
+function rowHtml(x,label,mod){
+ return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
+ <td>${esc(x.vpmu_version||'-')}</td><td>${esc(x.maker_version||'-')}</td><td>${x.flags.map(chip).join('')}</td></tr>${open===x.mark_id?detail(x):''}`;
+}
+function tablesView(){
+ const count=f=>S.rows.reduce((n,r)=>n+[r,...r.mods].filter(x=>x.flags.includes(f)).length,0);
+ const q=search.toLowerCase();
+ const rows=S.rows.filter(shown).filter(r=>!q||(r.name+' '+r.edition+' '+r.maker).toLowerCase().includes(q));
+ return `<div class="card">${CHIPS.map(c=>`<span class="chip filter ${on[c[0]]?'on':''}" data-chip="${c[0]}">${esc(c[1])} (${count(c[0])})</span>`).join('')}
+ <br><input id="search" class="wide" placeholder="Search by name or maker" value="${esc(search)}"> <span class="muted">${rows.length} of ${S.rows.length}</span></div>
+ <div class="card"><table><tr><th>Table</th><th>Maker</th><th>Yours</th><th>VPMU</th><th>Maker's latest</th><th>Status</th></tr>
+ ${rows.map(r=>rowHtml(r,`<b>${esc(r.name)}</b> ${esc(r.edition)}`,false)+r.mods.map(m=>rowHtml(m,'&#8627; '+esc(m.name),true)).join('')).join('')}</table></div>`;
+}
+function render(force){
+ if(!S)return;
+ const j=S.job;
+ $('#job').innerHTML=j.running?`<div class="card">${esc(j.text)}<progress ${j.fraction>=0?`value="${j.fraction}"`:''}></progress><button class="b s" data-act="cancel">Stop this</button></div>`
+  :j.error?`<div class="card err">${esc(j.error)}</div>`:j.done?`<div class="card ready">${esc(j.done)}</div>`:'';
+ document.querySelectorAll('[data-act=check],[data-act=repair],[data-rom],[data-popper],[data-fix],[data-set]').forEach(b=>b.disabled=j.running);
+ const sig=JSON.stringify([tab,open,S.data,S.rows,S.history,S.settings,on,search,j.running]);
+ const typing=document.activeElement?.matches('#view input:not(#search)')||[...document.querySelectorAll('#src,#key')].some(i=>i.value);
+ if(!force&&(sig===last||typing))return;
+ last=sig;
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+ const focus=document.activeElement?.id==='search';
+ $('#view').innerHTML=tab==='install'?install(S.data):tab==='update'?update(S.data):tablesView();
+ document.querySelectorAll('[data-rom],[data-popper],[data-fix],[data-set],[data-act=repair]').forEach(b=>b.disabled=j.running);
+ if(focus&&$('#search')){const s=$('#search');s.focus();s.setSelectionRange(s.value.length,s.value.length)}
+}
+async function refresh(force){try{S=await api('/api/state');render(force)}catch(e){}}
+document.addEventListener('click',async e=>{
+ const t=e.target.closest('button,[data-chip],[data-open]');if(!t)return;const d=t.dataset;
+ if(d.tab){tab=d.tab;render(true)}
+ else if(d.chip){on[d.chip]=!on[d.chip];localStorage.setItem('vpmu-chips',JSON.stringify(on));render(true)}
+ else if(d.act){await api('/api/'+d.act);if(d.act==='stop'){document.body.innerHTML='<main>VPMU Manager has stopped. You can close this page.</main>';S=null;return}refresh(true)}
+ else if(d.pick){await api('/api/setting',{what:'vpx_dir',value:d.pick});refresh(true)}
+ else if(d.set){await api('/api/setting',{what:d.set,value:$('#'+d.set).value});refresh(true)}
+ else if(d.fix){await api('/api/fix',{what:d.fix});refresh(true)}
+ else if(d.rom){const body={id:d.rom,source:$('#src').value,key:$('#key').value,may_download:$('#dl').checked};$('#src').value='';$('#key').value='';document.activeElement.blur();await api('/api/add-rom',body);refresh(true)}
+ else if(d.popper){await api('/api/popper',{id:d.popper});refresh(true)}
+ else if(d.mark){await api('/api/mark',{id:d.mark,[d.k]:d.v==='1'});refresh(true)}
+ else if(d.note){await api('/api/mark',{id:d.note,note:$('#note').value});document.activeElement.blur();refresh(true)}
+ else if(d.open){open=open===d.open?null:d.open;render(true)}
+});
+document.addEventListener('input',e=>{if(e.target.id==='search'){search=e.target.value;render(true)}});
+setInterval(()=>{if(S)refresh()},1500);refresh(true);
+</script></body></html>

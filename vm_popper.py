@@ -1,0 +1,134 @@
+"""PinUP Popper: which tables it has, and adding one to its Visual Pinball X 10.9 emulator.
+
+The database is backed up and checked before every change, and put back if the check fails afterwards.
+"""
+
+from __future__ import annotations
+
+import ntpath
+import os
+import sqlite3
+import string
+import time
+from pathlib import Path
+from typing import Any
+
+import vm_common as common
+
+
+def find_database() -> Path | None:
+    chosen = common.settings().get("popper_db")
+    if chosen:
+        return Path(chosen) if Path(chosen).is_file() else None
+    if common.WINDOWS:
+        for letter in string.ascii_uppercase[2:]:
+            for base in ("PinUPSystem", "vPinball\\PinUPSystem", "Pinball\\PinUPSystem"):
+                p = Path(f"{letter}:\\{base}\\PUPDatabase.db")
+                if p.is_file():
+                    return p
+    return None
+
+
+def _open(db: Path, write: bool = False) -> sqlite3.Connection:
+    return sqlite3.connect(f"file:{db.as_posix()}?mode={'rw' if write else 'ro'}", uri=True, timeout=10)
+
+
+def _cols(con: sqlite3.Connection, table: str) -> dict[str, tuple[str, int, Any]]:
+    return {r[1]: (r[2], r[3], r[4]) for r in con.execute(f"PRAGMA table_info({table})")}
+
+
+def _norm(p: str) -> str:
+    return ntpath.normcase(ntpath.normpath(p)).rstrip("\\")
+
+
+def emulators(con: sqlite3.Connection) -> list[dict[str, Any]]:
+    cur = con.execute("SELECT * FROM Emulators")
+    names = [d[0] for d in cur.description]
+    return [dict(zip(names, row)) for row in cur.fetchall()]
+
+
+def emulator_for(con: sqlite3.Connection, table: str, vpx_dir: str) -> tuple[dict[str, Any], str]:
+    """The VPX 10.9 emulator whose games folder holds the table, and the table's path inside it."""
+    t = _norm(table)
+    fits = []
+    for e in emulators(con):
+        folder = _norm(str(e.get("DirGames") or ""))
+        if not folder or not t.startswith(folder + "\\"):
+            continue
+        words = " ".join(str(e.get(k) or "") for k in ("EmuName", "EmuDisplay", "EmuLaunchDir", "LaunchScript")).lower()
+        if "vpinball" not in words and "visual pinball" not in words:
+            continue
+        score = 2 if vpx_dir and _norm(str(e.get("EmuLaunchDir") or "")) == _norm(vpx_dir) else 1 if "10.9" in words else 0
+        fits.append((score, e, table.replace("/", "\\")[len(folder) + 1:]))
+    if not fits:
+        raise common.Blocked(f"No Visual Pinball X emulator in Popper has a games folder holding {table}. "
+                             "Add a VPX 10.9 emulator in Popper (the VPX Migration Wizard does this), then try again.")
+    best = max(f[0] for f in fits)
+    top = [f for f in fits if f[0] == best]
+    if len(top) > 1:
+        raise common.Blocked("Popper has more than one VPX emulator for this folder and none is clearly 10.9: "
+                             + ", ".join(str(f[1].get("EmuName")) for f in top))
+    return top[0][1], top[0][2]
+
+
+def games(db: Path | None) -> set[str] | None:
+    """Lower-case .vpx file names Popper has; None without Popper."""
+    if db is None:
+        return None
+    try:
+        con = _open(db)
+        try:
+            return {ntpath.basename(str(r[0] or "")).lower() for r in con.execute("SELECT GameFileName FROM Games")}
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return None
+
+
+def backup(db: Path) -> Path:
+    dest = db.with_name(f"{db.name}.vpmu-manager-{time.strftime('%Y%m%d-%H%M%S')}.bak")
+    src = _open(db)
+    out = sqlite3.connect(dest)
+    try:
+        src.backup(out)
+        if out.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise common.Blocked("The copy of Popper's database is not sound; nothing was changed.")
+    finally:
+        out.close()
+        src.close()
+    return dest
+
+
+def add_game(db: Path, table: str, rom: str, vpx_dir: str) -> str:
+    if common.popper_running():
+        raise common.Blocked("Close PinUP Popper first.")
+    con = _open(db)
+    try:
+        emu, relative = emulator_for(con, table, vpx_dir)
+        name = ntpath.splitext(ntpath.basename(table))[0]
+        if con.execute("SELECT 1 FROM Games WHERE EMUID = ? AND lower(GameFileName) = lower(?)",
+                       (emu["EMUID"], relative)).fetchone():
+            return f"{name} is already in Popper."
+        cols = _cols(con, "Games")
+    finally:
+        con.close()
+    now = time.strftime("%Y-%m-%d %H:%M:%S")
+    values = {"EMUID": emu["EMUID"], "GameName": name, "GameDisplay": name, "GameFileName": relative, "ROM": rom,
+              "Visible": 1, "DateAdded": now, "DateUpdated": now}
+    values = {k: v for k, v in values.items() if k in cols}
+    for c, (kind, notnull, default) in cols.items():
+        if notnull and default is None and c not in values and c != "GameID":
+            values[c] = 0 if "INT" in str(kind).upper() else ""
+    saved = backup(db)
+    con = _open(db, write=True)
+    try:
+        with con:
+            con.execute(f"INSERT INTO Games ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})",
+                        list(values.values()))
+        sound = con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    finally:
+        con.close()
+    if not sound:
+        os.replace(saved, db)
+        raise common.Blocked("Popper's database failed its check after the change; the backup was put back.")
+    return f"Added {name} to Popper ({emu.get('EmuName')}). Backup: {saved.name}"

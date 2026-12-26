@@ -1,0 +1,152 @@
+"""VPMU Manager: paths, saved state, downloads and processes. Standard library only (Python 3.9+)."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+import urllib.request
+from pathlib import Path
+from typing import Any, Callable
+
+from vm_version import VERSION
+
+APP_DIR = Path(__file__).resolve().parent
+DATA = Path(os.environ.get("VPMU_MANAGER_DATA") or APP_DIR / "data")
+DOWNLOADS = DATA / "downloads"
+AGENT = f"VPMU-Manager/{VERSION}"
+WINDOWS = os.name == "nt"
+NO_WINDOW = 0x08000000 if WINDOWS else 0
+_lock = threading.RLock()
+
+
+class Blocked(Exception):
+    """Something the user has to do first; the message says what."""
+
+
+# ---------------------------------------------------------------- saved state
+
+def load_json(name: str, default: Any) -> Any:
+    try:
+        return json.loads((DATA / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def save_json(name: str, value: Any) -> None:
+    with _lock:
+        DATA.mkdir(parents=True, exist_ok=True)
+        part = DATA / (name + ".part")
+        part.write_text(json.dumps(value, indent=1), encoding="utf-8")
+        os.replace(part, DATA / name)
+
+
+def settings() -> dict[str, Any]:
+    return load_json("settings.json", {})
+
+
+def set_setting(key: str, value: Any) -> None:
+    with _lock:
+        s = settings()
+        if value in (None, "", {}):
+            s.pop(key, None)
+        else:
+            s[key] = value
+        save_json("settings.json", s)
+
+
+def log(text: str) -> None:
+    """The history shown on the Updates tab."""
+    with _lock:
+        h = load_json("history.json", [])
+        h.append({"when": time.strftime("%Y-%m-%d %H:%M:%S"), "text": text})
+        save_json("history.json", h[-500:])
+    print(text, flush=True)
+
+
+# ---------------------------------------------------------------- web
+
+def fetch(url: str, timeout: int = 30) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - fixed https addresses
+        return r.read().decode("utf-8", errors="replace")
+
+
+def file_name(url: str) -> str:
+    name = url.split("?")[0].split("#")[0].rstrip("/").rsplit("/", 1)[-1]
+    name = re.sub(r"[^A-Za-z0-9._ ()+-]", "_", name).strip(" .")
+    return name or "download.bin"
+
+
+def download(url: str, dest: Path, progress: Callable[[str, float], None] | None = None,
+             cancel: threading.Event | None = None) -> Path:
+    """HTTPS download to ``dest``; goes on where an interrupted one left off, and checks the size."""
+    if not url.startswith("https://"):
+        raise OSError("Only https downloads are taken: " + url)
+    if dest.is_file():
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(dest.name + ".part")
+    have = part.stat().st_size if part.is_file() else 0
+    headers = {"User-Agent": AGENT}
+    if have:
+        headers["Range"] = f"bytes={have}-"
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:  # noqa: S310
+        if not r.geturl().startswith("https://"):
+            raise OSError("The download was redirected to an address that is not https.")
+        if have and getattr(r, "status", 200) != 206:
+            have = 0
+        length = int(r.headers.get("Content-Length") or 0)
+        total = have + length if length else 0
+        if total and shutil.disk_usage(dest.parent).free < length + 512 * 1024 * 1024:
+            raise Blocked(f"Not enough free space on {dest.parent.anchor or dest.parent}: "
+                          f"{dest.name} needs {length / 1e9:.1f} GB.")
+        done = have
+        with open(part, "ab" if have else "wb") as f:
+            while True:
+                if cancel is not None and cancel.is_set():
+                    raise Blocked("Stopped. Start it again to go on where it left off.")
+                chunk = r.read(1024 * 1024)
+                if not chunk:
+                    break
+                f.write(chunk)
+                done += len(chunk)
+                if progress:
+                    progress(f"Downloading {dest.name}: {done / 1e6:,.0f} MB"
+                             + (f" of {total / 1e6:,.0f} MB" if total else ""), done / total if total else -1)
+    if total and done != total:
+        raise OSError(f"The download of {dest.name} is incomplete. Try again: it goes on where it stopped.")
+    os.replace(part, dest)
+    return dest
+
+
+# ---------------------------------------------------------------- processes
+
+def run(args: list[str], input_text: str = "", timeout: int = 600) -> tuple[int, str]:
+    """Run a program with no window; returns its exit code and everything it printed."""
+    p = subprocess.run(args, input=input_text.encode("utf-8"), capture_output=True, timeout=timeout,
+                       creationflags=NO_WINDOW, check=False)
+    return p.returncode, (p.stdout + p.stderr).decode("utf-8", errors="replace")
+
+
+def processes() -> set[str]:
+    if not WINDOWS:
+        return set()
+    code, out = run(["tasklist", "/FO", "CSV", "/NH"], timeout=30)
+    return {line.split('","')[0].strip('"').lower() for line in out.splitlines() if line.startswith('"')} if code == 0 else set()
+
+
+def vpx_running(names: set[str] | None = None) -> bool:
+    return any(n.startswith("vpinballx") for n in (processes() if names is None else names))
+
+
+def popper_running(names: set[str] | None = None) -> bool:
+    return bool((processes() if names is None else names) & {"pinupmenu.exe", "pinuppopper.exe", "pinupplayer.exe"})
+
+
+def version_key(v: str) -> tuple[int, ...]:
+    return tuple(int(n) for n in re.findall(r"\d+", v or "")) or (0,)
