@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.26.4
+
+- The drive search skips `Temp` and `tmp` folders. After an update the drives are searched again.
+
 ## v2026.12.26.3
 
 - Status messages name the "Add this table" button.

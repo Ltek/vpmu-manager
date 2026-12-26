@@ -15,10 +15,11 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 import vm_common as common
+from vm_version import VERSION
 
 SKIP_DIRS = {"windows", "$recycle.bin", "system volume information", "recovery", "$windows.~bt", "$winreagent",
              "windows.old", "node_modules", ".git", "winsxs", "_previous", "vpxwiz-backup", "_update", "msocache",
-             "windowsapps", "$extend"}
+             "windowsapps", "$extend", "temp", "tmp"}  # temp: unpacked and throwaway copies
 MAX_DEPTH = 9
 SCRIPTS = (".cmd", ".bat", ".lnk")
 _ARG = r'[-/](?P<opt>PrefPath|Ini)[ \t]+(?:"(?P<q>[^"\r\n]+)"|(?P<b>[^\s"]+))'
@@ -246,7 +247,7 @@ def scan(progress: Callable[[str, float], None] | None = None, roots: list[Path]
     for db in found["popper"]:
         args += popper_args(db)
     installs, loose = associate(list(seen.values()), found["ini"], args, appdata_folder())
-    result = {"installs": installs, "loose_inis": loose, "popper": [str(p) for p in found["popper"]]}
+    result = {"version": VERSION, "installs": installs, "loose_inis": loose, "popper": [str(p) for p in found["popper"]]}
     common.save_json("scan.json", result)
     return result
 
@@ -254,7 +255,7 @@ def scan(progress: Callable[[str, float], None] | None = None, roots: list[Path]
 def cached_scan() -> dict[str, Any] | None:
     """The last search, while every install it found is still there."""
     result = common.load_json("scan.json", None)
-    if not result or not result.get("installs"):
+    if not result or result.get("version") != VERSION or not result.get("installs"):  # an update searches again
         return None
     if all(Path(i["dir"], i["exe"]).is_file() and i["targets"] for i in result["installs"]):
         return result

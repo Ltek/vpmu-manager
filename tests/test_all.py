@@ -248,9 +248,9 @@ class Vpx(unittest.TestCase):
         unified, plain = drive / "vPinball" / "custom place", drive / "Games" / "VPX"
         appdata = TMP / "appdata" / "VPinballX" / "10.9"
         pref = drive / "elsewhere" / "settings"
-        for d in (unified / "Settings" / "10.9", plain, appdata, pref, drive / "backup" / "_previous", drive / "scripts"):
+        for d in (unified / "Settings" / "10.9", plain, appdata, pref, drive / "backup" / "_previous", drive / "AppData" / "Local" / "Temp" / "vpx", drive / "scripts"):
             d.mkdir(parents=True, exist_ok=True)
-        for exe in (unified, plain, drive / "backup" / "_previous"):
+        for exe in (unified, plain, drive / "backup" / "_previous", drive / "AppData" / "Local" / "Temp" / "vpx"):
             (exe / "VPinballX_BGFX64.exe").write_bytes(b"MZ" + b"\0" * 58 + (64).to_bytes(4, "little") + b"PE\0\0\x64\x86")
         for ini in (unified / "Settings" / "10.9", appdata, pref):
             (ini / "VPinballX.ini").write_text(f"[Frontend]\nTableFolders = {drive / 'mytables'}\n")
@@ -262,7 +262,7 @@ class Vpx(unittest.TestCase):
         with mock.patch.dict(os.environ, {"APPDATA": str(TMP / "appdata")}), mock.patch.object(vpx, "script_args", return_value=args):
             found = vpx.scan(roots=[drive])
         installs = {Path(i["dir"]).name: i for i in found["installs"]}
-        self.assertEqual(set(installs), {"custom place", "VPX"})  # not the old copy in _previous
+        self.assertEqual(set(installs), {"custom place", "VPX"})  # not the copies in _previous and Temp
         users = {Path(t["user"]) for t in installs["custom place"]["targets"]}
         self.assertEqual(users, {unified / "Settings" / "10.9", appdata})
         self.assertIn(pref, {Path(t["user"]) for t in installs["VPX"]["targets"]})
