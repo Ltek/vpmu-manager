@@ -13,7 +13,7 @@ in your browser.
 
 That is all. The app searches every drive for VPX 10.9 (default and Unified layouts, `-PrefPath` and `-Ini` settings),
 installs the latest VPMU for each settings folder and turns it on in every settings file. At every later start it updates
-VPMU and itself. It stops only when Visual Pinball X is running or was never started. The first search of large drives
+VPMU. It stops only when Visual Pinball X is running or was never started. The first search of large drives
 takes a few minutes. An old copy of VPX 10.9 that has its own settings folder gets VPMU too.
 
 ## Pages
@@ -26,7 +26,8 @@ takes a few minutes. An old copy of VPX 10.9 that has its own settings folder ge
 - **Tables**: every table VPMU supports and makers' titles it does not, with your ROM version, VPMU's and the maker's
   latest. Filter chips show and hide them by status. Mark tables Do Not Track or Hide them, and keep notes.
 
-**Check for app update** at the top installs a newer VPMU Manager and restarts it. It also updates at every start.
+**Check for app update** at the top installs a newer VPMU Manager and restarts it. The app itself is updated only then,
+never at start.
 
 ## Install a new table
 

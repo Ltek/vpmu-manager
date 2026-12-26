@@ -1,6 +1,7 @@
 """VPMU Manager's own update: the newest ZIP on the ``release-files`` branch of Ltek/vpmu-manager.
 
-The launcher runs this before the app starts, then copies ``_update\\ready`` over the app, so nothing running is replaced.
+Only when "Check for app update" is pressed, never at start (no network there to wait for). The launcher copies
+``_update\\ready`` over the app before starting Python, so nothing running is replaced.
 """
 
 from __future__ import annotations

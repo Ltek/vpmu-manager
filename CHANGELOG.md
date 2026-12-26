@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.26.9
+
+- The app no longer checks for its own update at start: use "Check for app update". VPMU still updates at start.
+
 ## v2026.12.26.8
 
 - PinUP Popper's database is found by itself (the copy Popper is using); the path box shows only when none is found.

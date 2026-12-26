@@ -484,11 +484,10 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--port", type=int, default=0)
     p.add_argument("--no-browser", action="store_true")
-    p.add_argument("--self-update", action="store_true", help="download a newer VPMU Manager, then exit")
+    p.add_argument("--self-update", action="store_true", help="does nothing; older launchers pass it")
     p.add_argument("--version", action="version", version=VERSION)
     a = p.parse_args(argv)
-    if a.self_update:
-        print(selfupdate.run())
+    if a.self_update:  # launchers up to 2026.12.26.8 ask at start: no check there any more (the page has a button)
         return 0
     if sys.stdout is None or sys.stderr is None:  # pythonw: no window, write to the log
         common.DATA.mkdir(parents=True, exist_ok=True)

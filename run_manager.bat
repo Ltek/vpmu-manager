@@ -3,7 +3,8 @@ setlocal
 cd /d "%~dp0"
 set "PYTHONUTF8=1"
 
-rem Double-click this. It updates VPMU Manager, then opens it in your browser; the app installs or updates VPMU itself.
+rem Double-click this. It opens VPMU Manager in your browser; the app installs or updates VPMU itself.
+rem VPMU Manager is updated only with "Check for app update" on the page.
 rem run_manager_console.bat does the same in this window, to troubleshoot.
 
 set "PY=%~dp0python\python.exe"
@@ -19,8 +20,6 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo Checking for a newer VPMU Manager...
-"%PY%" "%~dp0vpmu_manager.py" --self-update
 rem a downloaded update is copied in here, before the app starts, so nothing running is replaced
 if exist "_update\ready\vpmu_manager.py" (
     if not exist "_previous" mkdir "_previous"
@@ -38,5 +37,6 @@ if "%VPMU_MANAGER_CONSOLE%"=="1" (
     pause
     exit /b
 )
+echo Starting VPMU Manager...
 start "" /D "%~dp0." "%PYW%" "%~dp0vpmu_manager.py" %*
 exit /b 0
