@@ -29,7 +29,7 @@ SET_FILES = (".zip", ".7z")
 
 
 def download_folder() -> Path:
-    return Path(common.settings().get("download_folder") or common.DOWNLOADS / "software")
+    return Path(common.settings().get("download_folder") or common.DOWNLOADS)
 
 
 # ---------------------------------------------------------------- ROM sets on disk
@@ -229,8 +229,8 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     if folder is None and rom is not None:
         problems.append("With only a ROM set there is nothing to do yet: also point to its table file or folder.")
     elif folder is None:
-        steps.append(f"No table yet: the ROM set is built into {download_folder() / 'ready'} and kept there. Come back with "
-                     "the table and tick ROM set.")
+        steps.append(f"No table yet: the ROM set is built and kept in {common.ROMS}. Come back with the table and tick "
+                     "ROM set.")
     else:
         steps.append(("Use the folder " if folder.is_dir() else "Create the folder ") + str(folder))
     if vpx is not None and folder is not None and vpx.parent != folder:
@@ -298,7 +298,11 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         p = {**p, "set": expected or next(s for s in made if s in p["sets"])}
 
     if folder is None:
-        said.append(f"no table yet: the set is kept in {built}")
+        keep = common.ROMS / built.name
+        shutil.rmtree(keep, ignore_errors=True)
+        keep.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(built), str(keep))
+        said.append(f"no table yet: the set is kept in {keep}")
     else:
         if vpx is not None and vpx.parent != folder:
             progress("Copying the table", -1)

@@ -371,7 +371,16 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
             raise ValueError("There is no such file.")
         if key == "table_folders":
             common.set_setting(key, [v.strip() for v in value.split(";") if v.strip()])
-        elif key in ("download_folder", "tables_root"):
+        elif key == "download_folder":
+            if value and not Path(value).is_absolute():
+                raise ValueError("Give the full path of the folder.")
+            if value:
+                try:
+                    Path(value).mkdir(parents=True, exist_ok=True)
+                except OSError as exc:
+                    raise ValueError(f"That folder cannot be made: {exc}") from exc
+            common.set_setting(key, "" if value and Path(value) == common.DOWNLOADS else value)
+        elif key == "tables_root":
             if value and not Path(value).is_dir():
                 raise ValueError("There is no such folder.")
             common.set_setting(key, value)
@@ -460,6 +469,10 @@ def make_handler(st: State) -> type[BaseHTTPRequestHandler]:
 
 
 def serve(port: int, browser: bool) -> int:
+    try:
+        common.tidy_old_downloads()
+    except OSError as exc:
+        print(f"Old downloads were not moved: {exc}", flush=True)
     st = State()
     httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(st))
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"

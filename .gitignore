@@ -1,6 +1,8 @@
 __pycache__/
 *.pyc
 data/
+downloads/
+roms/
 release/
 build/
 _update/

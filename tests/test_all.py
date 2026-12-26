@@ -154,6 +154,19 @@ class Popper(unittest.TestCase):
                 popper.add_game(db, "D:\\Other\\Jaws.vpx", "jaws_102", str(root))
 
 
+class Folders(unittest.TestCase):
+    def test_downloads_are_not_in_data(self):
+        self.assertEqual(common.DOWNLOADS, common.DATA.parent / "downloads")
+        old = common.DATA / "downloads"
+        for f in ("software/big.raw.zip", "software/ready/jaws_102/jaws_102.zip", "vpmu/setup.exe"):
+            (old / f).parent.mkdir(parents=True, exist_ok=True)
+            (old / f).write_bytes(b"x")
+        common.tidy_old_downloads()
+        self.assertTrue((common.DOWNLOADS / "big.raw.zip").is_file())
+        self.assertTrue((common.ROMS / "jaws_102" / "jaws_102.zip").is_file())
+        self.assertFalse(old.exists())
+
+
 class FindPopper(unittest.TestCase):
     def test_the_database_in_use_is_found(self):
         live, backup, old = TMP / "a" / "PinUPSystem", TMP / "b" / "backup", TMP / "c" / "PinUPSystem"
@@ -448,7 +461,7 @@ class Install(unittest.TestCase):
             said = self.go(p)
         self.assertIn("kept in", said)
         self.assertFalse((self.dir / "dl" / "gz.raw.zip").exists())  # its own download is removed once built
-        self.assertTrue((self.dir / "dl" / "ready" / "godzilla_117h" / "godzilla_117h.zip").is_file())
+        self.assertTrue((common.ROMS / "godzilla_117h" / "godzilla_117h.zip").is_file())
 
     def test_set_where_vpmu_does_not_look(self):
         folder = self.root / "Godzilla"

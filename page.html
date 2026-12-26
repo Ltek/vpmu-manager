@@ -132,8 +132,8 @@ function setupView(d){
  const st=S.settings,pathRow=(id,label,value,hint)=>`<p>${label}<br><input type="text" class="wide" id="${id}" value="${esc(value||'')}" placeholder="${esc(hint)}"> <button data-pickdir="${id}">Browse...</button> <button data-set="${id}">Save</button></p>`;
  const check=(id,label)=>`<p><label><input type="checkbox" data-flag="${id}" ${st[id]?'checked':''}> ${label}</label></p>`;
  const s5=section('folders','Folders and options','',`downloads go to ${esc(S.download_folder)}`,
-  `${pathRow('download_folder','Maker downloads (needs several GB free)',st.download_folder,S.download_folder)}
-  ${pathRow('tables_root','New table folders are made in',st.tables_root,S.tables_root||'not found')}
+  `${pathRow('download_folder','Maker downloads (needs several GB free). Type or browse to another folder and press Save.',S.download_folder,'')}
+  ${pathRow('tables_root','New table folders are made in',S.tables_root,'not found')}
   ${check('keep_downloads','Keep maker downloads after the ROM set is built')}
   ${check('fetch_parts','Let VPMU fetch Unity, Python or Godot for the games that need them')}
   <h3>Found</h3><table><tr><th>What</th><th>Folder</th><th>From</th></tr>${(d.folders||[]).map(f=>`<tr><td>${esc(f.kind)}</td><td>${esc(f.path)}</td><td class="muted">${esc(f.from)}</td></tr>`).join('')}</table>

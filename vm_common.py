@@ -16,8 +16,10 @@ from typing import Any, Callable
 from vm_version import VERSION
 
 APP_DIR = Path(__file__).resolve().parent
-DATA = Path(os.environ.get("VPMU_MANAGER_DATA") or APP_DIR / "data")
-DOWNLOADS = DATA / "downloads"
+DATA = Path(os.environ.get("VPMU_MANAGER_DATA") or APP_DIR / "data")  # settings, notes, history, logs: keep
+HOME = DATA.parent
+DOWNLOADS = HOME / "downloads"  # everything in it can be deleted and fetched again
+ROMS = HOME / "roms"  # ROM sets built while there was no table yet: keep
 AGENT = f"VPMU-Manager/{VERSION}"
 WINDOWS = os.name == "nt"
 NO_WINDOW = 0x08000000 if WINDOWS else 0
@@ -43,6 +45,22 @@ def save_json(name: str, value: Any) -> None:
         part = DATA / (name + ".part")
         part.write_text(json.dumps(value, indent=1), encoding="utf-8")
         os.replace(part, DATA / name)
+
+
+def tidy_old_downloads() -> None:
+    """Up to 2026.12.26.9 downloads and waiting ROM sets were under ``data``: move them out, once."""
+    old = DATA / "downloads"
+    if not old.is_dir():
+        return
+    moves = [(p, ROMS / p.name) for p in (old / "software" / "ready").glob("*")]
+    moves += [(p, DOWNLOADS / p.name) for p in (old / "software").glob("*") if p.name != "ready"]
+    for source, dest in moves:
+        if not dest.exists():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(source), str(dest))
+    left = any(p.is_file() for p in (old / "software").rglob("*"))
+    if not left:  # what remains are VPMU's setup and update ZIPs
+        shutil.rmtree(old, ignore_errors=True)
 
 
 def settings() -> dict[str, Any]:

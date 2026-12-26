@@ -48,6 +48,14 @@ No ROMs, game software, keys or tables come with VPMU or this app. The Big Lebow
 game folder, and Alien the maker's disc image. Versions and direct downloads come from the makers' own pages where they
 give them; American Pinball, Pedretti's FunHouse and Whirlwind kits and some others give a link only.
 
+## Folders
+
+| Folder | Holds | Delete it? |
+|---|---|---|
+| `downloads` | Maker software and VPMU's setup (you can point maker downloads elsewhere) | Yes, any time |
+| `roms` | ROM sets built before you had the table | Only once they are in a table folder |
+| `data` | Settings, Do Not Track, notes, history, logs | No |
+
 ## Troubleshooting
 
 Run `run_manager_console.bat`. History and logs are in the `data` folder.

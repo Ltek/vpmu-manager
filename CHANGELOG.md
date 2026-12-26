@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.26.10
+
+- Maker downloads go to the app's `downloads` folder by default (was `data\downloads\software`); what is already there
+  is moved. `data` holds only settings, notes, history and logs. ROM sets built before there is a table go to `roms`.
+- The folder fields show the folder in use, ready to edit.
+
 ## v2026.12.26.9
 
 - The app no longer checks for its own update at start: use "Check for app update". VPMU still updates at start.
