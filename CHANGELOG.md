@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.26.7
+
+- "Check for app update" button: installs a newer VPMU Manager and restarts into it (it still updates at every start).
+
 ## v2026.12.26.6
 
 - **Install a new table** (replaces "Add this table" and "Add selected"): tick what you already have (table folder,

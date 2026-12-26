@@ -394,6 +394,20 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
     return {}
 
 
+def update_app(st: State, port: int) -> str:
+    """"Check for app update": install a newer VPMU Manager and restart into it."""
+    st.progress("Looking for a newer VPMU Manager")
+    said = selfupdate.run()
+    if not selfupdate.staged():
+        return said
+    common.log(said)
+    if not common.WINDOWS:
+        return said + " Start the app again to finish."
+    selfupdate.restart(port)
+    threading.Timer(3, st.stop.set).start()  # after the page has read the message
+    return said + " It restarts by itself; this page reloads."
+
+
 def make_handler(st: State) -> type[BaseHTTPRequestHandler]:
     class H(BaseHTTPRequestHandler):
         def log_message(self, *args: Any) -> None:
@@ -428,7 +442,13 @@ def make_handler(st: State) -> type[BaseHTTPRequestHandler]:
                 if n > 65536:
                     raise ValueError("Too large.")
                 body = json.loads(self.rfile.read(n) or b"{}") if n else {}
-                out = handle(st, self.path, body if isinstance(body, dict) else {})
+                if self.path == "/api/self-update":
+                    port = self.server.server_address[1]
+                    if not st.start("Updating VPMU Manager", lambda: update_app(st, port)):
+                        raise ValueError("Something else is still running; wait for it to finish.")
+                    out = {}
+                else:
+                    out = handle(st, self.path, body if isinstance(body, dict) else {})
                 self._send(200, json.dumps(out).encode(), "application/json")
             except (ValueError, KeyError) as exc:
                 self._send(400, json.dumps({"error": str(exc)}).encode(), "application/json")

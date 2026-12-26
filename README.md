@@ -26,6 +26,8 @@ takes a few minutes. An old copy of VPX 10.9 that has its own settings folder ge
 - **Tables**: every table VPMU supports and makers' titles it does not, with your ROM version, VPMU's and the maker's
   latest. Filter chips show and hide them by status. Mark tables Do Not Track or Hide them, and keep notes.
 
+**Check for app update** at the top installs a newer VPMU Manager and restarts it. It also updates at every start.
+
 ## Install a new table
 
 Tick what you already have and point to it: a table folder, a table file (`.vpx`, or a ZIP holding it), a ROM set, or a

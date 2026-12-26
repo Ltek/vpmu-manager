@@ -7,8 +7,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
+import subprocess
+import tempfile
 import zipfile
 from pathlib import Path
 from typing import Callable
@@ -56,6 +59,38 @@ def stage(zip_path: Path, app_dir: Path) -> Path:
         shutil.rmtree(target)
         raise OSError("The update ZIP is not a VPMU Manager build.")
     return target
+
+
+def staged(app_dir: Path = common.APP_DIR) -> bool:
+    return (app_dir / "_update" / "ready" / "vpmu_manager.py").is_file()
+
+
+def restart_script(app_dir: Path, pid: int, port: int) -> str:
+    """A ``.bat`` that waits for the app to close, then starts ``run_manager.bat`` again (which copies the staged
+    update in), on the same port and without a new browser tab: the open page reloads itself."""
+    lines = [
+        "@echo off",
+        "set /a WAITED=0",
+        ":wait",
+        f'tasklist /FI "PID eq {int(pid)}" 2>nul | find " {int(pid)} " >nul',
+        "if errorlevel 1 goto go",
+        "set /a WAITED+=1",
+        "if %WAITED% GEQ 60 goto go",
+        "ping -n 2 127.0.0.1 >nul",
+        "goto wait",
+        ":go",
+        f'start "VPMU Manager" /min /D "{app_dir}" cmd /c ""{app_dir}\\run_manager.bat" --no-browser --port {int(port)}"',
+        'del "%~f0" >nul 2>&1 & exit',
+    ]
+    return "\r\n".join(lines) + "\r\n"
+
+
+def restart(port: int, app_dir: Path = common.APP_DIR) -> None:
+    helper = Path(tempfile.gettempdir()) / f"vpmu-manager-update-{os.getpid()}.bat"
+    helper.write_bytes(restart_script(app_dir, os.getpid(), port).encode("mbcs" if common.WINDOWS else "utf-8", errors="replace"))
+    flags = 0x00000008 | 0x00000200 if common.WINDOWS else 0  # detached, its own process group
+    subprocess.Popen(["cmd", "/c", "start", "VPMU Manager update", "/min", "cmd", "/c", str(helper)], creationflags=flags,
+                     close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def run(app_dir: Path = common.APP_DIR, fetch: Callable[[str], str] = common.fetch) -> str:

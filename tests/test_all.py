@@ -307,6 +307,22 @@ class Update(unittest.TestCase):
         self.assertEqual(selfupdate.newest(listing)["version"], "2099.01.01.10")
 
 
+class Restart(unittest.TestCase):
+    def test_button(self):
+        script = selfupdate.restart_script(Path("C:/My Apps/vpmu"), 1234, 5555)
+        self.assertIn('run_manager.bat" --no-browser --port 5555', script)
+        self.assertIn('PID eq 1234', script)
+        st = app.State()
+        with mock.patch.object(selfupdate, "run", return_value="up to date"), mock.patch.object(selfupdate, "restart") as go:
+            with mock.patch.object(selfupdate, "staged", return_value=False):
+                self.assertEqual(app.update_app(st, 1), "up to date")
+            go.assert_not_called()
+            with mock.patch.object(selfupdate, "staged", return_value=True), mock.patch.object(common, "WINDOWS", True), \
+                    mock.patch.object(app.threading, "Timer"):
+                self.assertIn("restarts", app.update_app(st, 1))
+            go.assert_called_once_with(1)
+
+
 class Server(unittest.TestCase):
     def test_server(self):
         st = app.State()
