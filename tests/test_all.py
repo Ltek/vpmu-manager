@@ -475,6 +475,16 @@ class Install(unittest.TestCase):
         folder = self.root / "Godzilla"
         self.assertTrue((folder / "Godzilla.directb2s").is_file() and (folder / "pinmame" / "roms" / rom.name).is_file())
 
+    def test_the_table_decides_the_edition(self):
+        folder = self.root / "Deadpool"
+        self.table(folder, "Deadpool", "dpool_116")
+        le = row(self.rows, "Deadpool", "LE")["id"]
+        pro = row(self.rows, "Deadpool", "Pro")["id"]
+        p = self.plan(game=le, folder=str(folder))
+        self.assertEqual((p["game_id"], p["set"]), (pro, "dpool_116"), p["problems"])
+        self.assertIn("runs Deadpool Pro (dpool_116), not Deadpool LE", p["steps"][0])
+        self.assertNotIn("not Deadpool", " ".join(p["problems"]))
+
     def test_what_stands_in_the_way(self):
         self.assertIn("Choose the game", " ".join(self.plan()["problems"]))
         other = self.table(self.dir / "o", "Other", "mm_109c")

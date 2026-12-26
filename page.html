@@ -151,7 +151,7 @@ const HAVE=[['folder','A table folder','Its folder under Tables',null],['vpx','A
 const items=()=>S.rows.flatMap(r=>[r,...r.mods.map(m=>({...m,maker:r.maker,label:r.name+' '+r.edition+' ('+m.name+')'}))]).filter(x=>x.sets&&x.sets.length);
 function newWizard(game){W={game:game||'',have:{},path:{},key:'',plan:null};open=null;render(true)}
 const want=()=>Object.assign({game:W.game,key:W.key},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
-async function replan(){if(!W)return;const w=W,r=await api('/api/plan',want());if(w===W){W.plan=r;render(true)}}
+async function replan(){if(!W)return;const w=W,r=await api('/api/plan',want());if(w===W){W.plan=r;if(r.game_id)W.game=r.game_id;render(true)}}
 function wizardView(){
  const list=items().sort((a,b)=>(a.label||a.name+a.edition).localeCompare(b.label||b.name+b.edition));
  const p=W.plan,started=W.game||HAVE.some(h=>W.have[h[0]]&&W.path[h[0]]);

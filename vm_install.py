@@ -170,11 +170,14 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
             problems.append("This table's script names no ROM set VPMU supports: it is not a VPMU table.")
             return out
     chosen = next(((x, r) for x, r in items if x["id"] == clean["game"]), None)
+    switched = ""
     if script_sets and (chosen is None or not {s["set"] for s in chosen[0]["sets"]} & set(script_sets)):
-        if chosen is not None:
-            problems.append(f"That table asks for {script_sets[0]}, which is not {chosen[1]['name']}. Clear the game to use the table's own.")
-            return out
+        # the table decides: it runs one edition's code, whatever the table or the choice is called
+        was = "" if chosen is None else f"{chosen[1]['name']} {chosen[1].get('edition', '')}".strip()
         chosen = next(((x, r) for x, r in items if script_sets[0] in {s["set"] for s in x["sets"]}), None)
+        if was and chosen is not None:
+            switched = (f"This table runs {chosen[1]['name']} {chosen[1].get('edition', '')}".rstrip()
+                        + f" ({script_sets[0]}), not {was}, so that is what is installed")
     if chosen is None:
         problems.append("Choose the game, or point to its table file.")
         return out
@@ -228,6 +231,8 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         problems.append(second)
 
     # the steps, in words
+    if switched:
+        steps.append(switched)
     if folder is None and rom is not None:
         problems.append("With only a ROM set there is nothing to do yet: also point to its table file or folder.")
     elif folder is None:
@@ -250,7 +255,7 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         elif popper_db:
             steps.append("Add the table to PinUP Popper")
     steps.append("Have VPMU check the set")
-    out.update(ok=not problems, game=name, set=rom_set, wanted=wanted, folder=str(folder or ""), vpx=str(vpx or ""),
+    out.update(ok=not problems, game_id=item["id"], game=name, set=rom_set, wanted=wanted, folder=str(folder or ""), vpx=str(vpx or ""),
                rom=str(rom or ""), software=[str(p) for p in build], download=download, sets=sorted(versions))
     return out
 

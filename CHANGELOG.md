@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.26.14
+
+- Install a new table: the table file decides the edition. Choosing LE for a table that runs the Pro code (or the
+  reverse) switches to the right one and says so, instead of stopping.
+
 ## v2026.12.26.13
 
 - Premium rows say "Same software as ... LE" again (they never did with Stern's real page order).
