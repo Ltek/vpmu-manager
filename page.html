@@ -199,7 +199,8 @@ function detail(x){
  const sets=(x.sets||[]).map(s=>`<code>${esc(s.set)}</code> ${esc(s.version)}`).join(', ');
  return `<tr class="detail"><td colspan="6">${x.issues.map(i=>`<div>&bull; ${esc(i)}</div>`).join('')}
  ${x.note?`<div class="muted">${esc(x.note)}</div>`:''}${sets?`<div>ROM sets: ${sets}</div>`:''}
- ${x.tables.map(t=>`<div class="muted">Table: ${esc(t)}${x.flags.includes('ready')&&x.tables.length>1?` <button class="small-btn" data-play="${esc(t)}">&#9654; Play</button>`:''}</div>`).join('')}${(x.where||[]).map(w=>`<div class="muted">ROM in: ${esc(w)}</div>`).join('')}
+ ${x.tables.length>1?`<div class="warn-t">This game has ${x.tables.length} copies. Check which one you are changing or playing.</div>`:''}
+ ${x.tables.map(t=>`<div class="muted">Table: ${esc(t)}${mark((x.files||[]).find(f=>f.path===t))}${x.flags.includes('ready')&&x.tables.length>1?` <button class="small-btn" data-play="${esc(t)}">&#9654; Play</button>`:''}</div>`).join('')}${(x.where||[]).map(w=>`<div class="muted">ROM in: ${esc(w)}</div>`).join('')}
  <p>${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">Download the maker's software</a> (${esc(x.maker_version||'version not stated')}) &middot; `:''}${x.page?`<a href="${esc(x.page)}" target="_blank" rel="noopener">Maker's page</a>`:''}</p>
  <p>${x.sets&&x.sets.length?`<button class="primary" data-install="${esc(x.mark_id)}">Install this table</button> `:''}
  ${x.flags.includes('not_popper')?`<button data-popper="${esc(x.mark_id)}">Add to Popper</button> `:''}
@@ -209,8 +210,9 @@ function detail(x){
  <button data-mark="${esc(x.mark_id)}" data-k="hidden" data-v="${x.flags.includes('hidden')?0:1}">${x.flags.includes('hidden')?'Unhide':'Hide'}</button></p>
  <p><input type="text" class="wide" id="note" placeholder="Your note" value="${esc(x.note_text)}"> <button data-note="${esc(x.mark_id)}">Save note</button></p></td></tr>`;
 }
+const mark=x=>!x?'':(x.nix?' <span class="stchip st-idle" title="Has a .nix screen layout">NIX</span>':'')+(x.ini?' <span class="stchip st-idle" title="Has its own .ini settings">INI</span>':'');
 function rowHtml(x,label,mod){
- return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}${x.nix?' <span class="stchip st-idle" title="This table has a .nix screen layout">NIX</span>':''}${x.ini?' <span class="stchip st-idle" title="This table has its own .ini settings">INI</span>':''}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
+ return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}${x.tables.length>1?` <span class="stchip st-todo" title="Open the row to see each copy">${x.tables.length} copies</span>`:mark(x)}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
  <td>${esc(x.vpmu_version||'-')}</td><td>${esc(x.maker_version||'-')}</td><td>${x.flags.map(chip).join(' ')}${x.flags.includes('ready')&&x.tables.length?` <button class="small-btn primary" data-play="${esc(x.tables[0])}" title="Start this table in VPX 10.9">&#9654; Play</button>`:''}</td></tr>${open===x.mark_id?detail(x):''}`;
 }
 function tablesView(){

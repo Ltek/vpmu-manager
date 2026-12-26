@@ -71,6 +71,10 @@ def copy_new(source: Path, dest: Path) -> bool:
     return True
 
 
+def same_folder(a: Path, b: Path) -> bool:
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
 # ---------------------------------------------------------------- the table file
 
 def zip_vpx(path: Path) -> list[str]:
@@ -192,8 +196,11 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
             problems.append("No Tables folder is known: set it under Folders and options.")
             return out
         stem = Path(zip_vpx(vpx)[0]).stem if vpx.suffix.lower() == ".zip" else vpx.stem
-        inside = vpx.suffix.lower() == ".vpx" and vpx.parent.name.lower() == stem.lower()
-        folder = vpx.parent if inside else Path(tables_root) / stem
+        inside = vpx.suffix.lower() == ".vpx" and (vpx.parent.name.lower() == stem.lower()
+                                                   or same_folder(vpx.parent.parent, Path(tables_root)))
+        # a table that already has a folder keeps it: never a second one beside it
+        there = next((p.parent for p in sorted(Path(tables_root).glob("*/*.vpx")) if p.stem.lower() == stem.lower()), None)
+        folder = vpx.parent if inside else there or Path(tables_root) / stem
 
     target = normal(str(want.get("target") or ""))
     if target:  # the user's own choice of table folder

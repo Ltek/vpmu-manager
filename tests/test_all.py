@@ -630,6 +630,17 @@ class Install(unittest.TestCase):
         yes = installer.plan({"vpx": str(vpx_file), "rom": str(rom)}, self.rows, str(self.root), "C:/PUPDatabase.db")
         self.assertTrue(yes["popper"] and "Add the table to PinUP Popper" in yes["steps"])
 
+    def test_an_existing_folder_is_kept(self):
+        folder = self.root / "Ghostbusters LE (Stern 2016)"
+        vpx_file = self.table(folder, "Ghostbusters LE (Stern 2016) VPW 1.0", "gbust_117h")
+        rows = catalog.build(SUPPORTED + catalog.SPIKE1, [])
+        rom = self.dir / "gbust_117h.zip"
+        rom.write_bytes(b"x")
+        look = lambda f: installer.plan({"vpx": str(f), "rom": str(rom)}, rows, str(self.root), "")  # noqa: E731
+        self.assertEqual(look(vpx_file)["folder"], str(folder))  # the table file is in its folder already
+        copy = self.table(self.dir / "Downloads", "Ghostbusters LE (Stern 2016) VPW 1.0", "gbust_117h")
+        self.assertEqual(look(copy)["folder"], str(folder))  # a downloaded copy of a table that has a folder
+
     def test_what_stands_in_the_way(self):
         self.assertIn("Choose the game", " ".join(self.plan()["problems"]))
         other = self.table(self.dir / "o", "Other", "mm_109c")

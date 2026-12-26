@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.26.20
+
+- Install a new table uses the folder a table already has; before, it could make a second folder named after the `.vpx`.
+- A game with more than one copy says so, and each copy shows its own NIX and INI marks.
+
 ## v2026.12.26.19
 
 - The app writes the `.nix` (and `.ini` when needed) that shows the game's screen on the DMD screen: in Install a new
