@@ -108,12 +108,12 @@ def build(supported: list[dict[str, Any]], makers: list[dict[str, Any]],
                     _take(r, m)
                 continue
         if rid not in rows:
-            row = new_row(rid, m["maker"], name, edition, False)
-            le = rows.get(_row_id(name, "LE"))
-            if edition == "Premium" and le and le["support"] and m.get("url") and m["url"] == le["url"]:
-                row["note"] = f"Same software as {le['name']} LE"
+            new_row(rid, m["maker"], name, edition, False)
         _take(rows[rid], m)
     for r in rows.values():
+        le = rows.get(_row_id(r["name"], "LE"))
+        if r["edition"] == "Premium" and le and le["support"] and r["url"] and r["url"] == le["url"]:
+            r["note"] = f"Same software as {le['name']} LE"
         r["page"] = r["page"] or (pages or {}).get(r["maker"], "")
         r["sets"].sort(key=lambda s: _vkey(s["version"]))
         r["vpmu_version"] = r["sets"][-1]["version"] if r["sets"] else ""

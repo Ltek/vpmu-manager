@@ -154,6 +154,13 @@ class Popper(unittest.TestCase):
                 popper.add_game(db, "D:\\Other\\Jaws.vpx", "jaws_102", str(root))
 
 
+class Premium(unittest.TestCase):
+    def test_note_when_listed_before_le(self):
+        entries = [{"maker": "Stern SPIKE 2", "name": "Godzilla", "edition": e, "version": "1.17.0",
+                    "url": "https://x/le.zip", "page": "p"} for e in ("Premium", "LE")]
+        self.assertIn("Same software", row(catalog.build(SUPPORTED, entries), "Godzilla", "Premium")["note"])
+
+
 class Network(unittest.TestCase):
     def test_paths(self):
         self.assertEqual(installer.normal('"//nas/Archive/VPMU/STERN/"'), r"\\nas\Archive\VPMU\STERN")

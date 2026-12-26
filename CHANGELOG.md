@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.26.13
+
+- Premium rows say "Same software as ... LE" again (they never did with Stern's real page order).
+
 ## v2026.12.26.12
 
 - Network folders (`\\nas\share\...`): the file and folder pickers have a box to type or paste a path, list a server's
