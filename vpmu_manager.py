@@ -254,6 +254,9 @@ def install_table(st: State, want: dict[str, Any]) -> str:
     plan = make_plan(st, want)
     db = popper.find_database(st.data.get("popper_dbs", []))
     vpx_dir = next((e["install"] for e in st.data.get("emulators", [])), "")
+    for k in ("folder", "vpx", "rom", "software"):
+        for p in str(want.get(k) or "").split(";"):
+            installer.remember_place(p)
     said = installer.run(plan, str(want.get("key") or ""), st.progress, st.cancel, primary(st), db,
                        set(st.data.get("popper_games") or []), vpx_dir)
     check(st, install=False)
@@ -354,6 +357,8 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         st.stop.set()
         return {}
     text = {k: str(body.get(k) or "") for k in ("what", "value", "user", "install", "id")}
+    if path == "/api/setting":
+        text["value"] = ";".join(installer.normal(v) for v in text["value"].split(";"))
     if path == "/api/check":
         started = st.start("Checking", lambda: check(st) and "")
     elif path == "/api/scan":
@@ -401,6 +406,9 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         else:
             raise ValueError("Unknown setting.")
         common.log(f"Setting changed: {key}")
+        if key in ("download_folder", "tables_root", "vpx_dirs", "popper_db", "table_folders"):
+            for v in value.split(";"):
+                installer.remember_place(v)
         if key in ("download_folder", "tables_root", "keep_downloads", "fetch_parts"):
             return {}  # nothing on the computer changes: no new check
         started = st.start("Checking", lambda: check(st, rescan=key == "vpx_dirs") and "")

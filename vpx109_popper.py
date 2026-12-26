@@ -28,6 +28,7 @@ from typing import Any, Callable
 
 import vpx109_install as inst
 import vpx109_layout as lay
+from vm_common import sqlite_uri
 
 EMU_NAME = "Visual Pinball X 10.9"
 MARKER_NOTE = "Added by VPX Migration Wizard"
@@ -61,7 +62,7 @@ class PopperPlan:
 
 
 def _open_ro(db: Path) -> sqlite3.Connection:
-    return sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)
+    return sqlite3.connect(sqlite_uri(db, "ro"), uri=True)  # VPMU Manager: network paths too
 
 
 def _columns(con: sqlite3.Connection) -> list[tuple[str, str, int]]:

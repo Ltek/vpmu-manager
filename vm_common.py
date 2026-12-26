@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import threading
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable
@@ -171,6 +172,14 @@ def vpx_running(names: set[str] | None = None) -> bool:
 
 def popper_running(names: set[str] | None = None) -> bool:
     return bool((processes() if names is None else names) & {"pinupmenu.exe", "pinuppopper.exe", "pinupplayer.exe"})
+
+
+def sqlite_uri(path: Path, mode: str) -> str:
+    """A database's SQLite URI, network paths (\\\\server\\share) included."""
+    p = path.as_posix()
+    if p.startswith("//"):
+        p = "//" + p
+    return f"file:{urllib.parse.quote(p, safe='/:')}?mode={mode}"
 
 
 def version_key(v: str) -> tuple[int, ...]:

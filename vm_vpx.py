@@ -138,7 +138,7 @@ def popper_args(db: Path) -> list[dict[str, str]]:
     """The same from PinUP Popper's emulator launch scripts."""
     out: list[dict[str, str]] = []
     try:
-        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=10)
+        con = sqlite3.connect(common.sqlite_uri(db, "ro"), uri=True, timeout=10)
         try:
             cur = con.execute("SELECT * FROM Emulators")
             names = [d[0] for d in cur.description]

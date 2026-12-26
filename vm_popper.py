@@ -99,7 +99,7 @@ def add_emulator(db: Path, layout: lay.Vpx109Layout) -> str:
 
 
 def _open(db: Path, write: bool = False) -> sqlite3.Connection:
-    return sqlite3.connect(f"file:{db.as_posix()}?mode={'rw' if write else 'ro'}", uri=True, timeout=10)
+    return sqlite3.connect(common.sqlite_uri(db, "rw" if write else "ro"), uri=True, timeout=10)
 
 
 def _cols(con: sqlite3.Connection, table: str) -> dict[str, tuple[str, int, Any]]:

@@ -51,7 +51,7 @@ tr.mod td:first-child{padding-left:34px}
 .opt label{font-weight:600;cursor:pointer}.opt .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.opt input[type=text]{flex:1;min-width:260px}
 .plan li{margin:3px 0}
 dialog{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;width:min(700px,92vw)}dialog::backdrop{background:rgba(0,0,0,.55)}
-.fslist{max-height:50vh;overflow:auto;border:1px solid var(--border);border-radius:6px;margin:8px 0}.fsitem{padding:5px 9px;cursor:pointer;font-size:14px}.fsitem:hover{background:#1d2a3f}tr.detail td{background:var(--card2)}
+.fslist{max-height:50vh;overflow:auto;border:1px solid var(--border);border-radius:6px;margin:8px 0}.fsitem{padding:5px 9px;cursor:pointer;font-size:14px}.fsitem:hover{background:#1d2a3f}span.fsitem{display:inline-block;margin:0 4px 4px 0;font-size:12px}tr.detail td{background:var(--card2)}
 .err-t{color:var(--err)}.ok-t{color:var(--ok)}.warn-t{color:var(--warn)}
 </style></head><body>
 <header id="wiz-top">
@@ -159,16 +159,23 @@ function wizardView(){
  <p><label>Game <select id="wgame" data-w="game"><option value="">${W.have.vpx||W.have.folder?'From the table file':'Choose the game'}</option>${list.map(x=>`<option value="${esc(x.mark_id)}" ${W.game===x.mark_id?'selected':''}>${esc(x.label||(x.name+' '+x.edition))}</option>`).join('')}</select></label></p>
  <p>What do you already have? Tick it and point to it. Everything starts in your maker download folder, <code>${esc(S.download_folder)}</code>.</p>
  ${HAVE.map(([id,label,hint])=>`<div class="opt ${W.have[id]?'sel':''}"><label><input type="checkbox" data-have="${id}" ${W.have[id]?'checked':''}> ${esc(label)}</label> <span class="muted small">${esc(hint)}</span>
-  ${W.have[id]?`<div class="row"><input type="text" data-w="${id}" id="w-${id}" value="${esc(W.path[id]||'')}" placeholder="${id==='software'?'Path; several files separated by ;':'Path'}"><button data-browse="${id}">Browse...</button></div>`:''}</div>`).join('')}
+  ${W.have[id]?`<div class="row"><input type="text" data-w="${id}" id="w-${id}" value="${esc(W.path[id]||'')}" placeholder="${id==='software'?'Path, local or \\\\nas\\...; several files separated by ;':'Path, local or \\\\nas\\...'}"><button data-browse="${id}">Browse...</button></div>`:''}</div>`).join('')}
  <p><input type="password" class="wide" id="wkey" data-w="key" autocomplete="off" placeholder="Key, only for encrypted updates (used once, not saved)" value="${esc(W.key)}"></p>
  ${p&&started?`<h3>Plan${p.game?': '+esc(p.game):''}</h3>${p.problems.length?`<ul class="plan warn-t">${p.problems.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<ol class="plan">${p.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'<p class="muted">Choose the game or point to something you have, and the steps are listed here.</p>'}
  <p><button class="primary" data-start="1" ${p&&p.ok&&started?'':'disabled'}>Start</button> <button data-closew="1">Close</button></p></div>`;
 }
-async function browseTo(path){const h=HAVE.find(x=>x[0]===F.field);const kinds=F.kinds;const r=await api('/api/browse',{path,kinds});F.at=r;
- $('#fs').innerHTML=`<h3>${esc(F.title)}</h3><div class="small muted">${esc(r.path||'This computer')}</div>
- <div class="fslist">${r.path?`<div class="fsitem" data-go="${esc(r.parent)}">&#8593; Up</div>`:''}${r.dirs.map(d=>`<div class="fsitem" data-go="${esc(d.path)}">&#128193; ${esc(d.name)}</div>`).join('')}
- ${r.files.map(f=>`<div class="fsitem" data-file="${esc(f.path)}">${esc(f.name)} <span class="muted small">${f.size>1e6?(f.size/1e6).toFixed(0)+' MB':''}</span></div>`).join('')}</div>
- ${kinds.length?'':`<button class="primary" data-choose="${esc(r.path)}" ${r.path?'':'disabled'}>Use this folder</button> `}<button data-fsclose="1">Cancel</button>`;
+async function browseTo(path){const kinds=F.kinds;
+ $('#fs').innerHTML=`<h3>${esc(F.title)}</h3><p>Opening ${esc(path||'This computer')}...</p><button data-fsclose="1">Cancel</button>`;
+ const seq=F.seq=(F.seq||0)+1,r=await api('/api/browse',{path,kinds});if(seq!==F.seq||!F)return;
+ const item=(attr,value,label)=>`<div class="fsitem" ${attr}="${esc(value)}">${label}</div>`;
+ const shortcuts=[['Downloads',S.download_folder],['Tables',S.tables_root],...(r.places||[]).map(p=>[p,p])].filter(x=>x[1]);
+ $('#fs').innerHTML=`<h3>${esc(F.title)}</h3>
+ <div style="display:flex;gap:8px"><input type="text" id="fspath" style="flex:1" value="${esc(r.path)}" placeholder="Type or paste a path, such as \\\\nas\\Share\\Folder"><button data-fsgo="1">Go</button></div>
+ <p>${[['','This computer'],...shortcuts.map(x=>[x[1],x[0]])].map(x=>`<span class="stchip st-idle fsitem" data-go="${esc(x[0])}">${esc(x[1])}</span>`).join(' ')}</p>
+ ${r.error?`<p class="warn-t">${esc(r.error)}</p>`:''}
+ <div class="fslist">${r.path?item('data-go',r.parent,'&#8593; Up'):''}${r.dirs.map(d=>item('data-go',d.path,'&#128193; '+esc(d.name))).join('')}
+ ${r.files.map(f=>item('data-file',f.path,`${esc(f.name)} <span class="muted small">${f.size>1e6?(f.size/1e6).toFixed(0)+' MB':''}</span>`)).join('')}</div>
+ ${kinds.length?'':`<button class="primary" data-choose="${esc(r.path)}" ${r.path&&!r.error?'':'disabled'}>Use this folder</button> `}<button data-fsclose="1">Cancel</button>`;
 }
 async function browse(field,title,kinds,start){F={field,title,kinds};await browseTo(start||S.download_folder);$('#fs').showModal()}
 function chosen(path){
@@ -246,7 +253,8 @@ document.addEventListener('click',async e=>{
  if(d.go!==undefined)browseTo(d.go);
  else if(d.file)chosen(d.file);
  else if(d.choose)chosen(d.choose);
- else if(d.fsclose)$('#fs').close();
+ else if(d.fsclose){F.seq++;$('#fs').close()}
+ else if(d.fsgo)browseTo($('#fspath').value);
  else if(d.browse){const h=HAVE.find(x=>x[0]===d.browse);browse(d.browse,h[1],h[3]||[],d.browse==='folder'?S.tables_root:S.download_folder)}
  else if(d.pickdir)browse('set:'+d.pickdir,'Choose a folder',[],$('#'+d.pickdir).value||S.tables_root);
  else if(d.install!==undefined){tab='tables';newWizard(d.install);if(d.install)replan()}
@@ -275,6 +283,7 @@ document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
  else if(d.flag){await api('/api/setting',{what:d.flag,value:t.checked?'yes':''});refresh(true)}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='download_folder'||e.target.id==='tables_root'))e.target.blur()});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fspath'){e.preventDefault();browseTo(e.target.value)}});
 document.addEventListener('input',e=>{if(e.target.id==='search'){search=e.target.value;render(true)}});
 document.addEventListener('toggle',e=>{const id=e.target.dataset?.fold;if(!id)return;const attn=e.target.classList.contains('attn');
  if(e.target.open===attn)delete folds[id];else folds[id]=e.target.open;localStorage.setItem('vpmu-folds',JSON.stringify(folds))},true);

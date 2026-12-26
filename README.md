@@ -32,7 +32,7 @@ never at start.
 ## Install a new table
 
 Tick what you already have and point to it: a table folder, a table file (`.vpx`, or a ZIP holding it), a ROM set, or a
-maker download. The app lists the steps, and anything in the way, before you press Start. It:
+maker download. Paths can be on a network share: in the picker, type or paste `\\nas\share\folder`. The app lists the steps, and anything in the way, before you press Start. It:
 
 - uses your table folder, or makes `<Tables>\<name of the .vpx>` and copies the table into it;
 - takes your ROM set, or builds it with VPMU from your maker download, or downloads from the maker first;

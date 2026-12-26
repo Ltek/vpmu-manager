@@ -131,10 +131,12 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     Returns the steps in words, what stands in the way, and what ``run`` needs.
     """
     clean = {k: str(want.get(k) or "").strip().strip('"') for k in ("game", "folder", "vpx", "rom", "software", "key")}
+    for k in ("folder", "vpx", "rom"):
+        clean[k] = normal(clean[k])
     steps: list[str] = []
     problems: list[str] = []
     out: dict[str, Any] = {"steps": steps, "problems": problems, "ok": False}
-    software = [Path(p.strip().strip('"')) for p in clean["software"].split(";") if p.strip()]
+    software = [Path(normal(p)) for p in clean["software"].split(";") if p.strip()]
     folder = Path(clean["folder"]) if clean["folder"] else None
     vpx = Path(clean["vpx"]) if clean["vpx"] else None
     rom = Path(clean["rom"]) if clean["rom"] else None
@@ -343,27 +345,103 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
 
 # ---------------------------------------------------------------- the folder picker
 
+def normal(path: str) -> str:
+    """A path as typed or pasted: without quotes, and a network path with backslashes."""
+    p = path.strip().strip('"').strip()
+    if p.startswith(("\\\\", "//")):
+        p = "\\\\" + p.lstrip("\\/").replace("/", "\\").rstrip("\\")
+    return p
+
+
+def unc_parts(path: str) -> list[str]:
+    """[server, share, folder, ...] of a network path; [] for any other."""
+    return [x for x in path.split("\\") if x] if path.startswith("\\\\") else []
+
+
+def unc_parent(path: str) -> str:
+    """Up from a share is the server's list of shares; up from that is this computer."""
+    parts = unc_parts(path)
+    return "\\\\" + "\\".join(parts[:-1]) if len(parts) > 1 else ""
+
+
+def server_shares(server: str) -> list[str]:
+    """The folders a server shares (Windows), without the hidden administrative ones."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Share(ctypes.Structure):
+        _fields_ = [("name", wintypes.LPWSTR), ("type", wintypes.DWORD), ("remark", wintypes.LPWSTR)]
+
+    api = ctypes.WinDLL("netapi32")
+    api.NetShareEnum.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), wintypes.DWORD,
+                                 ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD),
+                                 ctypes.POINTER(wintypes.DWORD)]
+    api.NetApiBufferFree.argtypes = [ctypes.c_void_p]
+    buf = ctypes.c_void_p()
+    read, total, resume = wintypes.DWORD(), wintypes.DWORD(), wintypes.DWORD()
+    code = api.NetShareEnum("\\\\" + server, 1, ctypes.byref(buf), 0xFFFFFFFF, ctypes.byref(read), ctypes.byref(total),
+                            ctypes.byref(resume))
+    if code != 0:
+        raise OSError(f"Windows error {code}")
+    try:
+        items = ctypes.cast(buf, ctypes.POINTER(Share * read.value)).contents
+        return sorted((i.name for i in items if i.type & 0xFFFF == 0 and not i.name.endswith("$")), key=str.lower)
+    finally:
+        api.NetApiBufferFree(buf)
+
+
+def remember_place(path: str) -> None:
+    """Keep the network folders used, as shortcuts in the picker."""
+    parts = unc_parts(normal(path))
+    if len(parts) < 2:
+        return
+    folder = "\\\\" + "\\".join(parts)
+    if Path(folder).suffix and not Path(folder).is_dir():
+        folder = unc_parent(folder)
+    places = [p for p in common.settings().get("places", []) if p.lower() != folder.lower()]
+    common.set_setting("places", [folder, *places][:6])
+
+
 def browse(path: str, kinds: list[str]) -> dict[str, Any]:
-    """One folder's sub-folders, and its files with the wanted extensions."""
+    """One folder's sub-folders, and its files with the wanted extensions. ``\\\\server`` lists its shares."""
+    path = normal(path)
+    out: dict[str, Any] = {"path": path, "parent": "", "dirs": [], "files": [], "error": "",
+                           "places": common.settings().get("places", [])}
     if not path:
         if common.WINDOWS:
             import string
-            drives = [f"{c}:\\" for c in string.ascii_uppercase if os.path.isdir(f"{c}:\\")]
-            return {"path": "", "parent": "", "dirs": [{"name": d, "path": d} for d in drives], "files": []}
+            out["dirs"] = [{"name": f"{c}:\\", "path": f"{c}:\\"} for c in string.ascii_uppercase
+                           if os.path.isdir(f"{c}:\\")]
+            return out
         path = "/"
+    unc = unc_parts(path)
+    if len(unc) == 1:
+        try:
+            out["dirs"] = [{"name": n, "path": f"{path}\\{n}"} for n in server_shares(unc[0])]
+        except (OSError, AttributeError, ImportError) as exc:
+            out["error"] = (f"The shares of {path} could not be listed ({exc}). Type the whole path, such as "
+                            f"{path}\\Share\\Folder.")
+        return out
     here = Path(path)
-    while not here.is_dir() and here != here.parent:
-        here = here.parent
-    dirs, files = [], []
+    if not here.is_dir():
+        out["error"] = (f"{path} cannot be opened. Check the path; a network folder that asks for a password has to be "
+                        "opened once in File Explorer (and the password saved).")
+        if unc:  # no walking up: each try on an unreachable server takes a long time
+            out["parent"] = unc_parent(path)
+            return out
+        while not here.is_dir() and here != here.parent:
+            here = here.parent
     try:
         for p in sorted(here.iterdir(), key=lambda p: p.name.lower()):
             try:
                 if p.is_dir():
-                    dirs.append({"name": p.name, "path": str(p)})
+                    out["dirs"].append({"name": p.name, "path": str(p)})
                 elif kinds and (p.suffix.lower() in kinds or "*" in kinds):
-                    files.append({"name": p.name, "path": str(p), "size": p.stat().st_size})
+                    out["files"].append({"name": p.name, "path": str(p), "size": p.stat().st_size})
             except OSError:
                 continue
-    except OSError:
-        pass
-    return {"path": str(here), "parent": "" if here == here.parent else str(here.parent), "dirs": dirs, "files": files}
+    except OSError as exc:
+        out["error"] = f"{here} cannot be listed: {exc}"
+    out["path"] = str(here)
+    out["parent"] = unc_parent(path) if unc else ("" if here == here.parent else str(here.parent))
+    return out

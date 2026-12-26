@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.26.12
+
+- Network folders (`\\nas\share\...`): the file and folder pickers have a box to type or paste a path, list a server's
+  shares, and keep the network folders you used as shortcuts.
+- A Popper database on a network path opens.
+
 ## v2026.12.26.11
 
 - A folder path typed in its field is saved on Enter or on leaving the field.

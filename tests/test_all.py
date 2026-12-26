@@ -154,6 +154,25 @@ class Popper(unittest.TestCase):
                 popper.add_game(db, "D:\\Other\\Jaws.vpx", "jaws_102", str(root))
 
 
+class Network(unittest.TestCase):
+    def test_paths(self):
+        self.assertEqual(installer.normal('"//nas/Archive/VPMU/STERN/"'), r"\\nas\Archive\VPMU\STERN")
+        self.assertEqual(installer.unc_parts(r"\\nas\Archive\_new"), ["nas", "Archive", "_new"])
+        self.assertEqual(installer.unc_parent(r"\\nas\Archive\_new"), r"\\nas\Archive")
+        self.assertEqual(installer.unc_parent(r"\\nas\Archive"), r"\\nas")
+        self.assertEqual(installer.unc_parent(r"\\nas"), "")
+        with mock.patch.object(installer, "server_shares", return_value=["Archive"]):
+            got = installer.browse(r"\\nas", [])
+        self.assertEqual(got["dirs"], [{"name": "Archive", "path": r"\\nas\Archive"}])
+        self.assertIn("cannot be opened", installer.browse(r"\\nas\nothing\here", [])["error"])
+
+    def test_database_address(self):
+        unc = __import__("pathlib").PureWindowsPath(r"\\nas\Pin Ball\PUPDatabase.db")
+        self.assertEqual(common.sqlite_uri(unc, "ro"), "file:////nas/Pin%20Ball/PUPDatabase.db?mode=ro")
+        sqlite3.connect(common.sqlite_uri(TMP / "uri test.db", "rwc"), uri=True).close()
+        self.assertTrue((TMP / "uri test.db").is_file())
+
+
 class Expected(unittest.TestCase):
     def test_own_copies_are_not_a_problem(self):
         checks = [{"id": "shadow"}, {"id": "enable"}]
