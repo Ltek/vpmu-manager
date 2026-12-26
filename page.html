@@ -121,7 +121,7 @@ function setupView(d){
   <p><button class="primary" data-emu="${esc(e.install)}">${e.name?'Repair the emulator':'Add the VPX 10.9 emulator'}</button></p>`:''}`).join('');
  const s3=section('popper','PinUP Popper',!d.popper?'':emuBad?'todo':'done',
   !d.popper?'not found':emuBad?'the VPX 10.9 emulator needs attention':`${emus.map(e=>esc(e.name)).filter(Boolean).join(', ')||'database found'}`,
-  `<p>Database: ${esc(d.popper||'not found')}</p>${emu}<p><input type="text" class="wide" id="popper_db" placeholder="Full path to PUPDatabase.db" value="${esc(S.settings.popper_db||'')}"> <button data-set="popper_db">Save</button></p>`);
+  `<p>${d.popper?`Database: ${esc(d.popper)} <span class="muted small">(found automatically)</span>`:'No PUPDatabase.db was found on the drives. If Popper is on a network drive, point to it:'}</p>${emu}${d.popper?'':`<p><input type="text" class="wide" id="popper_db" placeholder="Full path to PUPDatabase.db" value="${esc(S.settings.popper_db||'')}"> <button data-set="popper_db">Save</button></p>`}`);
  // VPMU's checks
  const fixes=['enable','pinmame','roms'];
  const s4=section('checks',"VPMU's checks",bad.length?'todo':(d.checks||[]).length?'done':'',

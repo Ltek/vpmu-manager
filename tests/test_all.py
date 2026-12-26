@@ -154,6 +154,18 @@ class Popper(unittest.TestCase):
                 popper.add_game(db, "D:\\Other\\Jaws.vpx", "jaws_102", str(root))
 
 
+class FindPopper(unittest.TestCase):
+    def test_the_database_in_use_is_found(self):
+        live, backup, old = TMP / "a" / "PinUPSystem", TMP / "b" / "backup", TMP / "c" / "PinUPSystem"
+        for n, d in enumerate((old, live, backup)):
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "PUPDatabase.db").write_bytes(b"x")
+            os.utime(d / "PUPDatabase.db", (1000 + n * 100, 1000 + n * 100))
+        paths = [str(d / "PUPDatabase.db") for d in (backup, old, live)]
+        self.assertEqual(popper.find_database(paths), live / "PUPDatabase.db")
+        self.assertIsNone(popper.find_database([]))
+
+
 class Names(unittest.TestCase):
     def test_name_after_redirect(self):
         reply = mock.MagicMock()

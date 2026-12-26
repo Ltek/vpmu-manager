@@ -8,6 +8,7 @@ from __future__ import annotations
 import ntpath
 import os
 import sqlite3
+import string
 import time
 from pathlib import Path
 from typing import Any
@@ -17,14 +18,22 @@ import vpx109_layout as lay
 import vpx109_popper as wizard
 
 
+def usual_places() -> list[Path]:
+    """Where Popper normally is, for a quick look when the last drive search did not have it (installed since)."""
+    if not common.WINDOWS:
+        return []
+    return [Path(f"{c}:\\{base}\\PUPDatabase.db") for c in string.ascii_uppercase[2:]
+            for base in ("PinUPSystem", "vPinball\\PinUPSystem", "Pinball\\PinUPSystem", "Games\\PinUPSystem")]
+
+
 def find_database(scanned: list[str] = ()) -> Path | None:
-    """The one the user named, else the first the drive search found (PinUPSystem first)."""
+    """Found by itself: of the copies on the drives, the one in a PinUPSystem folder that was written last (the one
+    Popper is using). A path typed on the page, when nothing was found, counts while that file is there."""
     chosen = common.settings().get("popper_db")
-    if chosen:
-        return Path(chosen) if Path(chosen).is_file() else None
-    found = [Path(p) for p in scanned if Path(p).is_file()]
-    found.sort(key=lambda p: (p.parent.name.lower() != "pinupsystem", len(str(p))))
-    return found[0] if found else None
+    if chosen and Path(chosen).is_file():
+        return Path(chosen)
+    found = [p for p in map(Path, scanned) if p.is_file()] or [p for p in usual_places() if p.is_file()]
+    return min(found, key=lambda p: (p.parent.name.lower() != "pinupsystem", -p.stat().st_mtime), default=None)
 
 
 def layout_for(install: dict[str, Any], tables: str) -> lay.Vpx109Layout:
