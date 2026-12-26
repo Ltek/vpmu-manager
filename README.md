@@ -16,13 +16,13 @@ installs the latest VPMU for each settings folder and turns it on in every setti
 VPMU and itself. It stops only when Visual Pinball X is running or was never started. The first search of large drives
 takes a few minutes. An old copy of VPX 10.9 that has its own settings folder gets VPMU too.
 
-## Tabs
+## Pages
 
-- **Install**: every VPX 10.9 found, with its settings folders and files, VPMU in each, and all their folders. PinUP
-  Popper: adds or repairs the "Visual Pinball X 10.9" emulator and launch scripts, as the
-  [VPX Migration Wizard](https://github.com/Ltek/vpx-migration-wizard) does, after a database backup.
-- **Updates & Maintenance**: installed and latest VPMU, new games, release notes, VPMU's own checks with fixes, repair,
-  a troubleshooting report, history.
+- **Setup & Maintenance**, in sections that show their state when closed: VPMU (version, release notes, new games,
+  repair); every VPX 10.9 found, with its settings folders and files; PinUP Popper, where it adds or repairs the
+  "Visual Pinball X 10.9" emulator and launch scripts as the
+  [VPX Migration Wizard](https://github.com/Ltek/vpx-migration-wizard) does, after a database backup; VPMU's own checks
+  with fixes; folders; a troubleshooting report and history.
 - **Tables**: every table VPMU supports and makers' titles it does not, with your ROM version, VPMU's and the maker's
   latest. Filter chips show and hide them by status. **Add this table** (or **Add selected**) downloads the maker's
   software, builds the ROM set and adds the table to Popper. Mark tables Do Not Track or Hide them, and keep notes.

@@ -12,6 +12,7 @@ globalThis.alert = m => console.log('alert:', m);
 globalThis.setInterval = () => 0;
 const real = fetch;
 globalThis.fetch = (p, o) => real(new URL(p, base), o);
+globalThis.document.addEventListener = (k, f) => (handlers[k] = f);
 const run = new Function(script + '\nreturn {state: () => S, set: t => {tab = t; render(true)}, open: id => {open = id; render(true)}, chip: (c, v) => {on[c] = v; render(true)}};');
 const ui = run();
 for (let i = 0; i < 100 && !(ui.state() && !ui.state().job.running && ui.state().rows.length); i++) {
@@ -21,7 +22,7 @@ for (let i = 0; i < 100 && !(ui.state() && !ui.state().job.running && ui.state()
 }
 const view = () => els['#view'].innerHTML;
 const count = () => (view().match(/data-open=/g) || []).length;
-for (const t of ['install', 'update', 'tables']) { ui.set(t); console.log(t, view().length, view().includes('undefined') ? 'HAS undefined' : 'ok'); }
+for (const t of ['setup', 'tables']) { ui.set(t); console.log(t, view().length, view().includes('undefined') ? 'HAS undefined' : 'ok', (view().match(/data-fold=/g) || []).length, 'sections,', (view().match(/data-fold="\w+" open/g) || []).length, 'open'); }
 console.log('rows shown by default:', count());
 for (const c of ['nosupport', 'dnt', 'hidden']) ui.chip(c, true);
 console.log('with every chip on:', count());

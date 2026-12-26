@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.26.5
+
+- Install and Updates & Maintenance are one page, "Setup & Maintenance", in collapsible sections that show their state
+  while closed; only those needing attention open by themselves.
+- The VPX Migration Wizard's look: header and logo, tab cards with status, colors, sizes and buttons.
+- The installed VPMU version is shown once.
+- "Put new ROM sets here" (was "Use for new ROMs") appears only with more than one VPX 10.9.
+
 ## v2026.12.26.4
 
 - The drive search skips `Temp` and `tmp` folders. After an update the drives are searched again.

@@ -122,7 +122,7 @@ def emulator_for(con: sqlite3.Connection, table: str, vpx_dir: str) -> tuple[dic
         fits.append((score, e, table.replace("/", "\\")[len(folder) + 1:]))
     if not fits:
         raise common.Blocked(f"No Visual Pinball X emulator in Popper has a games folder holding {table}. "
-                             "Add the 10.9 emulator on the Install tab, then try again.")
+                             "Add the 10.9 emulator under PinUP Popper on Setup & Maintenance, then try again.")
     best = max(f[0] for f in fits)
     top = [f for f in fits if f[0] == best]
     if len(top) > 1:

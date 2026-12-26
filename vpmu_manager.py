@@ -241,7 +241,7 @@ def build_rom(st: State, row: dict[str, Any], source: str, key: str, may_downloa
 def to_popper(st: State, row: dict[str, Any]) -> list[str]:
     db = popper.find_database(st.data.get("popper_dbs", []))
     if db is None:
-        raise common.Blocked("PinUP Popper's database was not found. Give its path on the Install tab.")
+        raise common.Blocked("PinUP Popper's database was not found. Give its path under PinUP Popper on Setup & Maintenance.")
     have = set(st.data.get("popper_games") or [])
     done = []
     for table in row["tables"]:
@@ -345,9 +345,9 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
     text = {k: str(body.get(k) or "") for k in ("source", "key", "what", "value", "user", "install")}
     ids = [str(i) for i in body.get("ids") or []][:200]
     if path == "/api/check":
-        started = st.start("Checking", lambda: check(st))
+        started = st.start("Checking", lambda: check(st) and "")
     elif path == "/api/scan":
-        started = st.start("Searching the drives", lambda: check(st, rescan=True))
+        started = st.start("Searching the drives", lambda: check(st, rescan=True) and "")
     elif path == "/api/repair":
         started = st.start("Installing VPMU again", lambda: check(st, force=True))
     elif path == "/api/fix":
@@ -374,7 +374,7 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         else:
             raise ValueError("Unknown setting.")
         common.log(f"Setting changed: {key}")
-        started = st.start("Checking", lambda: check(st, rescan=key == "vpx_dirs"))
+        started = st.start("Checking", lambda: check(st, rescan=key == "vpx_dirs") and "")
     else:
         raise ValueError("Unknown request.")
     if not started:
@@ -433,7 +433,7 @@ def serve(port: int, browser: bool) -> int:
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     print(f"VPMU Manager {VERSION}: {url}", flush=True)
-    st.start("Checking", lambda: check(st))  # hands-off: every start installs or updates VPMU
+    st.start("Checking", lambda: check(st) and "")  # hands-off: every start installs or updates VPMU
     if browser:
         threading.Timer(0.3, lambda: webbrowser.open(url)).start()
     try:
