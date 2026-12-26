@@ -132,7 +132,7 @@ function setupView(d){
  const st=S.settings,pathRow=(id,label,value,hint)=>`<p>${label}<br><input type="text" class="wide" id="${id}" value="${esc(value||'')}" placeholder="${esc(hint)}"> <button data-pickdir="${id}">Browse...</button> <button data-set="${id}">Save</button></p>`;
  const check=(id,label)=>`<p><label><input type="checkbox" data-flag="${id}" ${st[id]?'checked':''}> ${label}</label></p>`;
  const s5=section('folders','Folders and options','',`downloads go to ${esc(S.download_folder)}`,
-  `${pathRow('download_folder','Maker downloads (needs several GB free). Type or browse to another folder and press Save.',S.download_folder,'')}
+  `${pathRow('download_folder','Maker downloads (needs several GB free). Edit the path and press Enter, or Browse.',S.download_folder,'')}
   ${pathRow('tables_root','New table folders are made in',S.tables_root,'not found')}
   ${check('keep_downloads','Keep maker downloads after the ROM set is built')}
   ${check('fetch_parts','Let VPMU fetch Unity, Python or Godot for the games that need them')}
@@ -269,10 +269,12 @@ document.addEventListener('click',async e=>{
  else if(d.open){open=open===d.open?null:d.open;render(true)}
 });
 document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
- if(d.have){W.have[d.have]=t.checked;W.plan=null;render(true);replan()}
+ if(t.id==='download_folder'||t.id==='tables_root'){try{await api('/api/setting',{what:t.id,value:t.value})}finally{refresh(true)}}
+ else if(d.have){W.have[d.have]=t.checked;W.plan=null;render(true);replan()}
  else if(d.w){if(d.w==='game')W.game=t.value;else if(d.w==='key')W.key=t.value;else W.path[d.w]=t.value;t.blur();replan()}
  else if(d.flag){await api('/api/setting',{what:d.flag,value:t.checked?'yes':''});refresh(true)}
 });
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='download_folder'||e.target.id==='tables_root'))e.target.blur()});
 document.addEventListener('input',e=>{if(e.target.id==='search'){search=e.target.value;render(true)}});
 document.addEventListener('toggle',e=>{const id=e.target.dataset?.fold;if(!id)return;const attn=e.target.classList.contains('attn');
  if(e.target.open===attn)delete folds[id];else folds[id]=e.target.open;localStorage.setItem('vpmu-folds',JSON.stringify(folds))},true);

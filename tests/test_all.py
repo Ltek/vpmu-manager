@@ -154,6 +154,15 @@ class Popper(unittest.TestCase):
                 popper.add_game(db, "D:\\Other\\Jaws.vpx", "jaws_102", str(root))
 
 
+class Expected(unittest.TestCase):
+    def test_own_copies_are_not_a_problem(self):
+        checks = [{"id": "shadow"}, {"id": "enable"}]
+        same = [{"version": "1.4.3"}, {"version": "1.4.3"}]
+        self.assertEqual(app.expected_removed(checks, same), [{"id": "enable"}])
+        self.assertEqual(app.expected_removed(checks, [{"version": "1.4.3"}, {"version": "1.4.2"}]), checks)
+        self.assertEqual(app.expected_removed(checks, same[:1]), checks)
+
+
 class Folders(unittest.TestCase):
     def test_downloads_are_not_in_data(self):
         self.assertEqual(common.DOWNLOADS, common.DATA.parent / "downloads")

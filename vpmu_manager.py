@@ -89,6 +89,14 @@ def merge_sets(into: dict[str, Any], more: dict[str, Any]) -> None:
             into[name] = info
 
 
+def expected_removed(checks: list[dict[str, str]], states: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """With several settings folders, each has its own copy of VPMU, and VPMU's setup remembers only the last one, so
+    its check reports the others as "Other VPMU copies". That is expected while they are all the same version."""
+    if len(states) > 1 and states[0]["version"] and len({t["version"] for t in states}) == 1:
+        return [c for c in checks if c["id"] != "shadow"]
+    return checks
+
+
 def check(st: State, install: bool = True, force: bool = False, rescan: bool = False) -> str:
     """The whole round: every VPX 10.9 on the drives, VPMU in each and current, tables, sets and the makers."""
     data: dict[str, Any] = {"when": time.strftime("%Y-%m-%d %H:%M"), "problems": []}
@@ -140,7 +148,7 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
         checks += [{**c, "user": t["user"]} for c in r["checks"]]
         reports.append(r["text"])
         merge_sets(sets, r["sets"])
-    data.update(checks=checks, report="\n\n".join(reports), sets=sets)
+    data.update(checks=expected_removed(checks, states), report="\n\n".join(reports), sets=sets)
 
     st.progress("Reading what VPMU supports")
     supported = vpmu.supported(version)

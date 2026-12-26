@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.26.11
+
+- A folder path typed in its field is saved on Enter or on leaving the field.
+- "Other VPMU copies" is no longer listed when it only reports the app's own copy for each settings folder.
+
 ## v2026.12.26.10
 
 - Maker downloads go to the app's `downloads` folder by default (was `data\downloads\software`); what is already there
