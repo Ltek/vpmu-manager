@@ -73,10 +73,10 @@ def audit(rows: list[dict[str, Any]], tables: list[dict[str, Any]], sets: dict[s
             if not have:
                 flags.append("needs_rom" if mine else "not_installed")
                 if mine:
-                    issues.append(f"The table needs the ROM set {mine[0]['sets'][0]}: add it with Add ROM.")
+                    issues.append(f"The table needs the ROM set {mine[0]['sets'][0]}: add it with Add this table.")
             if wrong:
                 flags.append("problem")
-                issues.append(f"{', '.join(wrong)}: ROM files are wrong. Build the set again with Add ROM.")
+                issues.append(f"{', '.join(wrong)}: ROM files are wrong. Build the set again with Add this table.")
             if have and not mine:
                 flags.append("needs_table")
                 issues.append("You have the ROM set but no table (.vpx) for it.")

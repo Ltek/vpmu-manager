@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.26.3
+
+- Status messages name the "Add this table" button.
+
 ## v2026.12.26.2
 
 Not yet run on a Windows cabinet.
