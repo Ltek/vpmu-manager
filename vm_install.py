@@ -1,0 +1,365 @@
+"""Install a new table: from what the user already has, work out the steps, then run them.
+
+A table folder is ``<Tables>\\<name of the .vpx>``; its ROM sets go in ``pinmame\\roms`` inside it, where VPMU's plugin
+looks first (and then nowhere else). The user's files are copied, never moved. Media is not handled.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import tempfile
+import threading
+import zipfile
+from pathlib import Path
+from typing import Any, Callable
+
+import vm_common as common
+import vm_popper as popper
+import vm_vpmu as vpmu
+import vm_vpx_script as vpxs
+
+Progress = Callable[[str, float], None]
+NEEDS_KEY = ("halloween_", "ultraman_", "acnc_", "rickmorty_", "houdini_", "hotwheels_", "tank_", "labyrinth_")
+NEEDS_PARTS = ("evildead_", "scooby_", "halloween_", "ultraman_", "acnc_", "rickmorty_", "beetlejuice_", "tcm_",
+               "looney_", "houdini_", "hotwheels_", "tank_", "tbl_", "bop2_", "labyrinth_")
+SECOND_FILE = {"tbl_": "The Big Lebowski also needs a ZIP of the machine's game folder: choose both files."}
+SET_FILES = (".zip", ".7z")
+
+
+def download_folder() -> Path:
+    return Path(common.settings().get("download_folder") or common.DOWNLOADS / "software")
+
+
+# ---------------------------------------------------------------- ROM sets on disk
+
+def sets_in(folder: Path) -> list[str]:
+    """The set names in a roms folder (``<set>.zip``, ``<set>.7z`` or a ``<set>`` folder), lower case."""
+    try:
+        return sorted({(p.stem if p.suffix.lower() in SET_FILES else p.name).lower() for p in folder.iterdir()
+                       if p.is_dir() or p.suffix.lower() in SET_FILES})
+    except OSError:
+        return []
+
+
+def local_roms(table: str | Path) -> Path | None:
+    """The table folder's own ``pinmame\\roms``; None if it has none (VPMU then uses the shared folder)."""
+    roms = Path(table).parent / "pinmame" / "roms"
+    return roms if roms.is_dir() else None
+
+
+def find_set(name: str, folders: list[Path]) -> Path | None:
+    for folder in folders:
+        for p in (folder / f"{name}.zip", folder / f"{name}.7z", folder / name):
+            if p.exists():
+                return p
+    return None
+
+
+def copy_new(source: Path, dest: Path) -> bool:
+    """Copy unless something is already there: the user's files are never written over."""
+    if dest.exists():
+        return False
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if source.is_dir():
+        shutil.copytree(source, dest)
+    else:
+        part = dest.with_name(dest.name + ".part")
+        shutil.copyfile(source, part)
+        os.replace(part, dest)
+    return True
+
+
+# ---------------------------------------------------------------- the table file
+
+def zip_vpx(path: Path) -> list[str]:
+    with zipfile.ZipFile(path) as z:
+        return [n for n in z.namelist() if n.lower().endswith(".vpx") and not n.startswith("__MACOSX")]
+
+
+def script_of(source: Path) -> str:
+    """The table script, from a .vpx or from the .vpx (and its .vbs) inside a ZIP."""
+    if source.suffix.lower() != ".zip":
+        return vpxs.read_script(source)
+    names = zip_vpx(source)
+    if not names:
+        return ""
+    with tempfile.TemporaryDirectory(dir=common.DATA) as tmp, zipfile.ZipFile(source) as z:
+        target = Path(tmp) / "table.vpx"
+        for member, dest in ((names[0], target), (names[0][:-4] + ".vbs", target.with_suffix(".vbs"))):
+            if member in z.namelist():
+                with z.open(member) as src, open(dest, "wb") as out:
+                    shutil.copyfileobj(src, out)
+        return vpxs.read_script(target)
+
+
+def place_table(source: Path, folder: Path) -> list[str]:
+    """Copy the table into its folder: a ZIP's whole content, or the .vpx and the files named like it."""
+    said = []
+    folder.mkdir(parents=True, exist_ok=True)
+    if source.suffix.lower() == ".zip":
+        root = zip_vpx(source)[0].rpartition("/")[0]  # the folder of the .vpx inside the ZIP becomes the table folder
+        prefix = root + "/" if root else ""
+        with zipfile.ZipFile(source) as z:
+            for info in z.infolist():
+                if info.is_dir() or not info.filename.startswith(prefix) or info.filename.startswith("__MACOSX"):
+                    continue
+                parts = [p for p in re.split(r"[\\/]+", info.filename[len(prefix):]) if p]
+                if not parts or any(p in (".", "..") or ":" in p for p in parts):
+                    raise common.Blocked("The ZIP holds an unsafe path: " + info.filename)
+                dest = folder.joinpath(*parts)
+                if dest.exists():
+                    said.append(f"{parts[-1]} was already there and is kept")
+                    continue
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(info) as src, open(dest, "wb") as out:
+                    shutil.copyfileobj(src, out)
+    else:
+        for f in source.parent.iterdir():
+            if f.is_file() and f.stem.lower() == source.stem.lower() and f.suffix.lower() != ".zip":
+                if f.resolve() != (folder / f.name).resolve() and not copy_new(f, folder / f.name):
+                    said.append(f"{f.name} was already there and is kept")
+    return said
+
+
+# ---------------------------------------------------------------- the plan
+
+def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, popper_db: str) -> dict[str, Any]:
+    """``want``: {game (row id), folder, vpx, rom, software (";" list), key}; blank is "I do not have it".
+
+    Returns the steps in words, what stands in the way, and what ``run`` needs.
+    """
+    clean = {k: str(want.get(k) or "").strip().strip('"') for k in ("game", "folder", "vpx", "rom", "software", "key")}
+    steps: list[str] = []
+    problems: list[str] = []
+    out: dict[str, Any] = {"steps": steps, "problems": problems, "ok": False}
+    software = [Path(p.strip().strip('"')) for p in clean["software"].split(";") if p.strip()]
+    folder = Path(clean["folder"]) if clean["folder"] else None
+    vpx = Path(clean["vpx"]) if clean["vpx"] else None
+    rom = Path(clean["rom"]) if clean["rom"] else None
+    for label, p in (("table folder", folder), ("table file", vpx), ("ROM set", rom), *(("maker download", s) for s in software)):
+        if p is not None and not p.exists():
+            problems.append(f"The {label} is not there: {p}")
+    if problems:
+        return out
+    if folder is not None and vpx is None:
+        found = sorted(folder.glob("*.vpx"), key=lambda p: p.stat().st_mtime, reverse=True)
+        if found:
+            vpx = found[0]
+    if vpx is not None and vpx.suffix.lower() == ".zip" and not zip_vpx(vpx):
+        problems.append(f"{vpx.name} holds no .vpx table.")
+        return out
+    if vpx is not None and vpx.suffix.lower() not in (".vpx", ".zip"):
+        problems.append("The table file has to be a .vpx, or a ZIP holding one.")
+        return out
+
+    # which game, and which set the table asks for
+    items = [(x, r) for r in rows for x in [r, *r.get("mods", [])] if x.get("sets")]
+    known = {s["set"] for x, _ in items for s in x["sets"]}
+    script_sets: list[str] = []
+    if vpx is not None:
+        try:
+            script_sets = vpxs.analyse(script_of(vpx), known)["sets"]
+        except Exception as exc:  # noqa: BLE001 - a table that cannot be read
+            problems.append(f"The table's script could not be read: {exc}")
+            return out
+        if not script_sets:
+            problems.append("This table's script names no ROM set VPMU supports: it is not a VPMU table.")
+            return out
+    chosen = next(((x, r) for x, r in items if x["id"] == clean["game"]), None)
+    if script_sets and (chosen is None or not {s["set"] for s in chosen[0]["sets"]} & set(script_sets)):
+        if chosen is not None:
+            problems.append(f"That table asks for {script_sets[0]}, which is not {chosen[1]['name']}. Clear the game to use the table's own.")
+            return out
+        chosen = next(((x, r) for x, r in items if script_sets[0] in {s["set"] for s in x["sets"]}), None)
+    if chosen is None:
+        problems.append("Choose the game, or point to its table file.")
+        return out
+    item, row = chosen
+    versions = {s["set"]: s["version"] for s in item["sets"]}
+    name = f"{row.get('name', '')} {row.get('edition', '')}".strip() + ("" if item is row else f" ({item['name']})")
+    wanted = next((s for s in script_sets if s in versions), "")
+
+    if folder is None and vpx is not None:
+        if not tables_root:
+            problems.append("No Tables folder is known: set it under Folders and options.")
+            return out
+        stem = Path(zip_vpx(vpx)[0]).stem if vpx.suffix.lower() == ".zip" else vpx.stem
+        inside = vpx.suffix.lower() == ".vpx" and vpx.parent.name.lower() == stem.lower()
+        folder = vpx.parent if inside else Path(tables_root) / stem
+
+    # the ROM set
+    rom_set, build, download = "", [], ""
+    if rom is not None:
+        rom_set = (rom.stem if rom.suffix.lower() in SET_FILES else rom.name).lower()
+        if rom_set not in versions:
+            problems.append(f"{rom.name} is not a set VPMU knows for {name} ({', '.join(versions)}). A set's file is named <set>.zip.")
+        elif wanted and rom_set != wanted:
+            problems.append(f"The table asks for {wanted} ({versions[wanted]}), and this set is {rom_set} ({versions[rom_set]}).")
+    elif folder is not None and wanted and find_set(wanted, [folder / "pinmame" / "roms"]):
+        rom_set = wanted
+    else:
+        rom_set = wanted
+        if software:
+            build = software
+        else:
+            url, latest = row.get("url", "") if item is row else "", row.get("maker_version", "")
+            target = versions[wanted] if wanted else latest
+            if url and latest in versions.values() and latest == target:
+                download = url
+                rom_set = rom_set or next(s for s, v in versions.items() if v == latest)
+            elif not url:
+                problems.append("The maker gives no direct download for this game: get the software from the maker "
+                                f"({row.get('page') or 'see its site'}) and tick Maker download.")
+            else:
+                problems.append(f"The maker's download is {latest or 'a version not stated'}; this table needs "
+                                f"{target or ', '.join(sorted(set(versions.values())))}. Get that version yourself and tick Maker download.")
+    probe = (rom_set or next(iter(versions))).lower()
+    building = bool(build or download)
+    if building and probe.startswith(NEEDS_KEY) and not clean["key"]:
+        problems.append("This game's update is encrypted: enter its key (it is used once and not saved).")
+    if building and probe.startswith(NEEDS_PARTS) and not common.settings().get("fetch_parts"):
+        problems.append("This game needs Unity, Python or Godot: allow VPMU to fetch them under Folders and options.")
+    second = next((v for k, v in SECOND_FILE.items() if probe.startswith(k)), "")
+    if building and second and len(build) < 2:
+        problems.append(second)
+
+    # the steps, in words
+    if folder is None and rom is not None:
+        problems.append("With only a ROM set there is nothing to do yet: also point to its table file or folder.")
+    elif folder is None:
+        steps.append(f"No table yet: the ROM set is built into {download_folder() / 'ready'} and kept there. Come back with "
+                     "the table and tick ROM set.")
+    else:
+        steps.append(("Use the folder " if folder.is_dir() else "Create the folder ") + str(folder))
+    if vpx is not None and folder is not None and vpx.parent != folder:
+        steps.append(f"Copy the table ({vpx.name}) into it")
+    if download:
+        steps.append(f"Download {row.get('maker_version')} from the maker into {download_folder()}")
+    if building:
+        steps.append(f"Build the ROM set {rom_set or 'the files give'} with VPMU")
+    if folder is not None:
+        have = find_set(rom_set, [folder / "pinmame" / "roms"]) if rom_set else None
+        steps.append(f"{rom_set} is already in {folder / 'pinmame' / 'roms'}" if have and not rom else
+                     f"Put {rom_set or 'the set'} in {folder / 'pinmame' / 'roms'}")
+        if not any(folder.glob("*.vpx")) and vpx is None:
+            steps.append("The folder has no .vpx yet: add the table to Popper once it does")
+        elif popper_db:
+            steps.append("Add the table to PinUP Popper")
+    steps.append("Have VPMU check the set")
+    out.update(ok=not problems, game=name, set=rom_set, wanted=wanted, folder=str(folder or ""), vpx=str(vpx or ""),
+               rom=str(rom or ""), software=[str(p) for p in build], download=download, sets=sorted(versions))
+    return out
+
+
+# ---------------------------------------------------------------- the run
+
+def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event, target: dict[str, Any] | None,
+        popper_db: Path | None, have_popper: set[str], vpx_dir: str) -> str:
+    if not p.get("ok"):
+        raise common.Blocked(" ".join(p.get("problems") or ["There is nothing to do."]))
+    said: list[str] = []
+    folder = Path(p["folder"]) if p["folder"] else None
+    vpx = Path(p["vpx"]) if p["vpx"] else None
+    software = [Path(s) for s in p["software"]]
+    downloaded: Path | None = None
+    if p["download"]:
+        downloaded = download_folder() / common.final_name(p["download"])
+        existed = downloaded.is_file()
+        common.download(p["download"], downloaded, progress, cancel)
+        software = [downloaded]
+        if downloaded.suffix.lower() == ".zip" and "BOF_" in downloaded.name:
+            with zipfile.ZipFile(downloaded) as z:
+                inner = next((n for n in z.namelist() if n.rsplit("/", 1)[-1].lower() == "lab.fun"), "")
+                if inner:
+                    (downloaded.parent / "lab.fun").write_bytes(z.read(inner))
+                    software = [downloaded.parent / "lab.fun"]
+        said.append("downloaded" if not existed else "used the download already there")
+
+    built: Path | None = None
+    if software:
+        # built apart first, so it is known what came out before anything goes into the table's folder
+        built = download_folder() / "ready" / (p["set"] or "new")
+        shutil.rmtree(built, ignore_errors=True)  # an earlier try's output is not this one's
+        built.mkdir(parents=True, exist_ok=True)
+        progress("Building the ROM set", -1)
+        vpmu.build_set(software, key, bool(common.settings().get("fetch_parts")), progress, cancel, target, built)
+        made = sets_in(built)
+        if not made:
+            raise common.Blocked("VPMU's builder gave no ROM set.")
+        expected = p["wanted"] or p["set"]
+        if expected and expected not in made:
+            raise common.Blocked(f"The files gave {', '.join(made)}, and this table needs {expected}. Nothing was put in "
+                                 f"the table's folder; the set is in {built}.")
+        if not set(made) & set(p["sets"]):
+            raise common.Blocked(f"The files gave {', '.join(made)}, which is not {p['game']}. The set is in {built}.")
+        said.append(f"built {', '.join(made)}")
+        p = {**p, "set": expected or next(s for s in made if s in p["sets"])}
+
+    if folder is None:
+        said.append(f"no table yet: the set is kept in {built}")
+    else:
+        if vpx is not None and vpx.parent != folder:
+            progress("Copying the table", -1)
+            said += place_table(vpx, folder) or [f"copied the table to {folder}"]
+        roms = folder / "pinmame" / "roms"
+        progress("Putting the ROM set in the table's folder", -1)
+        roms.mkdir(parents=True, exist_ok=True)
+        source = Path(p["rom"]) if p["rom"] else None
+        if source is not None:
+            said.append("copied the ROM set" if copy_new(source, roms / source.name) else f"{source.name} was already there and is kept")
+        elif built is not None:
+            for f in list(built.iterdir()):
+                dest = roms / f.name
+                if dest.exists():
+                    said.append(f"{f.name} was already there and is kept")
+                else:
+                    shutil.move(str(f), str(dest))
+            shutil.rmtree(built, ignore_errors=True)
+        if not find_set(p["set"], [roms]):
+            raise common.Blocked(f"{p['set']} is not in {roms} after the copy.")
+        table = next(iter(sorted(folder.glob("*.vpx"), key=lambda f: f.stat().st_mtime, reverse=True)), None)
+        if table is None:
+            said.append("the folder has no .vpx yet")
+        elif popper_db is not None and table.name.lower() not in have_popper:
+            try:
+                said.append(popper.add_game(popper_db, str(table), p["set"], vpx_dir))
+            except common.Blocked as exc:
+                said.append(f"not added to Popper: {exc}")
+
+    # only what this run downloaded is removed, and only after the set was built
+    if downloaded is not None and built is not None and not common.settings().get("keep_downloads"):
+        for f in {downloaded, *software}:
+            f.unlink(missing_ok=True)
+        said.append("removed the download")
+    common.log(f"Installed {p['game']}: {'; '.join(said)}")
+    return f"{p['game']}: {'; '.join(said) or 'done'}."
+
+
+# ---------------------------------------------------------------- the folder picker
+
+def browse(path: str, kinds: list[str]) -> dict[str, Any]:
+    """One folder's sub-folders, and its files with the wanted extensions."""
+    if not path:
+        if common.WINDOWS:
+            import string
+            drives = [f"{c}:\\" for c in string.ascii_uppercase if os.path.isdir(f"{c}:\\")]
+            return {"path": "", "parent": "", "dirs": [{"name": d, "path": d} for d in drives], "files": []}
+        path = "/"
+    here = Path(path)
+    while not here.is_dir() and here != here.parent:
+        here = here.parent
+    dirs, files = [], []
+    try:
+        for p in sorted(here.iterdir(), key=lambda p: p.name.lower()):
+            try:
+                if p.is_dir():
+                    dirs.append({"name": p.name, "path": str(p)})
+                elif kinds and (p.suffix.lower() in kinds or "*" in kinds):
+                    files.append({"name": p.name, "path": str(p), "size": p.stat().st_size})
+            except OSError:
+                continue
+    except OSError:
+        pass
+    return {"path": str(here), "parent": "" if here == here.parent else str(here.parent), "dirs": dirs, "files": files}

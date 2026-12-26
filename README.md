@@ -24,19 +24,26 @@ takes a few minutes. An old copy of VPX 10.9 that has its own settings folder ge
   [VPX Migration Wizard](https://github.com/Ltek/vpx-migration-wizard) does, after a database backup; VPMU's own checks
   with fixes; folders; a troubleshooting report and history.
 - **Tables**: every table VPMU supports and makers' titles it does not, with your ROM version, VPMU's and the maker's
-  latest. Filter chips show and hide them by status. **Add this table** (or **Add selected**) downloads the maker's
-  software, builds the ROM set and adds the table to Popper. Mark tables Do Not Track or Hide them, and keep notes.
+  latest. Filter chips show and hide them by status. Mark tables Do Not Track or Hide them, and keep notes.
 
-Versions and direct downloads come from the makers' own pages where they give them. American Pinball, Pedretti's
-FunHouse and Whirlwind kits, and some others give a link only. The "No VPMU support" list covers Stern, Spooky, Dutch,
-Pinball Brothers and Barrels of Fun; it does not list American Pinball's or Chicago Gaming's other titles.
+## Install a new table
+
+Tick what you already have and point to it: a table folder, a table file (`.vpx`, or a ZIP holding it), a ROM set, or a
+maker download. The app lists the steps, and anything in the way, before you press Start. It:
+
+- uses your table folder, or makes `<Tables>\<name of the .vpx>` and copies the table into it;
+- takes your ROM set, or builds it with VPMU from your maker download, or downloads from the maker first;
+- puts the set in that folder's `pinmame\roms`, where VPMU looks for it;
+- adds the table to PinUP Popper and has VPMU check it.
+
+Your files are copied, never moved or written over. A download the app made is deleted once its set is built, unless you
+choose to keep it. Media (wheels, videos) is not handled.
 
 ## What you supply
 
 No ROMs, game software, keys or tables come with VPMU or this app. The Big Lebowski also needs a zip of the machine's
-game folder, and Alien the maker's disc image. Maker software is downloaded only for a table you
-choose, and the app itself downloads it only when its version is one VPMU supports. Encrypted updates need your key,
-which is used for that build and not saved. Get `.vpx` tables yourself.
+game folder, and Alien the maker's disc image. Versions and direct downloads come from the makers' own pages where they
+give them; American Pinball, Pedretti's FunHouse and Whirlwind kits and some others give a link only.
 
 ## Troubleshooting
 

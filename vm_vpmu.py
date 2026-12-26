@@ -71,12 +71,12 @@ def _verified(release: dict[str, Any], name: str, progress: Progress) -> Path:
     return path
 
 
-def plugin_version(folder: Path) -> str:
-    """The version of VPMU's plugin in ``<folder>/plugins``; empty if it is not there."""
+def _plugin(folder: Path) -> tuple[Path, str] | None:
+    """VPMU's plugin folder in ``<folder>/plugins`` and its version."""
     try:
         dirs = [d for d in (folder / "plugins").iterdir() if d.is_dir()]
     except OSError:
-        return ""
+        return None
     for d in dirs:
         try:
             cfg = (d / "plugin.cfg").read_text(encoding="utf-8", errors="replace")
@@ -84,8 +84,18 @@ def plugin_version(folder: Path) -> str:
             continue
         if re.search(r'(?im)^\s*id\s*=\s*"?VPMU"?\s*$', cfg):
             m = re.search(r'(?im)^\s*version\s*=\s*"?([^"\r\n]+)', cfg)
-            return m.group(1).strip() if m else "0"
-    return ""
+            return d, m.group(1).strip() if m else "0"
+    return None
+
+
+def plugin_version(folder: Path) -> str:
+    found = _plugin(folder)
+    return found[1] if found else ""
+
+
+def plugin_dir(target: dict[str, Any]) -> Path | None:
+    found = _plugin(Path(target["app"])) or _plugin(Path(target["user"]))
+    return found[0] if found else None
 
 
 def target_state(target: dict[str, Any]) -> dict[str, Any]:
@@ -188,7 +198,7 @@ def fix(what: str, target: dict[str, Any]) -> str:
 
 
 def build_set(sources: list[Path], key: str, may_download: bool, progress: Progress, cancel: threading.Event,
-              target: dict[str, Any] | None = None) -> str:
+              target: dict[str, Any] | None = None, out: Path | None = None) -> str:
     """Make a ROM set from the game's software with VPMU's own builder (--build)."""
     have = installed()
     if not have:
@@ -201,6 +211,13 @@ def build_set(sources: list[Path], key: str, may_download: bool, progress: Progr
     if key:
         args += ["--key-file", "-"]  # through standard input: a key is never written to disk
     args += where(target)
+    if out is not None:
+        args += ["--out", str(out)]
+        # with --out the builder no longer looks beside the plugin for the parts it fetched before
+        plugin = plugin_dir(target) if target else None
+        if plugin is not None:
+            for name in ("python", "unity", "godot"):
+                args += [f"--{name}", str(plugin / name)]
     p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          creationflags=common.NO_WINDOW)
     if key:

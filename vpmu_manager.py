@@ -11,13 +11,13 @@ import threading
 import time
 import traceback
 import webbrowser
-import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
 
 import vm_catalog as catalog
 import vm_common as common
+import vm_install as installer
 import vm_makers as makers
 import vm_popper as popper
 import vm_selfupdate as selfupdate
@@ -208,36 +208,6 @@ def title(row: dict[str, Any]) -> str:
     return f"{row.get('name', '')} {row.get('edition', '')}".strip()
 
 
-def build_rom(st: State, row: dict[str, Any], source: str, key: str, may_download: bool) -> None:
-    """Build the row's ROM set from the user's files, or from the maker's download when it is VPMU's version."""
-    if source:
-        paths = [Path(p.strip().strip('"')) for p in source.split(";") if p.strip()]
-        for p in paths:
-            if not p.exists():
-                raise common.Blocked(f"There is no file {p}")
-    else:
-        url = row.get("url", "")
-        versions = {s["version"] for s in row.get("sets", [])}
-        if not url:
-            raise common.Blocked("The maker gives no direct download for this table: get it from the maker, then give "
-                                 "its path here.")
-        if row.get("maker_version") not in versions:
-            raise common.Blocked(f"The maker's download is {row.get('maker_version') or 'a version not stated'}, and "
-                                 f"VPMU supports {', '.join(sorted(versions))}. It would not run, so it was not "
-                                 "downloaded. If you have the supported version, give its path here.")
-        path = common.download(url, common.DOWNLOADS / "software" / common.final_name(url), st.progress, st.cancel)
-        if path.suffix.lower() == ".zip" and "BOF_" in path.name:
-            with zipfile.ZipFile(path) as z:
-                name = next((n for n in z.namelist() if n.rsplit("/", 1)[-1].lower() == "lab.fun"), "")
-                if name:
-                    (path.parent / "lab.fun").write_bytes(z.read(name))
-                    path = path.parent / "lab.fun"
-        paths = [path]
-    st.progress("Building the ROM set")
-    vpmu.build_set(paths, key, may_download, st.progress, st.cancel, primary(st))
-    common.log(f"Added the ROM set for {title(row)} from {', '.join(p.name for p in paths)}")
-
-
 def to_popper(st: State, row: dict[str, Any]) -> list[str]:
     db = popper.find_database(st.data.get("popper_dbs", []))
     if db is None:
@@ -255,31 +225,57 @@ def to_popper(st: State, row: dict[str, Any]) -> list[str]:
     return done
 
 
-def add_tables(st: State, ids: list[str], source: str, key: str, may_download: bool) -> str:
-    """For each chosen table: its ROM set (if missing), then into Popper (if its .vpx is there)."""
-    results = []
-    for n, mark_id in enumerate(ids):
-        if st.cancel.is_set():
-            break
-        row = find_row(st, mark_id)
-        said = []
-        try:
-            if row.get("sets") and (source or "not_installed" in row["flags"] or "needs_rom" in row["flags"]
-                                    or "update" in row["flags"] or "problem" in row["flags"]):
-                st.progress(f"{title(row)} ({n + 1} of {len(ids)})")
-                build_rom(st, row, source, key, may_download)
-                said.append("ROM set added")
-            if not row["tables"]:
-                said.append("no table (.vpx) yet: get it, then press Check again and add it to Popper")
-            elif st.data.get("popper"):
-                said += to_popper(st, row) or ["already in Popper"]
-        except (common.Blocked, OSError) as exc:
-            said.append(str(exc))
-        results.append(f"{title(row)}: {'; '.join(said) or 'nothing to do'}.")
-    for text in results:
+def tables_root(st: State) -> str:
+    """Where a new table folder is made: the user's choice, else the main install's Tables folder with the most tables."""
+    chosen = common.settings().get("tables_root", "")
+    if chosen:
+        return chosen
+    target = primary(st)
+    for inst in st.data.get("installs", []):
+        if target and Path(inst["dir"]) == Path(target["app"]):
+            return tables_folder(inst, st.data)
+    return ""
+
+
+def make_plan(st: State, want: dict[str, Any]) -> dict[str, Any]:
+    db = popper.find_database(st.data.get("popper_dbs", []))
+    return installer.plan(want, st.data.get("rows", []), tables_root(st), str(db or ""))
+
+
+def install_table(st: State, want: dict[str, Any]) -> str:
+    plan = make_plan(st, want)
+    db = popper.find_database(st.data.get("popper_dbs", []))
+    vpx_dir = next((e["install"] for e in st.data.get("emulators", [])), "")
+    said = installer.run(plan, str(want.get("key") or ""), st.progress, st.cancel, primary(st), db,
+                       set(st.data.get("popper_games") or []), vpx_dir)
+    check(st, install=False)
+    return said
+
+
+def add_popper(st: State, mark_id: str) -> str:
+    row = find_row(st, mark_id)
+    done = to_popper(st, row)
+    check(st, install=False)
+    return " ".join(done) or "Already in Popper."
+
+
+def copy_rom(st: State, mark_id: str) -> str:
+    """Put a set VPMU cannot see into the table folder that needs it."""
+    row = find_row(st, mark_id)
+    folders = [Path(f["path"]) for f in st.data.get("folders", []) if f["kind"] == "ROMs"]
+    folders += [r for r in (installer.local_roms(t["path"]) for t in st.data.get("tables", [])) if r]
+    done = []
+    for need in row["misplaced"]:
+        source = installer.find_set(need["set"], folders)
+        roms = installer.local_roms(need["table"])
+        if source is None or roms is None:
+            raise common.Blocked(f"{need['set']} was not found in any roms folder.")
+        installer.copy_new(source, roms / source.name)
+        done.append(f"Copied {source.name} to {roms}.")
+    for text in done:
         common.log(text)
     check(st, install=False)
-    return " ".join(results)
+    return " ".join(done) or "Nothing to copy."
 
 
 def add_emulator(st: State, install_dir: str) -> str:
@@ -304,6 +300,7 @@ def fix(st: State, what: str, user: str) -> str:
 
 def report_text(st: State) -> str:
     parts = [f"VPMU Manager {VERSION}, checked {st.data.get('when', '')}",
+             json.dumps(common.settings(), indent=1),
              json.dumps({k: st.data.get(k) for k in ("vpmu", "installs", "loose_inis", "targets", "emulators",
                                                      "popper", "problems")}, indent=1),
              st.data.get("report", "")]
@@ -323,9 +320,15 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         with st.lock:
             job = dict(st.job)
         return {"job": job, "data": d, "rows": audited(st), "history": common.load_json("history.json", [])[-100:],
-                "settings": common.settings(), "version": VERSION}
+                "settings": common.settings(), "version": VERSION, "tables_root": tables_root(st),
+                "download_folder": str(installer.download_folder())}
     if path == "/api/report":
         return {"text": report_text(st)}
+    if path == "/api/browse":
+        kinds = [str(k).lower() for k in body.get("kinds") or []][:10]
+        return installer.browse(str(body.get("path") or ""), kinds)
+    if path == "/api/plan":
+        return make_plan(st, body)
     if path == "/api/mark":
         marks = common.load_json("marks.json", {})
         mark = marks.setdefault(str(body["id"]), {})
@@ -342,8 +345,7 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
     if path == "/api/stop":
         st.stop.set()
         return {}
-    text = {k: str(body.get(k) or "") for k in ("source", "key", "what", "value", "user", "install")}
-    ids = [str(i) for i in body.get("ids") or []][:200]
+    text = {k: str(body.get(k) or "") for k in ("what", "value", "user", "install", "id")}
     if path == "/api/check":
         started = st.start("Checking", lambda: check(st) and "")
     elif path == "/api/scan":
@@ -352,11 +354,13 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         started = st.start("Installing VPMU again", lambda: check(st, force=True))
     elif path == "/api/fix":
         started = st.start("Fixing", lambda: fix(st, text["what"], text["user"]))
-    elif path == "/api/add":
-        if not ids or (text["source"] or text["key"]) and len(ids) != 1:
-            raise ValueError("Choose one table for your own file or key, or one or more without.")
-        started = st.start("Adding", lambda: add_tables(st, ids, text["source"], text["key"],
-                                                        bool(body.get("may_download"))))
+    elif path == "/api/install":
+        want = dict(body)
+        started = st.start("Installing the table", lambda: install_table(st, want))
+    elif path == "/api/popper":
+        started = st.start("Adding to Popper", lambda: add_popper(st, text["id"]))
+    elif path == "/api/copy-rom":
+        started = st.start("Copying the ROM set", lambda: copy_rom(st, text["id"]))
     elif path == "/api/emulator":
         started = st.start("Adding the Popper emulator", lambda: add_emulator(st, text["install"]))
     elif path == "/api/setting":
@@ -367,6 +371,12 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
             raise ValueError("There is no such file.")
         if key == "table_folders":
             common.set_setting(key, [v.strip() for v in value.split(";") if v.strip()])
+        elif key in ("download_folder", "tables_root"):
+            if value and not Path(value).is_dir():
+                raise ValueError("There is no such folder.")
+            common.set_setting(key, value)
+        elif key in ("keep_downloads", "fetch_parts"):
+            common.set_setting(key, "yes" if value == "yes" else "")
         elif key == "vpx_dirs":
             common.set_setting(key, sorted(set(common.settings().get(key, []) + ([value] if value else []))))
         elif key in ("vpx_dir", "popper_db"):
@@ -374,6 +384,8 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         else:
             raise ValueError("Unknown setting.")
         common.log(f"Setting changed: {key}")
+        if key in ("download_folder", "tables_root", "keep_downloads", "fetch_parts"):
+            return {}  # nothing on the computer changes: no new check
         started = st.start("Checking", lambda: check(st, rescan=key == "vpx_dirs") and "")
     else:
         raise ValueError("Unknown request.")

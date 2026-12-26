@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import vm_common as common
+import vm_install as install
 import vm_vpx_script as vpxs
 
 SKIP = {"_previous", "vpxwiz-backup", "$recycle.bin", "system volume information"}
@@ -42,7 +43,9 @@ def find_tables(folders: list[Path], known_sets: set[str]) -> list[dict[str, Any
                     info = {"sig": "", "sets": [], "old_script": False, "error": str(exc)}
                 new_cache[k] = info
                 if info["sets"]:
-                    out.append({"path": str(path), "name": path.stem, "sets": info["sets"], "old_script": info["old_script"]})
+                    local = install.local_roms(path)
+                    out.append({"path": str(path), "name": path.stem, "sets": info["sets"], "old_script": info["old_script"],
+                                "local": None if local is None else install.sets_in(local)})
     common.save_json("tables-cache.json", new_cache)
     return out
 
@@ -57,8 +60,10 @@ def audit(rows: list[dict[str, Any]], tables: list[dict[str, Any]], sets: dict[s
             maker_version: str) -> dict[str, Any]:
         names = [s["set"] for s in own_sets]
         mine = [t for t in tables if set(t["sets"]) & set(names)]
-        have = [s for s in own_sets if sets.get(s["set"], {}).get("status") not in (None, "", "Missing")]
-        wrong = [s["set"] for s in have if "wrong" in sets[s["set"]]["status"].lower()]
+        have = [s for s in own_sets if sets.get(s["set"], {}).get("status") not in (None, "", "Missing")
+                or any(s["set"] in (t.get("local") or []) for t in mine)]
+        misplaced: list[dict[str, str]] = []
+        wrong = [s["set"] for s in have if "wrong" in sets.get(s["set"], {}).get("status", "").lower()]
         newest = own_sets[-1] if own_sets else None
         mark = marks.get(mark_id, {})
         flags: list[str] = []
@@ -88,6 +93,12 @@ def audit(rows: list[dict[str, Any]], tables: list[dict[str, Any]], sets: dict[s
                 if have and wanted and not any(s["set"] in wanted for s in have):
                     flags.append("problem")
                     issues.append(f"{t['name']}.vpx asks for {wanted[0]}, which you do not have.")
+                elif wanted and t.get("local") is not None and not set(wanted) & set(t["local"]):
+                    there = [s for s in wanted if any(h["set"] == s for h in have)]
+                    if there:
+                        flags.append("problem")
+                        misplaced.append({"table": t["path"], "set": there[0]})
+                        issues.append(f"{there[0]} is not in {t['name']}'s own pinmame\\roms, the only place VPMU looks for it.")
             if any(t["old_script"] for t in mine):
                 flags.append("old_script")
                 issues.append("The table's script loads the old system script: get an updated table.")
@@ -102,7 +113,8 @@ def audit(rows: list[dict[str, Any]], tables: list[dict[str, Any]], sets: dict[s
             flags.append("maker_newer")
         return {**entry, "mark_id": mark_id, "flags": sorted(set(flags)), "issues": issues, "your_version": own_version,
                 "tables": [t["path"] for t in mine], "note_text": mark.get("note", ""),
-                "where": sorted({sets[s["set"]]["where"] for s in have if sets[s["set"]].get("where")})}
+                "misplaced": misplaced,
+                "where": sorted({sets[s["set"]]["where"] for s in have if sets.get(s["set"], {}).get("where")})}
 
     out = []
     for r in rows:

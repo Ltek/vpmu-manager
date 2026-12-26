@@ -1,5 +1,14 @@
 # Changelog
 
+## v2026.12.26.6
+
+- **Install a new table** (replaces "Add this table" and "Add selected"): tick what you already have (table folder,
+  table file or ZIP, ROM set, maker download), see the plan and what stands in the way, then Start.
+- ROM sets go in the table folder's own `pinmame\roms`, where VPMU looks. A set that is elsewhere shows as a problem,
+  with a button that copies it. Before this, a set could be put where the table did not find it.
+- Folders and options: maker download folder, folder for new tables, keep downloads, fetch Unity / Python / Godot.
+- A folder picker for every path.
+
 ## v2026.12.26.5
 
 - Install and Updates & Maintenance are one page, "Setup & Maintenance", in collapsible sections that show their state

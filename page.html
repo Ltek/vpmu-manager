@@ -16,7 +16,7 @@ button{background:var(--btn);color:var(--text);border:1px solid var(--border);bo
 button:hover:not(:disabled){border-color:var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}
 button.primary{background:#1f6feb;border-color:#1f6feb}button.small-btn{padding:4px 10px;font-size:13px}
 button.btn-outline{background:transparent;border-color:var(--accent);color:var(--accent)}
-input[type=text],input[type=password]{background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 9px;font:inherit}
+select,input[type=text],input[type=password]{background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 9px;font:inherit}
 input.wide{width:min(620px,100%)}
 #bar{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 6px}
 .stepbtn{flex:0 0 260px;text-align:left;padding:7px 9px;border-radius:10px;background:var(--card);border:2px solid var(--border);display:flex;flex-direction:column;gap:4px}
@@ -46,7 +46,12 @@ details.fold>summary{cursor:pointer;color:var(--accent);font-size:14px;margin:6p
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top;font-size:14px}
 th{color:var(--muted)}
 .pill{border-radius:20px;padding:3px 10px;font-size:13px;margin:0 6px 6px 0}.pill.active{background:#1f6feb;border-color:#1f6feb}
-tr.mod td:first-child{padding-left:34px}tr.detail td{background:var(--card2)}
+tr.mod td:first-child{padding-left:34px}
+.opt{border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin-bottom:6px;background:var(--card2)}.opt.sel{border-color:var(--accent);background:#162033}
+.opt label{font-weight:600;cursor:pointer}.opt .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.opt input[type=text]{flex:1;min-width:260px}
+.plan li{margin:3px 0}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;width:min(700px,92vw)}dialog::backdrop{background:rgba(0,0,0,.55)}
+.fslist{max-height:50vh;overflow:auto;border:1px solid var(--border);border-radius:6px;margin:8px 0}.fsitem{padding:5px 9px;cursor:pointer;font-size:14px}.fsitem:hover{background:#1d2a3f}tr.detail td{background:var(--card2)}
 .err-t{color:var(--err)}.ok-t{color:var(--ok)}.warn-t{color:var(--warn)}
 </style></head><body>
 <header id="wiz-top">
@@ -56,14 +61,14 @@ tr.mod td:first-child{padding-left:34px}tr.detail td{background:var(--card2)}
  </div>
  <nav id="bar"></nav><div id="jobbar" role="status" aria-live="polite"></div><div id="banner"></div>
 </header>
-<main id="view"></main>
+<main id="view"></main><dialog id="fs"></dialog>
 <script>
 const TOKEN='__TOKEN__';
 const CHIPS=[['ready','Ready',1],['update','Update available',1],['problem','Problem',1],['needs_rom','Needs ROM',1],['needs_table','Needs table',1],
  ['not_popper','Not in Popper',1],['old_script','Table script outdated',1],['maker_newer','Maker has newer code',1],['not_installed','Not installed',1],
  ['nosupport','No VPMU support',0],['dnt','Do Not Track',0],['hidden','Hidden',0]];
 const SPECIAL=['nosupport','dnt','hidden'];
-let S=null,tab='setup',open=null,search='',last='',picked=new Set(),expanded=new Set();
+let S=null,tab='setup',open=null,search='',last='',expanded=new Set(),W=null,F=null;
 let on=JSON.parse(localStorage.getItem('vpmu-chips')||'null')||Object.fromEntries(CHIPS.map(c=>[c[0],!!c[2]]));
 let folds=JSON.parse(localStorage.getItem('vpmu-folds')||'{}');
 const $=s=>document.querySelector(s);
@@ -124,9 +129,15 @@ function setupView(d){
   `${bad.length?`<table>${bad.map(c=>`<tr><td class="warn-t">${esc(c.title)}</td><td>${esc(c.text)}<div class="muted small">${esc(c.user)}</div></td><td>${fixes.includes(c.id)?`<button data-fix="${c.id}" data-user="${esc(c.user)}">Fix</button>`:''}</td></tr>`).join('')}</table>`:((d.checks||[]).length?'<p class="ok-t">All checks pass.</p>':'<p>No checks yet.</p>')}
   ${d.report?`<details class="fold"><summary>Full report</summary><pre>${esc(d.report)}</pre></details>`:''}`);
  // Folders
- const s5=section('folders','Folders','',plural((d.folders||[]).length,'folder')+' for tables, ROMs, plugins and scripts',
-  `<table><tr><th>What</th><th>Folder</th><th>From</th></tr>${(d.folders||[]).map(f=>`<tr><td>${esc(f.kind)}</td><td>${esc(f.path)}</td><td class="muted">${esc(f.from)}</td></tr>`).join('')}</table>
-  <p><input type="text" class="wide" id="table_folders" placeholder="More table folders, separated by ;" value="${esc((S.settings.table_folders||[]).join(';'))}"> <button data-set="table_folders">Save</button></p>`);
+ const st=S.settings,pathRow=(id,label,value,hint)=>`<p>${label}<br><input type="text" class="wide" id="${id}" value="${esc(value||'')}" placeholder="${esc(hint)}"> <button data-pickdir="${id}">Browse...</button> <button data-set="${id}">Save</button></p>`;
+ const check=(id,label)=>`<p><label><input type="checkbox" data-flag="${id}" ${st[id]?'checked':''}> ${label}</label></p>`;
+ const s5=section('folders','Folders and options','',`downloads go to ${esc(S.download_folder)}`,
+  `${pathRow('download_folder','Maker downloads (needs several GB free)',st.download_folder,S.download_folder)}
+  ${pathRow('tables_root','New table folders are made in',st.tables_root,S.tables_root||'not found')}
+  ${check('keep_downloads','Keep maker downloads after the ROM set is built')}
+  ${check('fetch_parts','Let VPMU fetch Unity, Python or Godot for the games that need them')}
+  <h3>Found</h3><table><tr><th>What</th><th>Folder</th><th>From</th></tr>${(d.folders||[]).map(f=>`<tr><td>${esc(f.kind)}</td><td>${esc(f.path)}</td><td class="muted">${esc(f.from)}</td></tr>`).join('')}</table>
+  <p><input type="text" class="wide" id="table_folders" placeholder="More folders to look for tables in, separated by ;" value="${esc((st.table_folders||[]).join(';'))}"> <button data-set="table_folders">Save</button></p>`);
  // Troubleshooting
  const problems=d.problems||[],hist=S.history.slice().reverse();
  const s6=section('help','Report and history','',`${problems.length?plural(problems.length,'page')+' not read &middot; ':''}${hist.length?'last: '+esc(hist[0].when):'nothing yet'}`,
@@ -134,24 +145,53 @@ function setupView(d){
   ${problems.length?`<h3>Not read</h3><p>${problems.map(esc).join('<br>')}</p>`:''}<h3>History</h3>${hist.map(h=>`<div class="small"><span class="muted">${esc(h.when)}</span> ${esc(h.text)}</div>`).join('')||'Nothing yet.'}`);
  return s1+s2+s3+s4+s5+s6;
 }
+// ---------- install a new table: what do you have, then the plan, then Start
+const HAVE=[['folder','A table folder','Its folder under Tables',null],['vpx','A table file','The .vpx, or a ZIP holding it',['.vpx','.zip']],
+ ['rom','A ROM set','The <set>.zip VPMU can already use',['.zip','.7z']],['software','A maker download','What you downloaded from the maker',['*']]];
+const items=()=>S.rows.flatMap(r=>[r,...r.mods.map(m=>({...m,maker:r.maker,label:r.name+' '+r.edition+' ('+m.name+')'}))]).filter(x=>x.sets&&x.sets.length);
+function newWizard(game){W={game:game||'',have:{},path:{},key:'',plan:null};open=null;render(true)}
+const want=()=>Object.assign({game:W.game,key:W.key},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
+async function replan(){if(!W)return;const w=W,r=await api('/api/plan',want());if(w===W){W.plan=r;render(true)}}
+function wizardView(){
+ const list=items().sort((a,b)=>(a.label||a.name+a.edition).localeCompare(b.label||b.name+b.edition));
+ const p=W.plan,started=W.game||HAVE.some(h=>W.have[h[0]]&&W.path[h[0]]);
+ return `<div class="panel"><h3>Install a new table</h3>
+ <p><label>Game <select id="wgame" data-w="game"><option value="">${W.have.vpx||W.have.folder?'From the table file':'Choose the game'}</option>${list.map(x=>`<option value="${esc(x.mark_id)}" ${W.game===x.mark_id?'selected':''}>${esc(x.label||(x.name+' '+x.edition))}</option>`).join('')}</select></label></p>
+ <p>What do you already have? Tick it and point to it. Everything starts in your maker download folder, <code>${esc(S.download_folder)}</code>.</p>
+ ${HAVE.map(([id,label,hint])=>`<div class="opt ${W.have[id]?'sel':''}"><label><input type="checkbox" data-have="${id}" ${W.have[id]?'checked':''}> ${esc(label)}</label> <span class="muted small">${esc(hint)}</span>
+  ${W.have[id]?`<div class="row"><input type="text" data-w="${id}" id="w-${id}" value="${esc(W.path[id]||'')}" placeholder="${id==='software'?'Path; several files separated by ;':'Path'}"><button data-browse="${id}">Browse...</button></div>`:''}</div>`).join('')}
+ <p><input type="password" class="wide" id="wkey" data-w="key" autocomplete="off" placeholder="Key, only for encrypted updates (used once, not saved)" value="${esc(W.key)}"></p>
+ ${p&&started?`<h3>Plan${p.game?': '+esc(p.game):''}</h3>${p.problems.length?`<ul class="plan warn-t">${p.problems.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<ol class="plan">${p.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'<p class="muted">Choose the game or point to something you have, and the steps are listed here.</p>'}
+ <p><button class="primary" data-start="1" ${p&&p.ok&&started?'':'disabled'}>Start</button> <button data-closew="1">Close</button></p></div>`;
+}
+async function browseTo(path){const h=HAVE.find(x=>x[0]===F.field);const kinds=F.kinds;const r=await api('/api/browse',{path,kinds});F.at=r;
+ $('#fs').innerHTML=`<h3>${esc(F.title)}</h3><div class="small muted">${esc(r.path||'This computer')}</div>
+ <div class="fslist">${r.path?`<div class="fsitem" data-go="${esc(r.parent)}">&#8593; Up</div>`:''}${r.dirs.map(d=>`<div class="fsitem" data-go="${esc(d.path)}">&#128193; ${esc(d.name)}</div>`).join('')}
+ ${r.files.map(f=>`<div class="fsitem" data-file="${esc(f.path)}">${esc(f.name)} <span class="muted small">${f.size>1e6?(f.size/1e6).toFixed(0)+' MB':''}</span></div>`).join('')}</div>
+ ${kinds.length?'':`<button class="primary" data-choose="${esc(r.path)}" ${r.path?'':'disabled'}>Use this folder</button> `}<button data-fsclose="1">Cancel</button>`;
+}
+async function browse(field,title,kinds,start){F={field,title,kinds};await browseTo(start||S.download_folder);$('#fs').showModal()}
+function chosen(path){
+ $('#fs').close();
+ if(F.field.startsWith('set:')){api('/api/setting',{what:F.field.slice(4),value:path}).then(()=>refresh(true));return}
+ W.path[F.field]=F.field==='software'&&W.path.software?W.path.software+';'+path:path;W.plan=null;render(true);replan();
+}
+
 function detail(x){
  const sets=(x.sets||[]).map(s=>`<code>${esc(s.set)}</code> ${esc(s.version)}`).join(', ');
  return `<tr class="detail"><td colspan="6">${x.issues.map(i=>`<div>&bull; ${esc(i)}</div>`).join('')}
  ${x.note?`<div class="muted">${esc(x.note)}</div>`:''}${sets?`<div>ROM sets: ${sets}</div>`:''}
  ${x.tables.map(t=>`<div class="muted">Table: ${esc(t)}</div>`).join('')}${(x.where||[]).map(w=>`<div class="muted">ROM in: ${esc(w)}</div>`).join('')}
  <p>${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">Download the maker's software</a> (${esc(x.maker_version||'version not stated')}) &middot; `:''}${x.page?`<a href="${esc(x.page)}" target="_blank" rel="noopener">Maker's page</a>`:''}</p>
- ${x.sets&&x.sets.length?`<p><b>Add this table</b><br><span class="muted">Downloads the maker's software if the ROM set is missing, builds the set, and adds the table to Popper.</span><br>
- <input type="text" class="wide" id="src" placeholder="Software file(s) you already have, separated by ; (empty: download from the maker)"><br>
- <input class="wide" id="key" type="password" autocomplete="off" placeholder="Key, only for encrypted updates (not saved)"><br>
- <label><input type="checkbox" id="dl"> Let VPMU fetch the extra parts it needs (Unity, Python or Godot)</label><br><button class="primary" data-add="${esc(x.mark_id)}">Add this table</button></p>`
- :(x.flags.includes('not_popper')?`<p><button class="primary" data-add="${esc(x.mark_id)}">Add to Popper</button></p>`:'')}
- <p> <button data-mark="${esc(x.mark_id)}" data-k="dnt" data-v="${x.flags.includes('dnt')?0:1}">${x.flags.includes('dnt')?'Track again':'Do Not Track'}</button>
+ <p>${x.sets&&x.sets.length?`<button class="primary" data-install="${esc(x.mark_id)}">Install this table</button> `:''}
+ ${x.flags.includes('not_popper')?`<button data-popper="${esc(x.mark_id)}">Add to Popper</button> `:''}
+ ${(x.misplaced||[]).length?`<button data-copyrom="${esc(x.mark_id)}">Copy the ROM set to the table's folder</button>`:''}</p>
+ <p><button data-mark="${esc(x.mark_id)}" data-k="dnt" data-v="${x.flags.includes('dnt')?0:1}">${x.flags.includes('dnt')?'Track again':'Do Not Track'}</button>
  <button data-mark="${esc(x.mark_id)}" data-k="hidden" data-v="${x.flags.includes('hidden')?0:1}">${x.flags.includes('hidden')?'Unhide':'Hide'}</button></p>
  <p><input type="text" class="wide" id="note" placeholder="Your note" value="${esc(x.note_text)}"> <button data-note="${esc(x.mark_id)}">Save note</button></p></td></tr>`;
 }
 function rowHtml(x,label,mod){
- const can=x.sets&&x.sets.length&&!x.flags.includes('dnt');
- return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${can?`<input type="checkbox" data-pickrow="${esc(x.mark_id)}" ${picked.has(x.mark_id)?'checked':''}> `:''}${label}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
+ return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
  <td>${esc(x.vpmu_version||'-')}</td><td>${esc(x.maker_version||'-')}</td><td>${x.flags.map(chip).join(' ')}</td></tr>${open===x.mark_id?detail(x):''}`;
 }
 function tablesView(){
@@ -161,8 +201,7 @@ function tablesView(){
  const rows=S.rows.filter(shown).filter(r=>!q||hit(r)||r.mods.some(hit));
  return `<div class="panel"><h3>Show</h3><div>${CHIPS.map(c=>`<button class="pill ${on[c[0]]?'active':''}" data-chip="${c[0]}">${esc(c[1])} (${count(c[0])})</button>`).join('')}</div>
  <p><input type="text" id="search" class="wide" placeholder="Search by name or maker" value="${esc(search)}"> <span class="muted">${rows.length} of ${S.rows.length}</span></p>
- <p><button class="primary" data-addsel="1" ${picked.size?'':'disabled'}>Add ${picked.size} selected</button> <label class="small"><input type="checkbox" id="dlall"> Let VPMU fetch the extra parts it needs</label>
- ${picked.size?' <button class="small-btn" data-clear="1">Clear</button>':''}</p>
+ <p><button class="primary" data-install="">Install a new table</button></p>
  <table><tr><th>Table</th><th>Maker</th><th>Yours</th><th>VPMU</th><th>Maker's latest</th><th>Status</th></tr>
  ${rows.map(r=>{const openMods=expanded.has(r.mark_id)||(q&&r.mods.some(hit));
   const toggle=r.mods.length?` <button class="small-btn" data-mods="${esc(r.mark_id)}">${openMods?'&#9662;':'&#9656;'} ${r.mods.length} MOD</button>`:'';
@@ -183,38 +222,50 @@ function render(force){
  const j=S.job;
  $('#jobbar').innerHTML=j.running?`<span class="spin"></span><span>${esc(j.text)}</span><progress ${j.fraction>=0?`value="${j.fraction}"`:''}></progress><button class="small-btn" data-act="cancel">Cancel</button>`:'';
  $('#banner').innerHTML=j.running?'':j.error?`<div class="err">${esc(j.error)}</div>`:j.done?`<div class="ok">${esc(j.done)}</div>`:'';
- const busy=()=>document.querySelectorAll('[data-act=check],[data-act=repair],[data-act=scan],[data-add],[data-addsel],[data-emu],[data-fix],[data-set]').forEach(b=>{if(j.running)b.disabled=true});
+ const busy=()=>document.querySelectorAll('[data-act=check],[data-act=repair],[data-act=scan],[data-start],[data-popper],[data-copyrom],[data-emu],[data-fix],[data-set],[data-flag]').forEach(b=>{if(j.running)b.disabled=true});
  document.querySelectorAll('[data-act=check]').forEach(b=>b.disabled=j.running);
- const sig=JSON.stringify([tab,open,S.data,S.rows,S.history,S.settings,on,search,j.running,[...picked],[...expanded]]);
- const typing=document.activeElement?.matches('#view input[type=text]:not(#search),#view input[type=password]')||[...document.querySelectorAll('#src,#key')].some(i=>i.value);
+ const sig=JSON.stringify([tab,open,S.data,S.rows,S.history,S.settings,on,search,j.running,[...expanded],W]);
+ const typing=document.activeElement?.matches('#view input[type=text]:not(#search),#view input[type=password],#view select');
  if(!force&&(sig===last||typing))return;
  last=sig;
  $('#bar').innerHTML=tabsHtml();
  const focus=document.activeElement?.id==='search';
- $('#view').innerHTML=tab==='setup'?setupView(S.data):tablesView();
+ $('#view').innerHTML=tab==='setup'?setupView(S.data):W?wizardView():tablesView();
  busy();
  if(focus&&$('#search')){const s=$('#search');s.focus();s.setSelectionRange(s.value.length,s.value.length)}
 }
 async function refresh(force){try{S=await api('/api/state');render(force)}catch(e){}}
 document.addEventListener('click',async e=>{
- const t=e.target.closest('input[data-pickrow],button,[data-chip],[data-open]');if(!t)return;const d=t.dataset;
- if(d.pickrow){picked.has(d.pickrow)?picked.delete(d.pickrow):picked.add(d.pickrow);render(true)}
+ const t=e.target.closest('button,[data-chip],[data-open],[data-go],[data-file]');if(!t)return;const d=t.dataset;
+ if(d.go!==undefined)browseTo(d.go);
+ else if(d.file)chosen(d.file);
+ else if(d.choose)chosen(d.choose);
+ else if(d.fsclose)$('#fs').close();
+ else if(d.browse){const h=HAVE.find(x=>x[0]===d.browse);browse(d.browse,h[1],h[3]||[],d.browse==='folder'?S.tables_root:S.download_folder)}
+ else if(d.pickdir)browse('set:'+d.pickdir,'Choose a folder',[],$('#'+d.pickdir).value||S.tables_root);
+ else if(d.install!==undefined){tab='tables';newWizard(d.install);if(d.install)replan()}
+ else if(d.closew){W=null;render(true)}
+ else if(d.start){const body=want();W=null;render(true);await api('/api/install',body);refresh(true)}
+ else if(d.popper){await api('/api/popper',{id:d.popper});refresh(true)}
+ else if(d.copyrom){await api('/api/copy-rom',{id:d.copyrom});refresh(true)}
  else if(d.mods){expanded.has(d.mods)?expanded.delete(d.mods):expanded.add(d.mods);render(true)}
- else if(d.tab){tab=d.tab;render(true)}
+ else if(d.tab){tab=d.tab;W=null;render(true)}
  else if(d.chip){on[d.chip]=!on[d.chip];localStorage.setItem('vpmu-chips',JSON.stringify(on));render(true)}
  else if(d.act){await api('/api/'+d.act);if(d.act==='stop'){document.body.innerHTML='<p>VPMU Manager has stopped. You can close this page.</p>';S=null;return}refresh(true)}
  else if(d.pick!==undefined){await api('/api/setting',{what:'vpx_dir',value:d.pick});refresh(true)}
  else if(d.set){await api('/api/setting',{what:d.set,value:$('#'+d.set).value});document.activeElement.blur();refresh(true)}
  else if(d.fix){await api('/api/fix',{what:d.fix,user:d.user});refresh(true)}
  else if(d.emu){if(!confirm('Add this to Popper? Its database is backed up first. Close Popper before you continue.'))return;await api('/api/emulator',{install:d.emu});refresh(true)}
- else if(d.add){const body={ids:[d.add],source:$('#src')?.value||'',key:$('#key')?.value||'',may_download:!!$('#dl')?.checked};if($('#src'))$('#src').value='';if($('#key'))$('#key').value='';document.activeElement.blur();await api('/api/add',body);refresh(true)}
- else if(d.addsel){const body={ids:[...picked],may_download:!!$('#dlall')?.checked};if(!confirm('Download and add '+picked.size+' tables? Maker software is several GB each.'))return;await api('/api/add',body);picked.clear();refresh(true)}
- else if(d.clear){picked.clear();render(true)}
  else if(d.report){const r=await api('/api/report');if(d.report==='copy'){await navigator.clipboard.writeText(r.text);alert('Copied.')}
   else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([r.text],{type:'text/plain'}));a.download='vpmu-manager-report.txt';a.click();URL.revokeObjectURL(a.href)}}
  else if(d.mark){await api('/api/mark',{id:d.mark,[d.k]:d.v==='1'});refresh(true)}
  else if(d.note){await api('/api/mark',{id:d.note,note:$('#note').value});document.activeElement.blur();refresh(true)}
  else if(d.open){open=open===d.open?null:d.open;render(true)}
+});
+document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
+ if(d.have){W.have[d.have]=t.checked;W.plan=null;render(true);replan()}
+ else if(d.w){if(d.w==='game')W.game=t.value;else if(d.w==='key')W.key=t.value;else W.path[d.w]=t.value;t.blur();replan()}
+ else if(d.flag){await api('/api/setting',{what:d.flag,value:t.checked?'yes':''});refresh(true)}
 });
 document.addEventListener('input',e=>{if(e.target.id==='search'){search=e.target.value;render(true)}});
 document.addEventListener('toggle',e=>{const id=e.target.dataset?.fold;if(!id)return;const attn=e.target.classList.contains('attn');

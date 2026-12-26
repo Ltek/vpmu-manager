@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 
 import vm_catalog as catalog  # noqa: E402
 import vm_common as common  # noqa: E402
+import vm_install as installer  # noqa: E402
 import vm_makers as makers  # noqa: E402
 import vm_popper as popper  # noqa: E402
 import vm_selfupdate as selfupdate  # noqa: E402
@@ -330,25 +331,115 @@ class Server(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError):
             post("/api/fix-everything", {}, **ok)
 
-    def test_add_several(self):
-        st = app.State()
-        st.data = {"rows": catalog.build(SUPPORTED, makers.parse_stern(STERN))}
-        ids = [row(st.data["rows"], "Godzilla", "LE")["id"], row(st.data["rows"], "Jurassic Park", "LE")["id"]]
-        with mock.patch.object(app, "build_rom") as build, mock.patch.object(app, "check"):
-            build.side_effect = [None, common.Blocked("no download")]
-            said = app.add_tables(st, ids, "", "", False)
-        self.assertIn("ROM set added", said)
-        self.assertIn("no download", said)
+class Install(unittest.TestCase):
+    """Install a new table: the plan for what the user has, then the run (VPMU's builder stood in for)."""
 
-    def test_add_rom_refuses_another_version(self):
-        st = app.State()
-        st.data = {"rows": catalog.build(SUPPORTED, [{"maker": "Spooky Pinball", "name": "Looney Tunes", "edition": "",
-                                                      "version": "2026.11.24", "url": "https://x/y.looney", "page": "p"}])}
-        rid = row(st.data["rows"], "Looney Tunes")["id"]
-        with mock.patch.object(common, "download") as download:
-            with self.assertRaisesRegex(common.Blocked, "would not run"):
-                app.build_rom(st, app.find_row(st, rid), "", "", False)
-        download.assert_not_called()
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(dir=TMP))
+        self.root = self.dir / "Tables"
+        self.root.mkdir()
+        self.rows = catalog.build(SUPPORTED, makers.parse_stern(STERN))
+        common.DATA.mkdir(parents=True, exist_ok=True)
+        common.save_json("settings.json", {"download_folder": str(self.dir / "dl")})
+        self.addCleanup(common.save_json, "settings.json", {})
+        self.gz = row(self.rows, "Godzilla", "LE")["id"]
+
+    def table(self, folder, name="Godzilla (Stern 2021)", rom="godzilla_117h"):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{name}.vpx").write_bytes(b"x")
+        (folder / f"{name}.vbs").write_text(f'cGameName = "{rom}"')
+        return folder / f"{name}.vpx"
+
+    def plan(self, **want):
+        return installer.plan(want, self.rows, str(self.root), "")
+
+    def go(self, p, made="godzilla_117h"):
+        def build(sources, key, parts, progress, cancel, target, out):
+            (out / f"{made}.zip").write_bytes(b"set")
+
+        with mock.patch.object(vpmu, "build_set", build):
+            return installer.run(p, "", lambda *a: None, threading.Event(), None, None, set(), "")
+
+    def test_from_a_table_file_and_a_download(self):
+        vpx_file = self.table(self.dir / "Downloads")
+        software = self.dir / "gz.raw.zip"
+        software.write_bytes(b"x")
+        p = self.plan(vpx=str(vpx_file), software=str(software))
+        self.assertTrue(p["ok"], p["problems"])
+        folder = self.root / "Godzilla (Stern 2021)"
+        self.assertEqual((p["folder"], p["set"]), (str(folder), "godzilla_117h"))
+        self.go(p)
+        self.assertTrue((folder / "pinmame" / "roms" / "godzilla_117h.zip").is_file())
+        self.assertTrue((folder / "Godzilla (Stern 2021).vbs").is_file())
+        self.assertTrue(vpx_file.is_file() and software.is_file())  # copied, never moved or removed
+
+    def test_wrong_version_built_is_not_put_in(self):
+        folder = self.root / "Godzilla"
+        self.table(folder, "Godzilla")
+        (self.dir / "gz.zip").write_bytes(b"x")
+        p = self.plan(folder=str(folder), software=str(self.dir / "gz.zip"))
+        with self.assertRaisesRegex(common.Blocked, "needs godzilla_117h"):
+            self.go(p, "godzilla_116h")
+        self.assertEqual(installer.sets_in(folder / "pinmame" / "roms"), [])
+
+    def test_from_a_zip_and_a_set(self):
+        zipped = self.dir / "Godzilla pack.zip"
+        with zipfile.ZipFile(zipped, "w") as z:
+            z.writestr("Pack/Godzilla.vpx", b"x")
+            z.writestr("Pack/Godzilla.vbs", 'cGameName = "godzilla_117h"')
+            z.writestr("Pack/Godzilla.directb2s", b"b")
+        rom = self.dir / "godzilla_116h.zip"
+        rom.write_bytes(b"x")
+        wrong = self.plan(vpx=str(zipped), rom=str(rom))
+        self.assertIn("asks for godzilla_117h", " ".join(wrong["problems"]))
+        rom = rom.rename(self.dir / "godzilla_117h.zip")
+        p = self.plan(vpx=str(zipped), rom=str(rom))
+        self.assertTrue(p["ok"], p["problems"])
+        self.go(p)
+        folder = self.root / "Godzilla"
+        self.assertTrue((folder / "Godzilla.directb2s").is_file() and (folder / "pinmame" / "roms" / rom.name).is_file())
+
+    def test_what_stands_in_the_way(self):
+        self.assertIn("Choose the game", " ".join(self.plan()["problems"]))
+        other = self.table(self.dir / "o", "Other", "mm_109c")
+        self.assertIn("not a VPMU table", " ".join(self.plan(vpx=str(other))["problems"]))
+        halloween = row(self.rows, "Halloween")["id"]
+        (self.dir / "h.pkg").write_bytes(b"x")
+        said = " ".join(self.plan(game=halloween, software=str(self.dir / "h.pkg"))["problems"])
+        self.assertIn("key", said)
+        self.assertIn("Unity", said)
+        looney = self.plan(game=row(self.rows, "Looney Tunes")["id"])
+        self.assertIn("no direct download", " ".join(looney["problems"]))
+
+    def test_no_table_yet_keeps_the_set(self):
+        p = self.plan(game=self.gz)
+        self.assertTrue(p["ok"], p["problems"])
+        self.assertEqual(p["folder"], "")
+        with mock.patch.object(common, "final_name", return_value="gz.raw.zip"), \
+                mock.patch.object(common, "download", side_effect=lambda u, d, *a: (d.parent.mkdir(parents=True, exist_ok=True), d.write_bytes(b"x"), d)[-1]):
+            said = self.go(p)
+        self.assertIn("kept in", said)
+        self.assertFalse((self.dir / "dl" / "gz.raw.zip").exists())  # its own download is removed once built
+        self.assertTrue((self.dir / "dl" / "ready" / "godzilla_117h" / "godzilla_117h.zip").is_file())
+
+    def test_set_where_vpmu_does_not_look(self):
+        folder = self.root / "Godzilla"
+        self.table(folder, "Godzilla")
+        (folder / "pinmame" / "roms").mkdir(parents=True)
+        found = tables.find_tables([self.root], {s["set"] for s in SUPPORTED})
+        have = {"godzilla_117h": {"status": "Ready", "where": "roms folder"}}
+        item = row(tables.audit(self.rows, found, have, None, {}), "Godzilla", "LE")
+        self.assertIn("problem", item["flags"])
+        self.assertEqual(item["misplaced"][0]["set"], "godzilla_117h")
+        (folder / "pinmame" / "roms" / "godzilla_117h.zip").write_bytes(b"x")
+        found = tables.find_tables([self.root], {s["set"] for s in SUPPORTED})
+        self.assertEqual(row(tables.audit(self.rows, found, {}, None, {}), "Godzilla", "LE")["flags"], ["ready"])
+
+    def test_browse(self):
+        self.table(self.root / "A")
+        got = installer.browse(str(self.root / "A"), [".vpx"])
+        self.assertEqual(([f["name"] for f in got["files"]], got["parent"]), (["Godzilla (Stern 2021).vpx"], str(self.root)))
+        self.assertEqual(installer.browse(str(self.root / "gone"), [])["path"], str(self.root))
 
 
 def tearDownModule():
