@@ -24,7 +24,8 @@ takes a few minutes. An old copy of VPX 10.9 that has its own settings folder ge
   [VPX Migration Wizard](https://github.com/Ltek/vpx-migration-wizard) does, after a database backup; VPMU's own checks
   with fixes; folders; a troubleshooting report and history.
 - **Tables**: every table VPMU supports and makers' titles it does not, with your ROM version, VPMU's and the maker's
-  latest. Filter chips show and hide them by status. Mark tables Do Not Track or Hide them, and keep notes.
+  latest. Filter chips show and hide them by status. Mark tables Do Not Track or Hide them, and keep notes. A
+  Ready table has a **Play** button that starts it in VPX 10.9.
 
 **Check for app update** at the top installs a newer VPMU Manager and restarts it. The app itself is updated only then,
 never at start.

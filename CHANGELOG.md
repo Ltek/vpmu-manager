@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.26.16
+
+- A **Play** button on Ready tables starts them in VPX 10.9 (with `-PrefPath` for a Unified install).
+
 ## v2026.12.26.15
 
 - Install a new table: "Plan" is now "Steps". The table folder can be changed, and adding to Popper switched off.

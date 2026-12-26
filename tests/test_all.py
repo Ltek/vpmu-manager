@@ -154,6 +154,27 @@ class Popper(unittest.TestCase):
                 popper.add_game(db, "D:\\Other\\Jaws.vpx", "jaws_102", str(root))
 
 
+class Play(unittest.TestCase):
+    def test_starts_vpx_like_popper(self):
+        root = TMP / "playvpx"
+        table = root / "Tables" / "Deadpool" / "Deadpool.vpx"
+        table.parent.mkdir(parents=True, exist_ok=True)
+        table.write_bytes(b"x")
+        st = app.State()
+        st.data = {"tables": [{"path": str(table)}], "targets": [],
+                   "installs": [{"dir": str(root), "exe": "VPinballX_BGFX64.exe", "version": "10.9.0",
+                                 "targets": [{"user": str(root / "Settings" / "10.9"), "why": "-PrefPath (Unified layout)", "inis": []}]}]}
+        with mock.patch.object(common, "vpx_running", return_value=False), mock.patch.object(app.subprocess, "Popen") as run:
+            app.play(st, str(table))
+            self.assertEqual(run.call_args[0][0], [str(root / "VPinballX_BGFX64.exe"), "-PrefPath", str(root / "Settings" / "10.9"),
+                                                   "-minimized", "-play", str(table)])
+            with self.assertRaises(ValueError):
+                app.play(st, "C:/Windows/notepad.exe")
+        with mock.patch.object(common, "vpx_running", return_value=True):
+            with self.assertRaisesRegex(ValueError, "already running"):
+                app.play(st, str(table))
+
+
 class Premium(unittest.TestCase):
     def test_note_when_listed_before_le(self):
         entries = [{"maker": "Stern SPIKE 2", "name": "Godzilla", "edition": e, "version": "1.17.0",

@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import secrets
+import subprocess
 import sys
 import threading
 import time
@@ -347,6 +348,8 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
                 "download_folder": str(installer.download_folder())}
     if path == "/api/report":
         return {"text": report_text(st)}
+    if path == "/api/play":
+        return {"text": play(st, str(body.get("table") or ""))}
     if path == "/api/browse":
         kinds = [str(k).lower() for k in body.get("kinds") or []][:10]
         return installer.browse(str(body.get("path") or ""), kinds)
@@ -443,6 +446,37 @@ def update_app(st: State, port: int) -> str:
     selfupdate.restart(port)
     threading.Timer(3, st.stop.set).start()  # after the page has read the message
     return said + " It restarts by itself; this page reloads."
+
+
+def launch_command(st: State, table: str) -> tuple[list[str], str]:
+    """How VPX 10.9 starts this table: the install that holds it (else the main one), with its -PrefPath settings folder
+    for a Unified install, the way Popper's emulator does."""
+    installs = [i for i in st.data.get("installs", []) if i.get("targets")]
+    main = primary(st)
+    inst = next((i for i in installs if vpx.under(table, i["dir"])), None) \
+        or next((i for i in installs if main and Path(i["dir"]) == Path(main["app"])), None) \
+        or (installs[0] if installs else None)
+    if inst is None:
+        raise common.Blocked("No VPX 10.9 is known; press Check again.")
+    pref = next((t["user"] for t in inst["targets"] if "PrefPath" in t["why"]), "")
+    exe = str(Path(inst["dir"]) / inst["exe"])
+    return [exe, *(["-PrefPath", pref] if pref else []), "-minimized", "-play", table], inst["dir"]
+
+
+def play(st: State, table: str) -> str:
+    if table not in [t["path"] for t in st.data.get("tables", [])]:  # only a table the app itself found is started
+        raise ValueError("That table is not in the list any more; press Check again.")
+    if not Path(table).is_file():
+        raise ValueError(f"The table is not there: {table}")
+    if common.vpx_running():
+        raise ValueError("Visual Pinball X is already running. Close it first.")
+    args, folder = launch_command(st, table)
+    try:
+        subprocess.Popen(args, cwd=folder, close_fds=True)
+    except OSError as exc:
+        raise ValueError(f"Visual Pinball X did not start: {exc}") from exc
+    common.log(f"Started {Path(table).stem}")
+    return "Starting " + Path(table).stem
 
 
 def make_handler(st: State) -> type[BaseHTTPRequestHandler]:
