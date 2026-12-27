@@ -17,6 +17,7 @@ from typing import Any, Callable
 import vm_archive as archive
 import vm_common as common
 import vm_popper as popper
+import vm_scriptfix as scriptfix
 import vm_vpmu as vpmu
 import vm_vpx_script as vpxs
 
@@ -24,6 +25,10 @@ Progress = Callable[[str, float], None]
 NEEDS_KEY = ("halloween_", "ultraman_", "acnc_", "rickmorty_", "houdini_", "hotwheels_", "tank_", "labyrinth_")
 NEEDS_PARTS = ("evildead_", "scooby_", "halloween_", "ultraman_", "acnc_", "rickmorty_", "beetlejuice_", "tcm_",
                "looney_", "houdini_", "hotwheels_", "tank_", "tbl_", "bop2_", "labyrinth_")
+# games VPMU's builder takes several files for; every other game is built from one
+MULTI_FILE = ("fh2_", "whirltc_", "evildead_", "scooby_", "halloween_", "ultraman_", "acnc_", "rickmorty_", "beetlejuice_", "tcm_",
+              "looney_", "houdini_", "hotwheels_", "tank_", "tbl_", "bop2_", "labyrinth_")
+ANYWAY = "Install even if the version differs"
 SECOND_FILE = {"tbl_": "The Big Lebowski also needs a ZIP of the machine's game folder: choose both files."}
 SET_FILES = (".zip", ".7z")
 
@@ -93,7 +98,9 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     steps: list[str] = []
     problems: list[str] = []
     out: dict[str, Any] = {"steps": steps, "problems": problems, "ok": False}
-    software = [Path(normal(p)) for p in clean["software"].split(";") if p.strip()]
+    software = [Path(p) for p in dict.fromkeys(normal(p) for p in clean["software"].split(";") if p.strip())]
+    anyway = str(want.get("anyway") or "") not in ("", "0", "False")
+    out["anyway"] = anyway
     folder = Path(clean["folder"]) if clean["folder"] else None
     vpx = Path(clean["vpx"]) if clean["vpx"] else None
     rom = Path(clean["rom"]) if clean["rom"] else None
@@ -183,8 +190,9 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         rom_set = (rom.stem if rom.suffix.lower() in SET_FILES else rom.name).lower()
         if rom_set not in versions:
             problems.append(f"{rom.name} is not a set VPMU knows for {name} ({', '.join(versions)}). A set's file is named <set>.zip.")
-        elif wanted and rom_set != wanted:
-            problems.append(f"The table asks for {wanted} ({versions[wanted]}), and this set is {rom_set} ({versions[rom_set]}).")
+        elif wanted and rom_set != wanted and not anyway:
+            problems.append(f"The table asks for {wanted} ({versions[wanted]}), and this set is {rom_set} ({versions[rom_set]}). "
+                            f"Tick \"{ANYWAY}\" to use it.")
     elif folder is not None and wanted and find_set(wanted, [folder / "pinmame" / "roms"]):
         rom_set = wanted
     else:
@@ -194,17 +202,22 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         else:
             url, latest = row.get("url", "") if item is row else "", row.get("maker_version", "")
             target = versions[wanted] if wanted else latest
-            if url and latest in versions.values() and latest == target:
+            if url and latest in versions.values() and (latest == target or anyway):
                 download = url
-                rom_set = rom_set or next(s for s, v in versions.items() if v == latest)
+                rom_set = rom_set if rom_set and versions.get(rom_set) == latest else next(s for s, v in versions.items() if v == latest)
             elif not url:
                 problems.append("The maker gives no direct download for this game: get the software from the maker "
                                 f"({row.get('page') or 'see its site'}) and tick Maker download.")
             else:
                 problems.append(f"The maker's download is {latest or 'a version not stated'}; this table needs "
-                                f"{target or ', '.join(sorted(set(versions.values())))}. Get that version yourself and tick Maker download.")
+                                f"{target or ', '.join(sorted(set(versions.values())))}. Get that version yourself and tick Maker download, "
+                                f"or tick \"{ANYWAY}\".")
     probe = (rom_set or next(iter(versions))).lower()
     building = bool(build or download)
+    out["multi"] = probe.startswith(MULTI_FILE)
+    if len(build) > 1 and not out["multi"]:
+        problems.append(f"This game is built from one file, and {len(build)} are given: {'; '.join(p.name for p in build)}. "
+                        "Leave only one in Maker download.")
     if building and probe.startswith(NEEDS_KEY) and not clean["key"]:
         problems.append("This game's update is encrypted: enter its key (it is used once and not saved).")
     if building and probe.startswith(NEEDS_PARTS) and not common.settings().get("fetch_parts"):
@@ -216,6 +229,8 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     # the steps, in words
     if switched:
         steps.append(switched)
+    if anyway and wanted and rom_set and rom_set != wanted:
+        steps.append(f"Change the table's script to use {rom_set} instead of {wanted} (a .vbs beside the table; the .vpx is not changed)")
     if folder is None and rom is not None:
         problems.append("With only a ROM set there is nothing to do yet: also point to its table file or folder.")
     elif folder is None:
@@ -297,8 +312,12 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
             raise common.Blocked("VPMU's builder gave no ROM set.")
         expected = p["wanted"] or p["set"]
         if expected and expected not in made:
-            raise common.Blocked(f"The files gave {', '.join(made)}, and this table needs {expected}. Nothing was put in "
-                                 f"the table's folder; the set is in {built}.")
+            usable = [s for s in made if s in p["sets"]]
+            if not (p.get("anyway") and usable):
+                raise common.Blocked(f"The files gave {', '.join(made)}, and this table needs {expected}. Nothing was put in "
+                                     f"the table's folder; the set is in {built}."
+                                     + (f" Tick \"{ANYWAY}\" and press Start again to use it." if usable else ""))
+            expected = usable[-1]
         if not set(made) & set(p["sets"]):
             raise common.Blocked(f"The files gave {', '.join(made)}, which is not {p['game']}. The set is in {built}.")
         said.append(f"built {', '.join(made)}")
@@ -334,6 +353,11 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         table = folder / table_file.name if table_file is not None else None
         if table is None or not table.is_file():
             table = next(iter(sorted(folder.glob("*.vpx"), key=lambda f: f.stat().st_mtime, reverse=True)), None)
+        if table is not None and p.get("anyway") and p.get("wanted") and p["set"] != p["wanted"]:
+            try:
+                said.append(scriptfix.point_at(table, p["wanted"], p["set"]))
+            except (common.Blocked, OSError) as exc:
+                said.append(f"THE TABLE STILL ASKS FOR {p['wanted']}: its script could not be changed ({exc})")
         if table is not None and screens is not None:
             progress("Checking what the game's screen needs", -1)
             try:

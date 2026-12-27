@@ -153,6 +153,25 @@ class ScriptFix(unittest.TestCase):
             scriptfix.undo(table)
 
 
+class VersionOverride(unittest.TestCase):
+    def test_point_at(self):
+        d = Path(tempfile.mkdtemp(dir=TMP))
+        table = d / "Godzilla.vpx"
+        table.write_bytes(b"x")
+        side = d / "Godzilla.vbs"
+        old = b'\' cGameName="godzilla_117h"\r\nConst cGameName = "godzilla_117h"\r\nExecuteGlobal GetTextFile("controller.vbs")\r\nLoadVPMALT "", "spike2.vbs", 3.61\r\n'
+        side.write_bytes(old)
+        scriptfix.apply(table)
+        scriptfix.point_at(table, "godzilla_117h", "godzilla_116h")
+        text = side.read_bytes()
+        self.assertIn(b'Const cGameName = "godzilla_116h"', text)
+        self.assertIn(b'\' cGameName="godzilla_117h"', text)
+        scriptfix.undo(table)  # both changes, back to the start
+        self.assertEqual(side.read_bytes(), old)
+        with self.assertRaises(common.Blocked):
+            scriptfix.point_at(table, "other_1", "godzilla_116h")
+
+
 class Catalog(unittest.TestCase):
     def test_supported_snapshot(self):
         self.assertEqual(len(SUPPORTED), 106)
@@ -687,6 +706,19 @@ class Install(unittest.TestCase):
         self.assertTrue((folder / "pinmame" / "roms" / "godzilla_117h.zip").is_file())
         self.assertTrue((folder / "Godzilla (Stern 2021).vbs").is_file())
         self.assertTrue(vpx_file.is_file() and software.is_file())  # copied, never moved or removed
+
+    def test_another_version_anyway(self):
+        folder = self.root / "Godzilla"
+        self.table(folder, "Godzilla")
+        (self.dir / "gz.zip").write_bytes(b"x")
+        (self.dir / "gz2.zip").write_bytes(b"x")
+        two = self.plan(folder=str(folder), software=f"{self.dir / 'gz.zip'};{self.dir / 'gz2.zip'}")
+        self.assertIn("built from one file", " ".join(two["problems"]))
+        p = self.plan(folder=str(folder), software=str(self.dir / "gz.zip"), anyway="yes")
+        said = self.go(p, made="godzilla_116h")
+        self.assertIn("now uses godzilla_116h", said)
+        self.assertIn('cGameName = "godzilla_116h"', (folder / "Godzilla.vbs").read_text())
+        self.assertTrue((folder / "pinmame" / "roms" / "godzilla_116h.zip").is_file())
 
     def test_wrong_version_built_is_not_put_in(self):
         folder = self.root / "Godzilla"

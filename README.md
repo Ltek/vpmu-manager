@@ -52,7 +52,11 @@ maker download. Paths can be on a network share: in the picker, type or paste `\
 - copies the files that come with the table (`.nix`, `.ini`, `.vbs`, `.directb2s`) from the same folder or archive. A
   `.nix` or `.ini` with another name is offered and renamed. A different one already in the folder is kept unless you
   choose the new one;
-- takes your ROM set, or builds it with VPMU from your maker download, or downloads from the maker first;
+- can install a version other than the one the table asks for (**Install even if the version differs**): it then
+  changes the table's script, in a `.vbs` beside it, to use yours;
+- takes your ROM set, or builds it with VPMU from your maker download, or downloads from the maker first. With
+  **Install even if the version differs** it takes another version and changes the table's script to use it (a `.vbs`
+  beside the table, with Undo);
 - puts the set in that folder's `pinmame\roms`, where VPMU looks for it;
 - writes the `.nix` / `.ini` the game's screen needs on the DMD screen (existing files are backed up);
 - adds the table to PinUP Popper and has VPMU check it.

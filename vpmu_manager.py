@@ -335,7 +335,12 @@ def make_plan(st: State, want: dict[str, Any]) -> dict[str, Any]:
 
 
 def install_table(st: State, want: dict[str, Any]) -> str:
+    # what was asked for and what was planned go in the log, so a failure can be read from it (never the key)
+    asked = {k: v for k, v in want.items() if k != "key" and v not in ("", [], None, False)}
+    common.log("Install asked: " + json.dumps(asked, ensure_ascii=False))
     plan = make_plan(st, want)
+    common.log("Install plan: " + json.dumps({k: plan.get(k) for k in ("game", "set", "wanted", "sets", "folder", "table", "software",
+                                                                      "download", "rom", "anyway", "problems") if plan.get(k)}, ensure_ascii=False))
     db = popper.find_database(st.data.get("popper_dbs", []))
     vpx_dir = next((e["install"] for e in st.data.get("emulators", [])), "")
     for k in ("folder", "vpx", "rom", "software"):

@@ -218,6 +218,7 @@ def build_set(sources: list[Path], key: str, may_download: bool, progress: Progr
         if plugin is not None:
             for name in ("python", "unity", "godot"):
                 args += [f"--{name}", str(plugin / name)]
+    print("VPMU builder: " + subprocess.list2cmdline([str(x) for x in args]), flush=True)
     p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          creationflags=common.NO_WINDOW)
     if key:
@@ -234,11 +235,18 @@ def build_set(sources: list[Path], key: str, may_download: bool, progress: Progr
     threading.Thread(target=stop, daemon=True).start()
     for raw in p.stdout:
         line = raw.decode("utf-8", errors="replace").strip()
+        if line and key.strip():
+            line = line.replace(key.strip(), "<key>")
         if line:
+            print("  " + line, flush=True)
             lines.append(line)
             progress(line, -1)
-    if p.wait() != 0:
-        raise common.Blocked("The ROM set was not built: " + " ".join(lines[-4:]))
+    code = p.wait()
+    if code != 0:
+        given = "; ".join(str(s) for s in sources)
+        common.log(f"VPMU builder failed (exit code {code}) for {given}. Its last lines: " + " | ".join(lines[-15:]))
+        raise common.Blocked("The ROM set was not built: " + " ".join(lines[-4:]) + f" (files given: {given}). "
+                             "Save report holds the builder's full output.")
     return "\n".join(lines[-6:])
 
 

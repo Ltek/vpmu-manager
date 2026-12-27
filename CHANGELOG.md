@@ -1,5 +1,14 @@
 # Changelog
 
+## v2026.12.27.28
+
+- **Browse** for a maker download replaces the file; it added a second one, which VPMU's builder refuses. Several files
+  are kept only for the games built from several.
+- New **Install even if the version differs**: installs your version and changes the table's script to use it (a
+  `.vbs` beside the table, with Undo).
+- A failed install brings the installer back as you filled it in.
+- The log holds what was asked, what was planned and VPMU's full builder output.
+
 ## v2026.12.27.27
 
 - A table you already have shows **Reinstall** instead of **Install this table**; the button otherwise says what is missing (update, repair, ROM set or table).

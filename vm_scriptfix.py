@@ -75,14 +75,43 @@ def apply(table: str | Path) -> str:
     path = Path(table)
     # latin-1 maps every byte to itself, so nothing else in the script changes
     fixed = fix_text(_source(path).decode("latin-1")).encode("latin-1")
+    saved = _write(path, fixed)
     side = path.with_suffix(".vbs")
-    created = not side.is_file()
-    saved = "" if created else layouts.backup(side)
-    side.write_bytes(fixed)
-    record = common.load_json(RECORD, {})
-    record[os.path.normcase(str(path))] = {"created": created, "backup": saved, "sig": _sig(path), "sha": _sha(side)}
-    common.save_json(RECORD, record)
     return f"{path.stem}: wrote the fixed script to {side.name}" + (f" (the old one is {saved})" if saved else "")
+
+
+def point_at(table: str | Path, old: str, new: str) -> str:
+    """Make the table's script name another ROM set, in a .vbs beside it."""
+    path = Path(table)
+    text = _source(path).decode("latin-1")
+    name = re.compile(r'(?i)(\b(?:cGameName|GameName)[ \t]*=[ \t]*")' + re.escape(old) + '(")')
+    lines = text.split("\n")
+    changed = 0
+    for i, line in enumerate(lines):
+        if not line.lstrip().startswith("'"):
+            lines[i], n = name.subn(lambda m: m.group(1) + new + m.group(2), line)
+            changed += n
+    if not changed:
+        raise common.Blocked(f'No line naming "{old}" was found in the script.')
+    _write(path, "\n".join(lines).encode("latin-1"))
+    return f"the table's script now uses {new} instead of {old} (Undo script fix takes it back)"
+
+
+def _write(path: Path, data: bytes) -> str:
+    """Write the .vbs and remember how to undo it; a second change keeps the first one's way back."""
+    side = path.with_suffix(".vbs")
+    record = common.load_json(RECORD, {})
+    key = os.path.normcase(str(path))
+    before = record.get(key)
+    if before and side.is_file() and _sha(side) == before["sha"]:
+        created, saved = before["created"], before["backup"]
+    else:
+        created = not side.is_file()
+        saved = "" if created else layouts.backup(side)
+    side.write_bytes(data)
+    record[key] = {"created": created, "backup": saved, "sig": _sig(path), "sha": _sha(side)}
+    common.save_json(RECORD, record)
+    return saved
 
 
 def undo(table: str | Path) -> str:

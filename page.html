@@ -166,8 +166,8 @@ function setupView(d){
 const HAVE=[['folder','A table folder','Its folder under Tables',null],['vpx','A table file','The .vpx, or a ZIP, 7z or RAR holding it',['.vpx','.zip','.7z','.rar']],
  ['rom','A ROM set','The <set>.zip VPMU can already use',['.zip','.7z']],['software','A maker download','What you downloaded from the maker',['*']]];
 const items=()=>S.rows.flatMap(r=>[r,...r.mods.map(m=>({...m,maker:r.maker,label:r.name+' '+r.edition+' ('+m.name+')'}))]).filter(x=>x.sets&&x.sets.length);
-function newWizard(game){W={game:game||'',have:{},path:{},inner:'',picks:[],useNew:[],key:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;render(true)}
-const want=()=>Object.assign({inner:W.inner,picks:W.picks,use_new:W.useNew,game:W.game,key:W.key,target:W.target,popper:W.popper?'':'no'},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
+function newWizard(game){W={game:game||'',anyway:false,have:{},path:{},inner:'',picks:[],useNew:[],key:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;render(true)}
+const want=()=>Object.assign({anyway:W.anyway?'yes':'',inner:W.inner,picks:W.picks,use_new:W.useNew,game:W.game,key:W.key,target:W.target,popper:W.popper?'':'no'},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
 async function replan(){if(!W)return;const w=W,seq=W.seq=(W.seq||0)+1;
  if(W.have.vpx&&/\.(zip|7z|rar)$/i.test(W.path.vpx||'')){W.reading=true;setTimeout(()=>{if(w===W&&W.reading)render(true)})}
  const r=await api('/api/plan',want()).finally(()=>{w.reading=false});if(w===W&&seq===W.seq){W.plan=r;if(r.game_id)W.game=r.game_id;render(true)}}
@@ -229,6 +229,7 @@ function wizardView(){
  ${p&&started?`<h3>Steps${p.game?': '+esc(p.game):''}</h3>${p.problems.length?`<ul class="plan warn-t">${p.problems.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
  ${p.folder||W.target?`<p>Table folder<br><input type="text" class="wide" id="wtarget" data-w="target" value="${esc(W.target||p.folder||'')}"> <button data-browse="target" title="Pick the folder to make the table folder in">Put it in another folder...</button>${W.target?' <button data-resettarget="1">Use the suggested one</button>':''}</p>`:''}
  ${S.data.popper?`<p><label><input type="checkbox" data-wpopper="1" ${W.popper?'checked':''}> Add to PinUP Popper</label></p>`:''}
+ ${p.wanted||W.anyway?`<p><label><input type="checkbox" data-anyway="1" ${W.anyway?'checked':''}> Install even if the version differs${p.wanted?` from what the table asks for (<code>${esc(p.wanted)}</code>)`:''}</label><br><span class="muted small">The table's script is then changed to use your version (a .vbs beside it; Undo script fix on the table's row takes it back). A table may not work right with another version.</span></p>`:''}
  ${planFiles(p)}
  <ol class="plan">${p.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'<p class="muted">Choose the game or point to something you have, and the steps are listed here.</p>'}
  <p><button class="primary" data-start="1" ${p&&p.ok&&started&&!W.reading?'':'disabled'}>Start</button> <button data-closew="1">Close</button></p></div>`;
@@ -253,7 +254,8 @@ function chosen(path){
  if(F.field==='target'){wdirs.target=path;store.setItem('vpmu-install-dirs',JSON.stringify(wdirs));const now=W.target||W.plan?.folder||'',sep=path.includes('\\')?'\\':'/',name=now.split(/[\\/]/).filter(Boolean).pop()||'';
   W.target=name?path.replace(/[\\/]+$/,'')+sep+name:path;render(true);replan();return}
  if(F.field==='vpx'||F.field==='folder'){W.inner='';W.picks=[];W.useNew=[]}
- remember(F.field,path);W.path[F.field]=F.field==='software'&&W.path.software?W.path.software+';'+path:path;W.plan=null;render(true);replan();
+ remember(F.field,path);W.path[F.field]=F.field==='software'&&W.plan?.multi&&W.path.software&&!W.path.software.split(';').includes(path)?W.path.software+';'+path:path;  // several files only for the games built from several
+ W.plan=null;render(true);replan();
 }
 
 function detail(x){
@@ -328,11 +330,13 @@ function render(force){
  busy();
  if(focus&&$('#search')){const s=$('#search');s.focus();s.setSelectionRange(s.value.length,s.value.length)}
 }
-let gone=false;
+let gone=false,retry=null;  // the installer as it was filled in, brought back when the install fails
 async function refresh(force){
  if(gone)return;
  try{const r=await fetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json','X-Token':TOKEN},body:'{}'});
-  if(r.status===403){location.reload();return}S=await r.json();render(force)}
+  if(r.status===403){location.reload();return}S=await r.json();
+  if(retry&&!S.job.running){const w=retry;retry=null;if(S.job.error&&!W){W=w;W.reading=false;tab='tables';render(true);replan();return}}
+  render(force)}
  catch(e){if(S&&/restarts by itself/.test(S.job.done)){gone=true;const wait=setInterval(async()=>{try{await fetch('/',{cache:'no-store'});clearInterval(wait);location.reload()}catch(x){}},2000)}}
 }
 document.addEventListener('click',async e=>{
@@ -348,7 +352,7 @@ document.addEventListener('click',async e=>{
  else if(d.pickdir)browse('set:'+d.pickdir,'Choose a folder',[],$('#'+d.pickdir).value||S.tables_root);
  else if(d.install!==undefined){tab='tables';store.setItem('vpmu-tab','"tables"');newWizard(d.install);if(d.install)replan()}
  else if(d.closew){W=null;render(true)}
- else if(d.start){const body=want();W=null;render(true);await api('/api/install',body);refresh(true)}
+ else if(d.start){const body=want(),kept=W;W=null;render(true);await api('/api/install',body);retry=kept;refresh(true)}
  else if(d.popper){await api('/api/popper',{id:d.popper});refresh(true)}
  else if(d.play){t.disabled=true;try{await api('/api/play',{table:d.play})}finally{setTimeout(()=>{t.disabled=false},5000)}}
  else if(d.fixscript){if(!d.undo&&!confirm('Fix this table\'s script? The .vpx is not changed: the fixed script goes in a .vbs beside it, which VPX runs instead. Undo removes it.'))return;
@@ -378,6 +382,7 @@ document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
  else if(d.pickfile){W.picks=t.checked?[...W.picks,d.pickfile]:W.picks.filter(x=>x!==d.pickfile);t.blur();replan()}
  else if(d.clash){W.useNew=W.useNew.filter(x=>x!==d.clash).concat(t.value?[d.clash]:[]);t.blur();replan()}
  else if(d.have){W.have[d.have]=t.checked;W.plan=null;render(true);replan()}
+ else if(d.anyway){W.anyway=t.checked;t.blur();replan()}
  else if(d.wpopper){W.popper=t.checked;store.setItem('vpmu-popper',JSON.stringify(t.checked));replan()}
  else if(d.w){if(d.w==='target')W.target=t.value.trim();else if(d.w==='key')W.key=t.value;else{W.path[d.w]=t.value;remember(d.w,t.value);if(d.w==='vpx'||d.w==='folder'){W.inner='';W.picks=[];W.useNew=[]}}t.blur();replan()}
  else if(d.flag){await api('/api/setting',{what:d.flag,value:t.checked?'yes':''});refresh(true)}
