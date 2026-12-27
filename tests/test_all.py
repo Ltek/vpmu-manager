@@ -4,6 +4,7 @@ import shutil
 import sqlite3
 import struct
 import sys
+import tarfile
 import tempfile
 import threading
 import unittest
@@ -18,6 +19,7 @@ os.environ["VPMU_MANAGER_DATA"] = str(TMP / "data")
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+import vm_archive as archive  # noqa: E402
 import vm_catalog as catalog  # noqa: E402
 import vm_common as common  # noqa: E402
 import vm_install as installer  # noqa: E402
@@ -40,6 +42,82 @@ STERN = """<a class="x" data-url="https://f.example/godzilla_le-1_17_0.zip" href
 
 def row(rows, name, edition=""):
     return next(r for r in rows if r["name"] == name and r["edition"] == edition)
+
+
+class TableFiles(unittest.TestCase):
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp(dir=TMP))
+        self.addCleanup(archive.tidy)
+
+    def put(self, name, text="x"):
+        p = self.d / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+        return p
+
+    def test_companions(self):
+        src, dest = self.d / "dl", self.d / "Tables" / "Mando v1"
+        table = self.put("dl/Mando v1.vpx")
+        self.put("dl/Mando v1.ini", "new")
+        self.put("dl/dl.nix", "folder")
+        other = self.put("dl/mine.nix", "other")
+        self.put("dl/VPinballX.ini")
+        self.put("dl/Else.vpx")
+        self.put("dl/Else.nix")
+        self.put("Tables/Mando v1/Mando v1.ini", "old")
+        got = {x["name"]: x for x in archive.companions(table, dest, None, [], [])}
+        self.assertEqual(sorted(got), ["Mando v1.ini", "dl.nix", "mine.nix"])
+        self.assertEqual((got["Mando v1.ini"]["state"], got["dl.nix"]["to"], got["mine.nix"]["ticked"]),
+                         ("keep", "Mando v1.nix", False))
+        files = archive.companions(table, dest, None, [], ["Mando v1.ini"])
+        archive.place(table, dest, None, files)
+        self.assertEqual((dest / "Mando v1.ini").read_text(), "new")
+        self.assertEqual((dest / "Mando v1.nix").read_text(), "folder")
+        self.assertEqual(len(list(dest.glob("Mando v1.ini.bak-*"))), 1)
+        self.assertTrue((dest / "Mando v1.vpx").is_file() and other.is_file())
+        self.assertFalse((dest / "mine.nix").exists())
+
+    def test_other_name_is_renamed_when_ticked(self):
+        table = self.put("a/T.vpx")
+        other = self.put("a/Mando.ini")
+        files = archive.companions(table, self.d / "Tables" / "T", None, [str(other)], [])
+        archive.place(table, self.d / "Tables" / "T", None, files)
+        self.assertTrue((self.d / "Tables" / "T" / "T.ini").is_file())
+
+    def archive_of(self, path, names, kind):
+        for n in names:
+            self.put("in/" + n, n)
+        if kind == "zip":
+            with zipfile.ZipFile(path, "w") as z:
+                for n in names:
+                    z.write(self.d / "in" / n, n)
+        else:  # any tar reads a plain tar, whatever it is called
+            with tarfile.open(path, "w") as t:
+                for n in names:
+                    t.add(self.d / "in" / n, n)
+
+    def test_archives(self):
+        for kind in ("zip", "7z", "rar"):
+            path = self.d / f"t.{kind}"
+            self.archive_of(path, ["p/A.vpx", "p/A.directb2s", "p/B.vpx", "p/B.ini", "p/music/x.mp3", "Mando.ini"], kind)
+            root = archive.unpack(path)
+            self.assertEqual(archive.tables_in(root), ["p/A.vpx", "p/B.vpx"])
+            dest = self.d / kind / "A"
+            files = archive.companions(root / "p" / "A.vpx", dest, root, [], [])
+            self.assertEqual({x["name"]: x["offered"] for x in files}, {"A.directb2s": False, "Mando.ini": True})
+            archive.place(root / "p" / "A.vpx", dest, root, files)
+            self.assertEqual(sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()),
+                             ["A.directb2s", "A.vpx", "music/x.mp3"])
+
+    def test_bad_archives(self):
+        bad = self.d / "evil.zip"
+        with zipfile.ZipFile(bad, "w") as z:
+            z.writestr("../evil.vpx", "x")
+        with self.assertRaises(common.Blocked):
+            archive.unpack(bad)
+        junk = self.put("junk.7z", "not an archive")
+        with self.assertRaises(common.Blocked):
+            archive.unpack(junk)
 
 
 class Catalog(unittest.TestCase):

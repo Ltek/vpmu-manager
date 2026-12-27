@@ -1,5 +1,14 @@
 # Changelog
 
+## v2026.12.27.24
+
+- The install plan lists the files that come with a table (.nix, .ini, .vbs, .directb2s) and what happens to each.
+- A .nix or .ini with another name is offered; tick it and it is copied under the table's name.
+- A .nix named after the table's folder is copied too.
+- When the folder already has a different .nix or .ini, choose **Keep mine** or **Use the new one** (yours is backed up).
+- An archive holding several tables asks which one.
+- Table archives can be 7z or RAR as well as ZIP (7z and RAR are unpacked by Windows' tar.exe).
+
 ## v2026.12.27.23
 
 - Filters, the search box, open sections and the tab you were on are kept between starts (they were lost every time).

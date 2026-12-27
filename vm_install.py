@@ -9,12 +9,12 @@ from __future__ import annotations
 import os
 import re
 import shutil
-import tempfile
 import threading
 import zipfile
 from pathlib import Path
 from typing import Any, Callable
 
+import vm_archive as archive
 import vm_common as common
 import vm_popper as popper
 import vm_vpmu as vpmu
@@ -77,60 +77,12 @@ def same_folder(a: Path, b: Path) -> bool:
 
 # ---------------------------------------------------------------- the table file
 
-def zip_vpx(path: Path) -> list[str]:
-    with zipfile.ZipFile(path) as z:
-        return [n for n in z.namelist() if n.lower().endswith(".vpx") and not n.startswith("__MACOSX")]
-
-
-def script_of(source: Path) -> str:
-    """The table script, from a .vpx or from the .vpx (and its .vbs) inside a ZIP."""
-    if source.suffix.lower() != ".zip":
-        return vpxs.read_script(source)
-    names = zip_vpx(source)
-    if not names:
-        return ""
-    with tempfile.TemporaryDirectory(dir=common.DATA) as tmp, zipfile.ZipFile(source) as z:
-        target = Path(tmp) / "table.vpx"
-        for member, dest in ((names[0], target), (names[0][:-4] + ".vbs", target.with_suffix(".vbs"))):
-            if member in z.namelist():
-                with z.open(member) as src, open(dest, "wb") as out:
-                    shutil.copyfileobj(src, out)
-        return vpxs.read_script(target)
-
-
-def place_table(source: Path, folder: Path) -> list[str]:
-    """Copy the table into its folder: a ZIP's whole content, or the .vpx and the files named like it."""
-    said = []
-    folder.mkdir(parents=True, exist_ok=True)
-    if source.suffix.lower() == ".zip":
-        root = zip_vpx(source)[0].rpartition("/")[0]  # the folder of the .vpx inside the ZIP becomes the table folder
-        prefix = root + "/" if root else ""
-        with zipfile.ZipFile(source) as z:
-            for info in z.infolist():
-                if info.is_dir() or not info.filename.startswith(prefix) or info.filename.startswith("__MACOSX"):
-                    continue
-                parts = [p for p in re.split(r"[\\/]+", info.filename[len(prefix):]) if p]
-                if not parts or any(p in (".", "..") or ":" in p for p in parts):
-                    raise common.Blocked("The ZIP holds an unsafe path: " + info.filename)
-                dest = folder.joinpath(*parts)
-                if dest.exists():
-                    said.append(f"{parts[-1]} was already there and is kept")
-                    continue
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                with z.open(info) as src, open(dest, "wb") as out:
-                    shutil.copyfileobj(src, out)
-    else:
-        for f in source.parent.iterdir():
-            if f.is_file() and f.stem.lower() == source.stem.lower() and f.suffix.lower() != ".zip":
-                if f.resolve() != (folder / f.name).resolve() and not copy_new(f, folder / f.name):
-                    said.append(f"{f.name} was already there and is kept")
-    return said
-
-
 # ---------------------------------------------------------------- the plan
 
 def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, popper_db: str) -> dict[str, Any]:
     """``want``: {game (row id), folder, vpx, rom, software (";" list), key}; blank is "I do not have it".
+    For the table's files: ``inner`` (which table of an archive holding several), ``picks`` (other-named .nix / .ini to
+    use) and ``use_new`` (files that replace the ones already there).
     Edits to the steps: ``target`` (another table folder) and ``popper`` ("no": leave Popper alone).
 
     Returns the steps in words, what stands in the way, and what ``run`` needs.
@@ -154,12 +106,27 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         found = sorted(folder.glob("*.vpx"), key=lambda p: p.stat().st_mtime, reverse=True)
         if found:
             vpx = found[0]
-    if vpx is not None and vpx.suffix.lower() == ".zip" and not zip_vpx(vpx):
-        problems.append(f"{vpx.name} holds no .vpx table.")
+    if vpx is not None and vpx.suffix.lower() not in (".vpx", *archive.ARCHIVES):
+        problems.append("The table file has to be a .vpx, or a ZIP, 7z or RAR holding one.")
         return out
-    if vpx is not None and vpx.suffix.lower() not in (".vpx", ".zip"):
-        problems.append("The table file has to be a .vpx, or a ZIP holding one.")
-        return out
+    table, root = vpx, None  # the .vpx itself, and the unpacked archive it came out of
+    if vpx is not None and vpx.suffix.lower() in archive.ARCHIVES:
+        try:
+            root = archive.unpack(vpx)
+        except (common.Blocked, OSError, ValueError, RuntimeError, zipfile.BadZipFile) as exc:
+            problems.append(str(exc) if isinstance(exc, common.Blocked) else f"{vpx.name} could not be unpacked: {exc}")
+            return out
+        inside_it = archive.tables_in(root)
+        if not inside_it:
+            problems.append(f"{vpx.name} holds no .vpx table.")
+            return out
+        inner = str(want.get("inner") or "")
+        if len(inside_it) > 1:
+            out.update(tables=inside_it, inner=inner if inner in inside_it else "")
+            if inner not in inside_it:
+                problems.append(f"{vpx.name} holds {len(inside_it)} tables: choose one.")
+                return out
+        table = root / (inner if inner in inside_it else inside_it[0])
 
     # which game, and which set the table asks for
     items = [(x, r) for r in rows for x in [r, *r.get("mods", [])] if x.get("sets")]
@@ -167,7 +134,7 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     script_sets: list[str] = []
     if vpx is not None:
         try:
-            script_sets = vpxs.analyse(script_of(vpx), known)["sets"]
+            script_sets = vpxs.analyse(vpxs.read_script(table), known)["sets"]
         except Exception as exc:  # noqa: BLE001 - a table that cannot be read
             problems.append(f"The table's script could not be read: {exc}")
             return out
@@ -195,7 +162,7 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         if not tables_root:
             problems.append("No Tables folder is known: set it under Folders and options.")
             return out
-        stem = Path(zip_vpx(vpx)[0]).stem if vpx.suffix.lower() == ".zip" else vpx.stem
+        stem = table.stem
         inside = vpx.suffix.lower() == ".vpx" and (vpx.parent.name.lower() == stem.lower()
                                                    or same_folder(vpx.parent.parent, Path(tables_root)))
         # a table that already has a folder keeps it: never a second one beside it
@@ -256,8 +223,22 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
                      "ROM set.")
     else:
         steps.append(("Use the folder " if folder.is_dir() else "Create the folder ") + str(folder))
-    if vpx is not None and folder is not None and vpx.parent != folder:
-        steps.append(f"Copy the table ({vpx.name}) into it")
+    files: list[dict[str, Any]] = []
+    if table is not None and folder is not None:
+        picks, use_new = ([str(v) for v in want.get(k) or []] for k in ("picks", "use_new"))
+        files = archive.companions(table, folder, root, picks, use_new)
+        twice = [x["to"] for x in files if x["ticked"]]
+        for to in sorted({t for t in twice if twice.count(t) > 1}):
+            problems.append(f"Two files would become {to}: tick only one.")
+        if root is not None:
+            steps.append(f"Unpack {vpx.name} and copy {table.name} and what comes with it into the folder")
+        elif vpx.parent != folder:
+            steps.append(f"Copy the table ({vpx.name}) into it")
+        for x in files:
+            # the table's step covers what goes along under its own name; say what is renamed or replaced
+            if x["ticked"] and x["state"] in ("copy", "replace") and (x["state"] == "replace" or x["to"] != x["name"]):
+                renamed = f" as {x['to']}" if x["to"] != x["name"] else ""
+                steps.append(f"Copy {x['name']}{renamed}" + (", backing up yours first" if x["state"] == "replace" else ""))
     if download:
         steps.append(f"Download {row.get('maker_version')} from the maker into {download_folder()}")
     if building:
@@ -272,6 +253,7 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
             steps.append("Add the table to PinUP Popper")
     steps.append("Have VPMU check the set")
     out.update(ok=not problems, game_id=item["id"], popper=add_to_popper, game=name, set=rom_set, wanted=wanted, folder=str(folder or ""), vpx=str(vpx or ""),
+               table=str(table or ""), root=str(root or ""), files=files,
                rom=str(rom or ""), software=[str(p) for p in build], download=download, sets=sorted(versions))
     return out
 
@@ -285,7 +267,8 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         raise common.Blocked(" ".join(p.get("problems") or ["There is nothing to do."]))
     said: list[str] = []
     folder = Path(p["folder"]) if p["folder"] else None
-    vpx = Path(p["vpx"]) if p["vpx"] else None
+    table_file = Path(p["table"]) if p.get("table") else None
+    root = Path(p["root"]) if p.get("root") else None
     software = [Path(s) for s in p["software"]]
     downloaded: Path | None = None
     if p["download"]:
@@ -328,9 +311,10 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         shutil.move(str(built), str(keep))
         said.append(f"no table yet: the set is kept in {keep}")
     else:
-        if vpx is not None and vpx.parent != folder:
+        if table_file is not None:
             progress("Copying the table", -1)
-            said += place_table(vpx, folder) or [f"copied the table to {folder}"]
+            moved = table_file.parent != folder
+            said += archive.place(table_file, folder, root, p["files"]) or ([f"copied the table to {folder}"] if moved else [])
         roms = folder / "pinmame" / "roms"
         progress("Putting the ROM set in the table's folder", -1)
         roms.mkdir(parents=True, exist_ok=True)
@@ -347,7 +331,9 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
             shutil.rmtree(built, ignore_errors=True)
         if not find_set(p["set"], [roms]):
             raise common.Blocked(f"{p['set']} is not in {roms} after the copy.")
-        table = next(iter(sorted(folder.glob("*.vpx"), key=lambda f: f.stat().st_mtime, reverse=True)), None)
+        table = folder / table_file.name if table_file is not None else None
+        if table is None or not table.is_file():
+            table = next(iter(sorted(folder.glob("*.vpx"), key=lambda f: f.stat().st_mtime, reverse=True)), None)
         if table is not None and screens is not None:
             progress("Checking what the game's screen needs", -1)
             try:
@@ -367,6 +353,8 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         for f in {downloaded, *software}:
             f.unlink(missing_ok=True)
         said.append("removed the download")
+    if root is not None:
+        shutil.rmtree(root, ignore_errors=True)
     common.log(f"Installed {p['game']}: {'; '.join(said)}")
     return f"{p['game']}: {'; '.join(said) or 'done'}."
 

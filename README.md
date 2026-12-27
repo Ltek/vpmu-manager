@@ -38,10 +38,13 @@ takes a few minutes. An old copy of VPX 10.9 that has its own settings folder ge
 
 ## Install a new table
 
-Tick what you already have and point to it: a table folder, a table file (`.vpx`, or a ZIP holding it), a ROM set, or a
+Tick what you already have and point to it: a table folder, a table file (`.vpx`, or a ZIP, 7z or RAR holding it), a ROM set, or a
 maker download. Paths can be on a network share: in the picker, type or paste `\\nas\share\folder`. The app lists the steps, and anything in the way, before you press Start. There you can change the table folder and switch off adding to Popper. It:
 
 - uses your table folder, or makes `<Tables>\<name of the .vpx>` and copies the table into it;
+- copies the files that come with the table (`.nix`, `.ini`, `.vbs`, `.directb2s`) from the same folder or archive. A
+  `.nix` or `.ini` with another name is offered and renamed. A different one already in the folder is kept unless you
+  choose the new one;
 - takes your ROM set, or builds it with VPMU from your maker download, or downloads from the maker first;
 - puts the set in that folder's `pinmame\roms`, where VPMU looks for it;
 - writes the `.nix` / `.ini` the game's screen needs on the DMD screen (existing files are backed up);

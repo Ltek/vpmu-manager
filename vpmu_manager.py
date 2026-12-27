@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
 
+import vm_archive as archive
 import vm_catalog as catalog
 import vm_common as common
 import vm_install as installer
@@ -318,6 +319,11 @@ def make_plan(st: State, want: dict[str, Any]) -> dict[str, Any]:
     size, settings, _, _ = screen_needs(st, [plan.get("set", "")])
     if size and plan.get("folder") and settings.get("scoreview", {}).get("scoreviewoutput") != "0":
         plan["steps"].insert(-1, "Write the .nix (and .ini if needed) that shows the game's screen on the DMD screen")
+    for x in plan.get("files", []):
+        if size and x["to"].lower().endswith(".nix") and x["ticked"] and size[0] * 9 != size[1] * 16:
+            used = Path(x["id"]) if x["state"] in ("copy", "replace") else Path(plan["folder"]) / x["to"]
+            if not layouts.shows(used, size):
+                x["note"] = "does not show this game's screen: a new one is written, this one kept as a backup"
     if db and plan.get("popper") and plan.get("folder"):
         try:
             popper.check_folder(db, str(Path(plan["folder"]) / "table.vpx"),
@@ -627,6 +633,7 @@ def serve(port: int, browser: bool) -> int:
         common.tidy_old_downloads()
     except OSError as exc:
         print(f"Old downloads were not moved: {exc}", flush=True)
+    archive.tidy()  # archives unpacked for a plan that was not started
     st = State()
     httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(st))
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
