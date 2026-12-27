@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import secrets
 import subprocess
 import sys
@@ -424,6 +425,12 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         return installer.browse(str(body.get("path") or ""), kinds)
     if path == "/api/plan":
         return make_plan(st, body)
+    if path == "/api/pref":  # what was chosen on the page: filters, sections, the installer's folders
+        key, value = str(body.get("key") or ""), str(body.get("value") or "")
+        if not re.fullmatch(r"[a-z0-9-]{1,40}", key) or len(value) > 20000:
+            raise ValueError("Unknown setting.")
+        common.set_ui(key, value)
+        return {}
     if path == "/api/mark":
         marks = common.load_json("marks.json", {})
         mark = marks.setdefault(str(body["id"]), {})
@@ -586,6 +593,7 @@ def make_handler(st: State) -> type[BaseHTTPRequestHandler]:
                 self._send(404, b"not found", "text/plain")
                 return
             page = PAGE.read_text(encoding="utf-8").replace("__TOKEN__", st.token).replace("__VERSION__", VERSION)
+            page = page.replace("__PREFS__", json.dumps(common.load_json("ui.json", {})).replace("<", "\\u003c"))
             self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
 
         def do_POST(self) -> None:  # noqa: N802

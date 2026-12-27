@@ -78,6 +78,11 @@ def set_setting(key: str, value: Any) -> None:
         save_json("settings.json", s)
 
 
+def set_ui(key: str, value: str) -> None:
+    with _lock:
+        save_json("ui.json", {**load_json("ui.json", {}), key: value})
+
+
 def log(text: str) -> None:
     """The history shown on the Updates tab."""
     with _lock:

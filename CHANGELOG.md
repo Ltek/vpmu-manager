@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.27.23
+
+- Filters, the search box, open sections and the tab you were on are kept between starts (they were lost every time).
+- The table installer's Browse buttons start in the folder you last picked from, and it remembers "Add to PinUP Popper".
+- A folder you type under Setup is saved when you leave the box, with or without its button.
+
 ## v2026.12.27.22
 
 - The note for a table with the old script style says it works now; it read like an error.
