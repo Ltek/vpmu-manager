@@ -189,6 +189,10 @@ class CompoundFileReader:
 
 
 def script_from_gamedata(data: bytes) -> str:
+    return script_bytes(data).decode("utf-8", errors="replace")
+
+
+def script_bytes(data: bytes) -> bytes:
     """The CODE record of the GameData stream: BIFF records of <int32 length><4-byte tag><data>."""
     pos = 0
     while pos + 8 <= len(data):
@@ -198,9 +202,9 @@ def script_from_gamedata(data: bytes) -> str:
             break
         if tag == b"CODE":
             n = struct.unpack_from("<i", data, pos + 8)[0]
-            return data[pos + 12: pos + 12 + max(n, 0)].decode("utf-8", errors="replace")
+            return data[pos + 12: pos + 12 + max(n, 0)]
         pos += 4 + length
-    return ""
+    return b""
 
 
 def read_script(vpx: Path) -> str:

@@ -36,6 +36,13 @@ takes a few minutes. An old copy of VPX 10.9 that has its own settings folder ge
 
 **Check for app update** at the top installs a newer VPMU Manager and restarts it. By default the app is updated only then.
 
+## Tables with an outdated script
+
+A table that loads `spike2.vbs` or `cgc.vbs` itself still runs, but VPMU will drop that way of starting. Open its row and
+press **Fix script**. The app writes `<table>.vbs` beside the table with that one line replaced; VPX runs it instead of
+the script in the `.vpx`, which stays as it is. **Undo script fix** removes it. Play a game afterwards to check it, and
+undo the fix before you replace the table with a newer version.
+
 ## Install a new table
 
 Tick what you already have and point to it: a table folder, a table file (`.vpx`, or a ZIP, 7z or RAR holding it), a ROM set, or a

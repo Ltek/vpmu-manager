@@ -8,6 +8,7 @@ from typing import Any
 
 import vm_common as common
 import vm_install as install
+import vm_scriptfix as scriptfix
 import vm_vpx_script as vpxs
 
 SKIP = {"_previous", "vpxwiz-backup", "$recycle.bin", "system volume information"}
@@ -45,6 +46,7 @@ def find_tables(folders: list[Path], known_sets: set[str]) -> list[dict[str, Any
                 if info["sets"]:
                     local = install.local_roms(path)
                     out.append({"path": str(path), "name": path.stem, "sets": info["sets"], "old_script": info["old_script"],
+                                "fix": scriptfix.status(path),
                                 "local": None if local is None else install.sets_in(local)})
     common.save_json("tables-cache.json", new_cache)
     return out
@@ -101,7 +103,11 @@ def audit(rows: list[dict[str, Any]], tables: list[dict[str, Any]], sets: dict[s
                         issues.append(f"{there[0]} is not in {t['name']}'s own pinmame\\roms, the only place VPMU looks for it.")
             if any(t["old_script"] for t in mine):
                 flags.append("old_script")
-                issues.append("Works now. The table's script starts VPMU the old way, which a future VPMU version will drop; a newer version of the table will fix it.")
+                issues.append("Works now. The table's script starts VPMU the old way, which a future VPMU version will drop. Fix script below updates it, or get a newer version of the table.")
+            for t in mine:
+                if t.get("fix") == "stale":
+                    flags.append("problem")
+                    issues.append(f"{t['name']}.vpx changed after its script was fixed, and the old script still runs instead of the new one: press Undo script fix.")
             if popper is not None and mine and not any(Path(t["path"]).name.lower() in popper for t in mine):
                 flags.append("not_popper")
                 issues.append("The table is not in PinUP Popper.")
@@ -118,7 +124,8 @@ def audit(rows: list[dict[str, Any]], tables: list[dict[str, Any]], sets: dict[s
             flags.append("maker_newer")
         return {**entry, "mark_id": mark_id, "flags": sorted(set(flags)), "issues": issues, "your_version": own_version,
                 "tables": [t["path"] for t in mine],
-                "files": [{"path": t["path"], "nix": bool(t.get("nix")), "ini": bool(t.get("ini"))} for t in mine], "note_text": mark.get("note", ""),
+                "files": [{"path": t["path"], "nix": bool(t.get("nix")), "ini": bool(t.get("ini")),
+                           "old_script": bool(t.get("old_script")), "fix": t.get("fix", "")} for t in mine], "note_text": mark.get("note", ""),
                 "misplaced": misplaced, "nix": any(t.get("nix") for t in mine), "ini": any(t.get("ini") for t in mine),
                 "where": sorted({sets[s["set"]]["where"] for s in have if sets.get(s["set"], {}).get("where")})}
 

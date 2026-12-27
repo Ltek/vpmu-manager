@@ -24,6 +24,7 @@ import vm_install as installer
 import vm_layouts as layouts
 import vm_makers as makers
 import vm_popper as popper
+import vm_scriptfix as scriptfix
 import vm_selfupdate as selfupdate
 import vm_tables as tables
 import vm_vpmu as vpmu
@@ -410,6 +411,17 @@ def report_text(st: State) -> str:
     return "\n\n".join(parts)
 
 
+def fix_script(st: State, table: str, undo: bool) -> str:
+    if table not in [t["path"] for t in st.data.get("tables", [])]:  # only a table the app itself found is changed
+        raise common.Blocked("That table is not one the app found: press Check again.")
+    if common.vpx_running():
+        raise common.Blocked("Close Visual Pinball X first.")
+    said = scriptfix.undo(table) if undo else scriptfix.apply(table)
+    common.log(said)
+    check(st, install=False)
+    return said
+
+
 def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
     if path == "/api/ping":
         st.last_ping = time.time()
@@ -471,6 +483,9 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         started = st.start("Adding to Popper", lambda: add_popper(st, text["id"]))
     elif path == "/api/screens":
         started = st.start("Writing the screen files", lambda: screens(st, text["id"]))
+    elif path == "/api/fix-script":
+        table, undo = str(body.get("table") or ""), bool(body.get("undo"))
+        started = st.start("Undoing the script fix" if undo else "Fixing the table's script", lambda: fix_script(st, table, undo))
     elif path == "/api/copy-rom":
         started = st.start("Copying the ROM set", lambda: copy_rom(st, text["id"]))
     elif path == "/api/emulator":

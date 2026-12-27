@@ -26,6 +26,7 @@ import vm_install as installer  # noqa: E402
 import vm_layouts as layouts  # noqa: E402
 import vm_makers as makers  # noqa: E402
 import vm_popper as popper  # noqa: E402
+import vm_scriptfix as scriptfix  # noqa: E402
 import vm_selfupdate as selfupdate  # noqa: E402
 import vm_tables as tables  # noqa: E402
 import vm_vpmu as vpmu  # noqa: E402
@@ -118,6 +119,38 @@ class TableFiles(unittest.TestCase):
         junk = self.put("junk.7z", "not an archive")
         with self.assertRaises(common.Blocked):
             archive.unpack(junk)
+
+
+class ScriptFix(unittest.TestCase):
+    OLD = ('Const cGameName = "godzilla_117h"\r\nExecuteGlobal GetTextFile("controller.vbs")\r\n'
+           '  LoadVPMALT "", "spike2.vbs", 3.61 \' start\r\n\' LoadVPM "x", "y.vbs", 1\r\nDim caf\xe9\r\n')
+
+    def test_line(self):
+        new = scriptfix.fix_text(self.OLD)
+        self.assertIn('  ' + scriptfix.NEW + "   ' start\r\n", new)
+        self.assertEqual(new.count("\r\n"), self.OLD.count("\r\n"))
+        self.assertFalse(vpxs.analyse(new, {"godzilla_117h"})["old_script"])
+        for bad in (self.OLD.replace("cGameName =", "other ="), self.OLD + 'LoadVPM "1", "WPC.VBS", 3\r\n',
+                    self.OLD.replace("  LoadVPMALT", "  If x Then LoadVPMALT"), self.OLD.replace("controller.vbs", "x.vbs")):
+            with self.assertRaises(common.Blocked):
+                scriptfix.fix_text(bad)
+
+    def test_fix_and_undo(self):
+        d = Path(tempfile.mkdtemp(dir=TMP))
+        table = d / "Godzilla.vpx"
+        table.write_bytes(b"x")
+        side = d / "Godzilla.vbs"
+        side.write_bytes(self.OLD.encode("latin-1"))
+        scriptfix.apply(table)
+        self.assertEqual(scriptfix.status(table), "fixed")
+        self.assertIn(b"Dim caf\xe9", side.read_bytes())
+        table.write_bytes(b"newer table")
+        self.assertEqual(scriptfix.status(table), "stale")
+        scriptfix.undo(table)
+        self.assertEqual(side.read_bytes(), self.OLD.encode("latin-1"))
+        self.assertEqual(scriptfix.status(table), "")
+        with self.assertRaises(common.Blocked):
+            scriptfix.undo(table)
 
 
 class Catalog(unittest.TestCase):

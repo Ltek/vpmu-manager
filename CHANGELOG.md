@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.27.26
+
+- **Fix script** for a table marked "Table script outdated": open its row. The `.vpx` is not changed; the fixed script is written to a `.vbs` beside it, and **Undo script fix** removes it.
+- A table replaced after its script was fixed is marked as a problem, since the old script would still run.
+- A script that is not the plain case is left alone.
+
 ## v2026.12.27.25
 
 - The Status filters have **All** and **None** buttons, like the Makers filters.
