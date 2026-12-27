@@ -51,6 +51,9 @@ tr.mod td:first-child{padding-left:34px}
 .opt label{font-weight:600;cursor:pointer}.opt .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.opt input[type=text]{flex:1;min-width:260px}
 .plan li{margin:3px 0}
 dialog{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;width:min(700px,92vw)}dialog::backdrop{background:rgba(0,0,0,.55)}
+.pick{position:relative;display:inline-block;width:min(520px,100%);vertical-align:middle}.pick input{width:100%}
+.picklist{position:absolute;left:0;right:0;top:100%;z-index:20;max-height:320px;overflow:auto;background:var(--card2);border:1px solid var(--border);border-radius:6px;margin-top:2px;box-shadow:0 8px 24px rgba(0,0,0,.5);text-align:left}
+.pickitem{padding:5px 9px;cursor:pointer;font-size:14px}.pickitem:hover{background:#1d2a3f}
 .fslist{max-height:50vh;overflow:auto;border:1px solid var(--border);border-radius:6px;margin:8px 0}.fsitem{padding:5px 9px;cursor:pointer;font-size:14px}.fsitem:hover{background:#1d2a3f}span.fsitem{display:inline-block;margin:0 4px 4px 0;font-size:12px}tr.detail td{background:var(--card2)}
 .err-t{color:var(--err)}.ok-t{color:var(--ok)}.warn-t{color:var(--warn)}
 </style></head><body>
@@ -158,11 +161,46 @@ const items=()=>S.rows.flatMap(r=>[r,...r.mods.map(m=>({...m,maker:r.maker,label
 function newWizard(game){W={game:game||'',have:{},path:{},key:'',target:'',popper:true,plan:null};open=null;render(true)}
 const want=()=>Object.assign({game:W.game,key:W.key,target:W.target,popper:W.popper?'':'no'},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
 async function replan(){if(!W)return;const w=W,r=await api('/api/plan',want());if(w===W){W.plan=r;if(r.game_id)W.game=r.game_id;render(true)}}
+// A drop-down with a text search: focus lists the choices, typing filters (every word), Enter takes the first match.
+function picker(input, items, value, onPick) {
+  const box = input.parentNode, label = v => (items.find(x => x.v === v) || {}).t || '';
+  let list = null, first = null;
+  const close = () => { if (list) list.remove(); list = first = null; };
+  const choose = v => { value = v; input.value = label(v); close(); input.blur(); onPick(v); };
+  const show = typed => {
+    close();
+    const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = items.filter(x => words.every(w => (x.t + ' ' + (x.s || '')).toLowerCase().includes(w)));
+    list = document.createElement('div'); list.className = 'picklist';
+    hits.slice(0, 30).forEach(x => {
+      const d = document.createElement('div'); d.className = 'pickitem';
+      d.innerHTML = '<div></div><div class="small muted"></div>';
+      d.children[0].textContent = x.t; d.children[1].textContent = x.s || '';
+      d.onpointerdown = e => e.preventDefault(); d.onclick = () => choose(x.v); list.appendChild(d);
+    });
+    const note = hits.length > 30 ? (hits.length - 30) + ' more: type more of the name' : hits.length ? '' : 'Nothing matches.';
+    if (note) { const d = document.createElement('div'); d.className = 'pickitem small muted'; d.textContent = note; list.appendChild(d); }
+    first = hits.length ? hits[0] : null; box.appendChild(list);
+  };
+  input.autocomplete = 'off'; input.value = label(value);
+  input.onfocus = () => { input.select(); show(''); };
+  input.oninput = e => { e.stopPropagation(); show(input.value); };
+  input.onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); if (first) choose(first.v); }
+    else if (e.key === 'Escape') { e.preventDefault(); input.blur(); }
+  };
+  input.onblur = () => { close(); input.value = label(value); };
+}
+function wireGame(){
+ const input=$('#wgame');if(!input||!W)return;
+ const list=items().map(x=>({v:x.mark_id,t:x.label||(x.name+' '+x.edition).trim(),s:x.maker})).sort((a,b)=>a.t.localeCompare(b.t));
+ picker(input,[{v:'',t:W.have.vpx||W.have.folder?'From the table file':'',s:'Clear the choice'},...list].filter(x=>x.t),W.game,v=>{W.game=v;render(true);replan()});
+}
 function wizardView(){
  const list=items().sort((a,b)=>(a.label||a.name+a.edition).localeCompare(b.label||b.name+b.edition));
  const p=W.plan,started=W.game||HAVE.some(h=>W.have[h[0]]&&W.path[h[0]]);
  return `<div class="panel"><h3>Install a new table</h3>
- <p><label>Game <select id="wgame" data-w="game"><option value="">${W.have.vpx||W.have.folder?'From the table file':'Choose the game'}</option>${list.map(x=>`<option value="${esc(x.mark_id)}" ${W.game===x.mark_id?'selected':''}>${esc(x.label||(x.name+' '+x.edition))}</option>`).join('')}</select></label></p>
+ <p>Game <span class="pick"><input type="text" id="wgame" placeholder="${W.have.vpx||W.have.folder?'From the table file (or type to search)':'Choose the game: type to search, or click to list'}"></span></p>
  <p>What do you already have? Tick it and point to it. Everything starts in your maker download folder, <code>${esc(S.download_folder)}</code>.</p>
  ${HAVE.map(([id,label,hint])=>`<div class="opt ${W.have[id]?'sel':''}"><label><input type="checkbox" data-have="${id}" ${W.have[id]?'checked':''}> ${esc(label)}</label> <span class="muted small">${esc(hint)}</span>
   ${W.have[id]?`<div class="row"><input type="text" data-w="${id}" id="w-${id}" value="${esc(W.path[id]||'')}" placeholder="${id==='software'?'Path, local or \\\\nas\\...; several files separated by ;':'Path, local or \\\\nas\\...'}"><button data-browse="${id}">Browse...</button></div>`:''}</div>`).join('')}
@@ -254,6 +292,7 @@ function render(force){
  $('#bar').innerHTML=tabsHtml();
  const focus=document.activeElement?.id==='search';
  $('#view').innerHTML=tab==='setup'?setupView(S.data):W?wizardView():tablesView();
+ wireGame();
  busy();
  if(focus&&$('#search')){const s=$('#search');s.focus();s.setSelectionRange(s.value.length,s.value.length)}
 }
@@ -302,7 +341,7 @@ document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
  if(t.id==='download_folder'||t.id==='tables_root'){try{await api('/api/setting',{what:t.id,value:t.value})}finally{refresh(true)}}
  else if(d.have){W.have[d.have]=t.checked;W.plan=null;render(true);replan()}
  else if(d.wpopper){W.popper=t.checked;replan()}
- else if(d.w){if(d.w==='target')W.target=t.value.trim();else if(d.w==='game')W.game=t.value;else if(d.w==='key')W.key=t.value;else W.path[d.w]=t.value;t.blur();replan()}
+ else if(d.w){if(d.w==='target')W.target=t.value.trim();else if(d.w==='key')W.key=t.value;else W.path[d.w]=t.value;t.blur();replan()}
  else if(d.flag){await api('/api/setting',{what:d.flag,value:t.checked?'yes':''});refresh(true)}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='download_folder'||e.target.id==='tables_root'))e.target.blur()});

@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.27.21
+
+- Install a new table: the Game list has a text search.
+
 ## v2026.12.26.20
 
 - Install a new table uses the folder a table already has; before, it could make a second folder named after the `.vpx`.
