@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.27.25
+
+- The Status filters have **All** and **None** buttons, like the Makers filters.
+
 ## v2026.12.27.24
 
 - The install plan lists the files that come with a table (.nix, .ini, .vbs, .directb2s) and what happens to each.

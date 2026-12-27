@@ -283,7 +283,8 @@ function tablesView(){
  const rows=S.rows.filter(shown).filter(r=>!q||hit(r)||r.mods.some(hit));
  const makers=MAKERS.filter(m=>S.rows.some(r=>r.maker===m));
  return `<div class="panel"><h3>Makers</h3><div>${makers.map(m=>`<button class="pill ${mk[m]===false?'':'active'}" data-maker="${esc(m)}">${esc(m)} (${S.rows.filter(r=>r.maker===m).length})</button>`).join('')}
- <button class="small-btn" data-makers="all">All</button> <button class="small-btn" data-makers="none">None</button></div><h3>Status</h3><div>${CHIPS.map(c=>`<button class="pill ${on[c[0]]?'active':''}" data-chip="${c[0]}">${esc(c[1])} (${count(c[0])})</button>`).join('')}</div>
+ <button class="small-btn" data-makers="all">All</button> <button class="small-btn" data-makers="none">None</button></div><h3>Status</h3><div>${CHIPS.map(c=>`<button class="pill ${on[c[0]]?'active':''}" data-chip="${c[0]}">${esc(c[1])} (${count(c[0])})</button>`).join('')}
+ <button class="small-btn" data-chips="all">All</button> <button class="small-btn" data-chips="none">None</button></div>
  <p><input type="text" id="search" class="wide" placeholder="Search by name or maker" value="${esc(search)}"> <span class="muted">${rows.length} of ${S.rows.length}</span></p>
  <p><button class="primary" data-install="">Install a new table</button></p>
  <table><tr><th>Table</th><th>Maker</th><th>Yours</th><th>VPMU</th><th>Maker's latest</th><th>Status</th></tr>
@@ -348,6 +349,7 @@ document.addEventListener('click',async e=>{
  else if(d.tab){tab=d.tab;store.setItem('vpmu-tab',JSON.stringify(tab));W=null;render(true)}
  else if(d.maker){mk[d.maker]=mk[d.maker]===false;store.setItem('vpmu-makers',JSON.stringify(mk));render(true)}
  else if(d.makers){mk=d.makers==='all'?{}:Object.fromEntries(MAKERS.map(m=>[m,false]));store.setItem('vpmu-makers',JSON.stringify(mk));render(true)}
+ else if(d.chips){on=Object.fromEntries(CHIPS.map(c=>[c[0],d.chips==='all']));store.setItem('vpmu-chips',JSON.stringify(on));render(true)}
  else if(d.chip){on[d.chip]=!on[d.chip];store.setItem('vpmu-chips',JSON.stringify(on));render(true)}
  else if(d.act){await api('/api/'+d.act);if(d.act==='stop'){document.body.innerHTML='<p>VPMU Manager has stopped. You can close this page.</p>';S=null;return}refresh(true)}
  else if(d.pick!==undefined){await api('/api/setting',{what:'vpx_dir',value:d.pick});refresh(true)}
