@@ -101,7 +101,7 @@ def audit(rows: list[dict[str, Any]], tables: list[dict[str, Any]], sets: dict[s
                         issues.append(f"{there[0]} is not in {t['name']}'s own pinmame\\roms, the only place VPMU looks for it.")
             if any(t["old_script"] for t in mine):
                 flags.append("old_script")
-                issues.append("The table's script loads the old system script: get an updated table.")
+                issues.append("Works now. The table's script starts VPMU the old way, which a future VPMU version will drop; a newer version of the table will fix it.")
             if popper is not None and mine and not any(Path(t["path"]).name.lower() in popper for t in mine):
                 flags.append("not_popper")
                 issues.append("The table is not in PinUP Popper.")

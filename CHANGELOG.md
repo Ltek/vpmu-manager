@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.27.22
+
+- The note for a table with the old script style says it works now; it read like an error.
+
 ## v2026.12.27.21
 
 - Install a new table: the Game list has a text search.
