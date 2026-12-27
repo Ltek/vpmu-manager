@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.27.27
+
+- A table you already have shows **Reinstall** instead of **Install this table**; the button otherwise says what is missing (update, repair, ROM set or table).
+
 ## v2026.12.27.26
 
 - **Fix script** for a table marked "Table script outdated": open its row. The `.vpx` is not changed; the fixed script is written to a `.vbs` beside it, and **Undo script fix** removes it.

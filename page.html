@@ -263,7 +263,7 @@ function detail(x){
  ${x.tables.length>1?`<div class="warn-t">This game has ${x.tables.length} copies. Check which one you are changing or playing.</div>`:''}
  ${x.tables.map(t=>`<div class="muted">Table: ${esc(t)}${mark((x.files||[]).find(f=>f.path===t))}${x.flags.includes('ready')&&x.tables.length>1?` <button class="small-btn" data-play="${esc(t)}">&#9654; Play</button>`:''}${scriptButton((x.files||[]).find(f=>f.path===t))}</div>`).join('')}${(x.where||[]).map(w=>`<div class="muted">ROM in: ${esc(w)}</div>`).join('')}
  <p>${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">Download the maker's software</a> (${esc(x.maker_version||'version not stated')}) &middot; `:''}${x.page?`<a href="${esc(x.page)}" target="_blank" rel="noopener">Maker's page</a>`:''}</p>
- <p>${x.sets&&x.sets.length?`<button class="primary" data-install="${esc(x.mark_id)}">Install this table</button> `:''}
+ <p>${x.sets&&x.sets.length?installButton(x):''}
  ${x.flags.includes('not_popper')?`<button data-popper="${esc(x.mark_id)}">Add to Popper</button> `:''}
  ${x.flags.includes('needs_nix')||x.flags.includes('needs_ini')?`<button data-screens="${esc(x.mark_id)}" title="Existing files are backed up first">Write the screen files (NIX / INI)</button> `:''}
  ${(x.misplaced||[]).length?`<button data-copyrom="${esc(x.mark_id)}">Copy the ROM set to the table's folder</button>`:''}</p>
@@ -273,6 +273,12 @@ function detail(x){
 }
 const scriptButton=f=>!f?'':f.fix?` <span class="stchip st-idle">script fixed</span> <button class="small-btn" data-fixscript="${esc(f.path)}" data-undo="1">Undo script fix</button>`
  :f.old_script?` <button class="small-btn primary" data-fixscript="${esc(f.path)}">Fix script</button>`:'';
+// named for what the row still lacks; once it is all there, a plain Reinstall
+function installButton(x){
+ const has=f=>x.flags.includes(f);
+ const label=has('update')?'Update this table':has('problem')?'Repair this table':has('needs_rom')?'Add the ROM set':has('needs_table')?'Add the table':x.tables.length&&x.your_version?'':'Install this table';
+ return `<button class="${label?'primary':''}" data-install="${esc(x.mark_id)}">${label||'Reinstall'}</button> `;
+}
 const mark=x=>!x?'':(x.nix?' <span class="stchip st-idle" title="Has a .nix screen layout">NIX</span>':'')+(x.ini?' <span class="stchip st-idle" title="Has its own .ini settings">INI</span>':'');
 function rowHtml(x,label,mod){
  return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}${x.tables.length>1?` <span class="stchip st-todo" title="Open the row to see each copy">${x.tables.length} copies</span>`:mark(x)}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
