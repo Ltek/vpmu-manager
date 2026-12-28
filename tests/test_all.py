@@ -814,6 +814,19 @@ class Install(unittest.TestCase):
         self.assertTrue((folder / "Godzilla (Stern 2021).vbs").is_file())
         self.assertTrue(vpx_file.is_file() and software.is_file())  # copied, never moved or removed
 
+    def test_extra_download(self):
+        rows = catalog.build(SUPPORTED, [])
+        game = next(r for r in rows if r["name"] == "Evil Dead")["id"]
+        (self.dir / "x.ed").write_bytes(b"x")
+        want = {"game": game, "software": str(self.dir / "x.ed")}
+        p = installer.plan(want, rows, str(self.root), "")
+        self.assertEqual((p["ok"], p["part_allowed"]), (False, False), p["problems"])
+        self.assertIn("2022.3.6f1", p["part"])
+        common.set_setting("fetch_parts", "yes")
+        p = installer.plan(want, rows, str(self.root), "")
+        self.assertTrue(p["ok"], p["problems"])
+        self.assertTrue(any("VPMU downloads Unity" in s for s in p["steps"]))
+
     def test_another_version_anyway(self):
         folder = self.root / "Godzilla"
         self.table(folder, "Godzilla")

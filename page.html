@@ -244,6 +244,7 @@ function wizardView(){
  ${p&&started?`<h3>Steps${p.game?': '+esc(p.game):''}</h3>${p.problems.length?`<ul class="plan warn-t">${p.problems.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
  ${p.folder||W.target?`<p>Table folder<br><input type="text" class="wide" id="wtarget" data-w="target" value="${esc(W.target||p.folder||'')}"> <button data-browse="target" title="Pick the folder to make the table folder in">Put it in another folder...</button>${W.target?' <button data-resettarget="1">Use the suggested one</button>':''}</p>`:''}
  ${S.data.popper?`<p><label><input type="checkbox" data-wpopper="1" ${W.popper?'checked':''}> Add to PinUP Popper</label></p>`:''}
+ ${p.part?`<p><label><input type="checkbox" data-parts="1" ${p.part_allowed?'checked':''}> Let VPMU download it: ${esc(p.part)}</label><br><span class="muted small">Downloaded once; the game runs on it. Remembered for other games that need such a download (also under Folders and options).</span></p>`:''}
  ${p.wanted||W.anyway?`<p><label><input type="checkbox" data-anyway="1" ${W.anyway?'checked':''}> Install even if the version differs${p.wanted?` from what the table asks for (<code>${esc(p.wanted)}</code>)`:''}</label><br><span class="muted small">The table's script is then changed to use your version (a .vbs beside it; Undo script fix on the table's row takes it back). A table may not work right with another version.</span></p>`:''}
  ${planFiles(p)}
  <ol class="plan">${p.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'<p class="muted">Choose the game or point to something you have, and the steps are listed here.</p>'}
@@ -403,6 +404,7 @@ document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
  else if(d.found){if(t.value){W.have[d.found]=true;W.path[d.found]=t.value;delete W.auto[d.found];if(d.found==='vpx'){W.inner='';W.dif='';W.picks=[];W.useNew=[]}}t.blur();render(true);replan()}
  else if(d.have){delete W.auto[d.have];W.have[d.have]=t.checked;W.plan=null;render(true);replan()}
  else if(d.anyway){W.anyway=t.checked;t.blur();replan()}
+ else if(d.parts){t.blur();await api('/api/setting',{what:'fetch_parts',value:t.checked?'yes':''});await refresh();replan()}
  else if(d.wpopper){W.popper=t.checked;store.setItem('vpmu-popper',JSON.stringify(t.checked));replan()}
  else if(d.w){delete W.auto[d.w];if(d.w==='lookin'){W.lookin=t.value.trim();store.setItem('vpmu-lookin',JSON.stringify(W.lookin));t.blur();if(W.lookin)lookIn();else{W.found=null;render(true)}}
   else{if(d.w==='target')W.target=t.value.trim();else if(d.w==='key')W.key=t.value;else{W.path[d.w]=t.value;remember(d.w,t.value);if(d.w==='vpx'||d.w==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[]}}t.blur();replan()}}

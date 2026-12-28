@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.28.33
+
+- A game that needs an extra download (Unity, Python or Godot) says exactly which and how big, with the tick box right
+  in the install steps.
+
 ## v2026.12.28.32
 
 - A ZIP or 7z cut into parts (`.zip.001`, `.002`, ...) can be the Table File: choose the `.001`.

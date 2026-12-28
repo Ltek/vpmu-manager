@@ -24,8 +24,20 @@ import vm_vpx_script as vpxs
 
 Progress = Callable[[str, float], None]
 NEEDS_KEY = ("halloween_", "ultraman_", "acnc_", "rickmorty_", "houdini_", "hotwheels_", "tank_", "labyrinth_")
-NEEDS_PARTS = ("evildead_", "scooby_", "halloween_", "ultraman_", "acnc_", "rickmorty_", "beetlejuice_", "tcm_",
-               "looney_", "houdini_", "hotwheels_", "tank_", "tbl_", "bop2_", "labyrinth_")
+# what VPMU fetches once for a game, after you agree (VPMU's README, "Making a ROM set")
+_PY27 = "Python 2.7 and its packages ({} MB, from python.org, PyPI and libsdl-org)"
+_UNITY = "Unity {}'s player ({} MB, from Unity)"
+PARTS = {
+    "evildead_": _UNITY.format("2022.3.6f1", 18),
+    **{k: _UNITY.format("2022.3.36f1", 18) for k in ("scooby_", "halloween_", "ultraman_", "beetlejuice_")},
+    "tcm_": _UNITY.format("2019.3.0b10", 11),
+    "acnc_": _UNITY.format("2019.3.0b10", 11) + " and " + _PY27.format(31),
+    "rickmorty_": _PY27.format(31), "houdini_": _PY27.format(32), "hotwheels_": _PY27.format(32),
+    "tbl_": _PY27.format(43), "bop2_": _PY27.format(43),
+    "looney_": "Godot 4.1.2 (a download of about 1 GB, from Godot; only the one program is kept)",
+    "labyrinth_": "Godot 4.4.1's export templates (33 MB, from Godot's GitHub release)",
+    "tank_": "Python 3.14 with PyYAML and oscpy (about 13 MB, from python.org and PyPI)",
+}
 # games VPMU's builder takes several files for; every other game is built from one
 MULTI_FILE = ("fh2_", "whirltc_", "evildead_", "scooby_", "halloween_", "ultraman_", "acnc_", "rickmorty_", "beetlejuice_", "tcm_",
               "looney_", "houdini_", "hotwheels_", "tank_", "tbl_", "bop2_", "labyrinth_")
@@ -243,8 +255,12 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
                         "Leave only one in Maker File.")
     if building and probe.startswith(NEEDS_KEY) and not clean["key"]:
         problems.append("This game's update is encrypted: enter its key (it is used once and not saved).")
-    if building and probe.startswith(NEEDS_PARTS) and not common.settings().get("fetch_parts"):
-        problems.append("This game needs Unity, Python or Godot: allow VPMU to fetch them under Folders and options.")
+    part = next((v for k, v in PARTS.items() if probe.startswith(k)), "")
+    if building and part:
+        out["part"] = part
+        out["part_allowed"] = bool(common.settings().get("fetch_parts"))
+        if not out["part_allowed"]:
+            problems.append(f"This game also needs {part}. Tick \"Let VPMU download it\" below.")
     second = next((v for k, v in SECOND_FILE.items() if probe.startswith(k)), "")
     if building and second and len(build) < 2:
         problems.append(second)
@@ -281,6 +297,8 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
                 steps.append(f"Copy {x['name']}{renamed}" + (", backing up yours first" if x["state"] == "replace" else ""))
     if download:
         steps.append(f"Download {row.get('maker_version')} from the maker into {download_folder()}")
+    if building and part and out["part_allowed"]:
+        steps.append(f"VPMU downloads {part}, unless it already has it")
     if building:
         steps.append(f"Build the ROM set {rom_set or 'the files give'} with VPMU")
     if folder is not None:

@@ -133,6 +133,7 @@ It then:
 - copies the files that come with the table (`.nix`, `.ini`, `.vbs`, `.directb2s`). A `.nix` or `.ini` with another name
   is offered and renamed. A different one already in the folder is kept unless you choose the new one
 - takes your ROM set, builds it with VPMU from your maker file, or downloads from the maker first
+- for the games that also need Unity, Python or Godot, names the download and its size and asks before VPMU fetches it
 - puts the set in that folder's `pinmame\roms`, where VPMU looks for it
 - writes the `.nix` / `.ini` the game's screen needs on the DMD screen
 - adds the table to PinUP Popper and has VPMU check it
