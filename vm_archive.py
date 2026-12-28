@@ -111,12 +111,24 @@ def _same(a: Path, b: Path) -> bool:
         return False
 
 
-def companions(table: Path, dest: Path, root: Path | None, picks: list[str], use_new: list[str]) -> list[dict[str, Any]]:
+def dif_files(table: Path, root: Path | None) -> list[Path]:
+    """The patch files beside the table, or anywhere in its archive."""
+    if root is not None:
+        return sorted(p for p in root.rglob("*") if p.is_file() and p.suffix.lower() == ".dif" and "__MACOSX" not in p.parts)
+    return [p for p in _files(table.parent) if p.suffix.lower() == ".dif"]
+
+
+def companions(table: Path, dest: Path, root: Path | None, picks: list[str], use_new: list[str],
+               name: str = "") -> list[dict[str, Any]]:
     """The files that go with ``table`` into the folder ``dest``, and what happens to each.
 
     Same name as the table: copied. ``<folder>.nix``: copied under the new folder's name. Any other .nix or .ini beside
-    it: only offered, and renamed to the table's name when ticked.
+    it: only offered, and renamed to the table's name when ticked.  ``name``: the file the table is installed as, when a
+    patch makes a new one: the files then take that name, and the old table's .vbs stays behind (VPX would run it
+    instead of the patched script).
     """
+    stem = Path(name).stem if name else table.stem
+    patched = stem.lower() != table.stem.lower()
     src = table.parent
     here = _files(src) + (_files(root) if root and root != src else [])
     other_tables = {p.stem.lower() for p in here if p.suffix.lower() == ".vpx"} - {table.stem.lower()}
@@ -135,12 +147,19 @@ def companions(table: Path, dest: Path, root: Path | None, picks: list[str], use
             state = "keep"
         out.append({"id": str(p), "name": p.name, "to": to, "offered": offered, "ticked": ticked, "state": state})
 
-    mine = [p for p in _files(src) if p.stem.lower() == table.stem.lower() and p.suffix.lower() not in (".vpx", *ARCHIVES)]
+    skip = (".vpx", ".dif", *ARCHIVES)
+    mine = [p for p in _files(src) if p.stem.lower() == stem.lower() and p.suffix.lower() not in skip]
     for p in mine:
         add(p, p.name, False)
+    if patched:
+        named = {p.suffix.lower() for p in mine}
+        old = [p for p in _files(src) if p.stem.lower() == table.stem.lower() and p.suffix.lower() not in (".vbs", *skip, *named)]
+        for p in old:
+            add(p, stem + p.suffix, False)
+        mine += old
     folder_nix = {f"{src.name}.nix".lower(), f"{dest.name}.nix".lower()}
     for p in _files(src):
-        if p.name.lower() in folder_nix and p.stem.lower() != table.stem.lower():
+        if p.name.lower() in folder_nix and p.stem.lower() not in (table.stem.lower(), stem.lower()):
             add(p, f"{dest.name}.nix", False)
             break
     taken = {x["id"] for x in out}
@@ -149,34 +168,38 @@ def companions(table: Path, dest: Path, root: Path | None, picks: list[str], use
     for p in here:
         low, suffix = p.name.lower(), p.suffix.lower()
         if (suffix not in SCREEN_FILES or suffix in have or str(p) in taken or p.stem.lower() in other_tables
-                or low.startswith("vpinballx") or low == "desktop.ini" or (low in folder_nix)):
+                or low.startswith("vpinballx") or (patched and p.stem.lower() == table.stem.lower()) or low == "desktop.ini" or (low in folder_nix)):
             continue
-        add(p, table.stem + suffix, True)
+        add(p, stem + suffix, True)
         others += 1
         if others >= OTHERS_SHOWN:
             break
     return out
 
 
-def place(table: Path, folder: Path, root: Path | None, files: list[dict[str, Any]]) -> list[str]:
-    """Copy the table and its files into ``folder``. From an archive, everything beside the table goes along."""
+def place(table: Path, folder: Path, root: Path | None, files: list[dict[str, Any]], made: Path | None = None) -> list[str]:
+    """Copy the table and its files into ``folder``. From an archive, everything beside the table goes along.
+    ``made``: the patched table, copied instead of ``table``."""
     said: list[str] = []
     folder.mkdir(parents=True, exist_ok=True)
     handled = {os.path.normcase(x["id"]) for x in files}
     src = table.parent
-    if src.resolve() != folder.resolve():
-        target = folder / table.name
+    one = made or table
+    if made is not None or src.resolve() != folder.resolve():
+        target = folder / one.name
         if target.exists():
-            if not _same(table, target):
-                said.append(f"{table.name} was already there and is kept")
+            if not _same(one, target):
+                said.append(f"{one.name} was already there and is kept")
         else:
-            shutil.copy2(table, target)
+            shutil.copy2(one, target)
+    if src.resolve() != folder.resolve():
         if root is not None:
             others = {p.stem.lower() for p in _files(src) if p.suffix.lower() == ".vpx"} - {table.stem.lower()}
             for p in sorted(src.rglob("*")):
                 rel = p.relative_to(src)
                 if (not p.is_file() or "__MACOSX" in rel.parts or os.path.normcase(str(p)) in handled
-                        or p.suffix.lower() == ".vpx" or (len(rel.parts) == 1 and p.stem.lower() in others)):
+                        or p.suffix.lower() in (".vpx", ".dif") or (len(rel.parts) == 1 and p.stem.lower() in others)
+                        or (made is not None and p.suffix.lower() == ".vbs" and p.stem.lower() == table.stem.lower())):
                     continue
                 dest = folder / rel
                 if dest.exists():

@@ -16,6 +16,7 @@ from typing import Any, Callable
 
 import vm_archive as archive
 import vm_common as common
+import vm_dif
 import vm_popper as popper
 import vm_scriptfix as scriptfix
 import vm_vpmu as vpmu
@@ -135,13 +136,33 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
                 return out
         table = root / (inner if inner in inside_it else inside_it[0])
 
+    # a patch beside the table: the patched copy is what gets installed, and its script says which set it needs
+    base, dif, script_file = table, None, None
+    if table is not None:
+        difs = archive.dif_files(table, root)
+        asked = str(want.get("dif") or "")
+        dif = next((d for d in difs if str(d) == asked), None)
+        if not asked and len(difs) == 1 and len(list(table.parent.glob("*.vpx"))) == 1:
+            dif = difs[0]
+        if difs:
+            out.update(difs=[str(d) for d in difs], dif=str(dif or ""))
+    if dif is not None:
+        stem = dif.stem + (" (patched)" if dif.stem.lower() == base.stem.lower() else "")
+        try:
+            table = vm_dif.patched(base, dif, archive.root_dir(), stem + ".vpx")
+        except (common.Blocked, OSError) as exc:
+            problems.append(f"{dif.name} could not be applied to {base.name}: {exc}")
+            return out
+        script_file = next((p for p in (base.parent / f"{stem}.vbs", dif.parent / f"{stem}.vbs") if p.is_file()), None)
+
     # which game, and which set the table asks for
     items = [(x, r) for r in rows for x in [r, *r.get("mods", [])] if x.get("sets")]
     known = {s["set"] for x, _ in items for s in x["sets"]}
     script_sets: list[str] = []
     if vpx is not None:
         try:
-            script_sets = vpxs.analyse(vpxs.read_script(table), known)["sets"]
+            text = script_file.read_text(encoding="utf-8", errors="replace") if script_file else vpxs.read_script(table)
+            script_sets = vpxs.analyse(text, known)["sets"]
         except Exception as exc:  # noqa: BLE001 - a table that cannot be read
             problems.append(f"The table's script could not be read: {exc}")
             return out
@@ -241,11 +262,13 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     files: list[dict[str, Any]] = []
     if table is not None and folder is not None:
         picks, use_new = ([str(v) for v in want.get(k) or []] for k in ("picks", "use_new"))
-        files = archive.companions(table, folder, root, picks, use_new)
+        files = archive.companions(base, folder, root, picks, use_new, table.name)
         twice = [x["to"] for x in files if x["ticked"]]
         for to in sorted({t for t in twice if twice.count(t) > 1}):
             problems.append(f"Two files would become {to}: tick only one.")
-        if root is not None:
+        if dif is not None:
+            steps.append(f"Apply {dif.name} to {base.name} and put the result, {table.name}, in the folder ({base.name} is not changed)")
+        elif root is not None:
             steps.append(f"Unpack {vpx.name} and copy {table.name} and what comes with it into the folder")
         elif vpx.parent != folder:
             steps.append(f"Copy the table ({vpx.name}) into it")
@@ -268,7 +291,7 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
             steps.append("Add the table to PinUP Popper")
     steps.append("Have VPMU check the set")
     out.update(ok=not problems, game_id=item["id"], popper=add_to_popper, game=name, set=rom_set, wanted=wanted, folder=str(folder or ""), vpx=str(vpx or ""),
-               table=str(table or ""), root=str(root or ""), files=files,
+               table=str(table or ""), base=str(base or ""), root=str(root or ""), files=files,
                rom=str(rom or ""), software=[str(p) for p in build], download=download, sets=sorted(versions))
     return out
 
@@ -284,6 +307,8 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
     folder = Path(p["folder"]) if p["folder"] else None
     table_file = Path(p["table"]) if p.get("table") else None
     root = Path(p["root"]) if p.get("root") else None
+    base = Path(p["base"]) if p.get("base") else table_file
+    patched = table_file if table_file != base else None
     software = [Path(s) for s in p["software"]]
     downloaded: Path | None = None
     if p["download"]:
@@ -333,7 +358,8 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         if table_file is not None:
             progress("Copying the table", -1)
             moved = table_file.parent != folder
-            said += archive.place(table_file, folder, root, p["files"]) or ([f"copied the table to {folder}"] if moved else [])
+            placed = archive.place(base, folder, root, p["files"], patched) or ([f"copied the table to {folder}"] if moved else [])
+            said += ([f"applied {Path(p['dif']).name}"] if patched is not None else []) + placed
         roms = folder / "pinmame" / "roms"
         progress("Putting the ROM set in the table's folder", -1)
         roms.mkdir(parents=True, exist_ok=True)
@@ -379,6 +405,8 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         said.append("removed the download")
     if root is not None:
         shutil.rmtree(root, ignore_errors=True)
+    if patched is not None:
+        shutil.rmtree(patched.parent, ignore_errors=True)
     common.log(f"Installed {p['game']}: {'; '.join(said)}")
     return f"{p['game']}: {'; '.join(said) or 'done'}."
 

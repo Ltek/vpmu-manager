@@ -19,7 +19,7 @@ import vm_vpx_script as vpxs
 
 MAKER_MIN = 20 * 1024 * 1024  # a maker's software is large; smaller files are notes, pictures and the like
 NOT_MAKER = {".vpx", ".directb2s", ".nix", ".ini", ".vbs", ".txt", ".pdf", ".jpg", ".jpeg", ".png", ".mp4", ".mp3",
-             ".url", ".nfo", ".info", ".part", ".crdownload", ".tmp", ".bak"}
+             ".url", ".nfo", ".info", ".part", ".crdownload", ".tmp", ".bak", ".dif"}
 MAX_FILES = 3000
 DEPTH = 2
 

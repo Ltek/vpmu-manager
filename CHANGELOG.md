@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.28.31
+
+- **Install a new table** can apply a table patch (`.dif`): put it beside the `.vpx` (or in the same ZIP). The patched
+  table is a new file named after the patch; your original is not changed.
+
 ## v2026.12.28.30
 
 - **Install a new table** has a **Folder to look in**: the app finds the table, the maker file and a ready ROM set there

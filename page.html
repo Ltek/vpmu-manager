@@ -166,7 +166,7 @@ function setupView(d){
 const HAVE=[['vpx','Table File','The .vpx, or a ZIP, 7z or RAR holding it',['.vpx','.zip','.7z','.rar']],['software','Maker File','What you downloaded from the maker',['*']],
  ['rom','Premade ROM file','The <set>.zip VPMU can already use',['.zip','.7z']],['folder','Existing Table Folder','Its folder under Tables',null]];
 const items=()=>S.rows.flatMap(r=>[r,...r.mods.map(m=>({...m,maker:r.maker,label:r.name+' '+r.edition+' ('+m.name+')'}))]).filter(x=>x.sets&&x.sets.length);
-function newWizard(game){W={game:game||'',lookin:pref('vpmu-lookin',''),found:null,auto:{},anyway:false,have:{},path:{},inner:'',picks:[],useNew:[],key:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;render(true);if(W.lookin)lookIn()}
+function newWizard(game){W={game:game||'',lookin:pref('vpmu-lookin',''),found:null,auto:{},anyway:false,have:{},path:{},inner:'',dif:'',picks:[],useNew:[],key:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;render(true);if(W.lookin)lookIn()}
 // fill the fields from the folder; what you typed or picked yourself is left alone
 async function lookIn(){if(!W||!W.lookin)return;const w=W,seq=W.seqL=(W.seqL||0)+1;W.looking=true;render(true);
  let r;try{r=await api('/api/look-in',{path:W.lookin,game:W.game})}catch(e){w.looking=false;if(w===W){W.found=null;render(true)}return}
@@ -179,9 +179,9 @@ function foundNote(){if(W.looking)return '<p class="small"><span class="spin"></
  return `<p class="small muted">Found: ${n}.${unsure?' Choose the game, or pick the file below.':''}</p>`}
 function others(id){const list=W.found?.[id]||[];if(list.length<2&&!(list.length===1&&!W.have[id]))return '';
  return `<select class="wide" data-found="${id}" style="margin-top:8px"><option value="">Files found in the folder (${list.length})...</option>${list.map(p=>`<option value="${esc(p)}" ${W.path[id]===p?'selected':''}>${esc(p.split(/[\\/]/).pop())}</option>`).join('')}</select>`}
-const want=()=>Object.assign({anyway:W.anyway?'yes':'',inner:W.inner,picks:W.picks,use_new:W.useNew,game:W.game,key:W.key,target:W.target,popper:W.popper?'':'no'},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
+const want=()=>Object.assign({dif:W.dif,anyway:W.anyway?'yes':'',inner:W.inner,picks:W.picks,use_new:W.useNew,game:W.game,key:W.key,target:W.target,popper:W.popper?'':'no'},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
 async function replan(){if(!W)return;const w=W,seq=W.seq=(W.seq||0)+1;
- if(W.have.vpx&&/\.(zip|7z|rar)$/i.test(W.path.vpx||'')){W.reading=true;setTimeout(()=>{if(w===W&&W.reading)render(true)})}
+ if((W.have.vpx&&W.path.vpx)||(W.have.folder&&W.path.folder)){W.reading=true;setTimeout(()=>{if(w===W&&W.reading)render(true)})}
  const r=await api('/api/plan',want()).finally(()=>{w.reading=false});if(w===W&&seq===W.seq){W.plan=r;if(r.game_id)W.game=r.game_id;render(true)}}
 // A drop-down with a text search: focus lists the choices, typing filters (every word), Enter takes the first match.
 function picker(input, items, value, onPick) {
@@ -226,7 +226,8 @@ function planFiles(p){
   return `<tr><td>${x.offered?`<label><input type="checkbox" data-pickfile="${esc(x.id)}" ${x.ticked?'checked':''}> Use</label>`:''}</td>
   <td>${esc(x.name)}${x.to!==x.name?` <span class="muted">as ${esc(x.to)}</span>`:''}${x.note?`<div class="warn-t small">${esc(x.note)}</div>`:''}</td>
   <td>${!x.ticked?'<span class="muted">another name: not used</span>':clash?`<select data-clash="${esc(x.to)}"><option value="">Keep mine</option><option value="new" ${x.state==='replace'?'selected':''}>Use the new one</option></select>`:`<span class="muted">${word[x.state]}</span>`}</td></tr>`}).join('');
- return pick+(rows?`<p>Files that come with the table</p><table>${rows}</table>`:'');
+ const dif=p.difs?`<p>Patch file (.dif)<br><select data-dif="1"><option value="none">Don't patch</option>${p.difs.map(d=>`<option value="${esc(d)}" ${p.dif===d?'selected':''}>${esc(d.split(/[\\/]/).pop())}</option>`).join('')}</select><br><span class="muted small">A patch fits only the exact table version it was made for. Play a game afterwards to check the table.</span></p>`:'';
+ return pick+dif+(rows?`<p>Files that come with the table</p><table>${rows}</table>`:'');
 }
 function wizardView(){
  const list=items().sort((a,b)=>(a.label||a.name+a.edition).localeCompare(b.label||b.name+b.edition));
@@ -269,7 +270,7 @@ function chosen(path){
   W.target=name?path.replace(/[\\/]+$/,'')+sep+name:path;render(true);replan();return}
  if(F.field==='lookin'){W.lookin=path;store.setItem('vpmu-lookin',JSON.stringify(path));lookIn();return}
  delete W.auto[F.field];W.have[F.field]=true;
- if(F.field==='vpx'||F.field==='folder'){W.inner='';W.picks=[];W.useNew=[]}
+ if(F.field==='vpx'||F.field==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[]}
  remember(F.field,path);W.path[F.field]=F.field==='software'&&W.plan?.multi&&W.path.software&&!W.path.software.split(';').includes(path)?W.path.software+';'+path:path;  // several files only for the games built from several
  W.plan=null;render(true);replan();
 }
@@ -396,14 +397,15 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
  if(['download_folder','tables_root','popper_db','table_folders','vpx_dirs'].includes(t.id)){try{await api('/api/setting',{what:t.id,value:t.value})}finally{refresh(true)}}
  else if(d.inner){W.inner=t.value;W.picks=[];W.useNew=[];t.blur();replan()}
+ else if(d.dif){W.dif=t.value;t.blur();replan()}
  else if(d.pickfile){W.picks=t.checked?[...W.picks,d.pickfile]:W.picks.filter(x=>x!==d.pickfile);t.blur();replan()}
  else if(d.clash){W.useNew=W.useNew.filter(x=>x!==d.clash).concat(t.value?[d.clash]:[]);t.blur();replan()}
- else if(d.found){if(t.value){W.have[d.found]=true;W.path[d.found]=t.value;delete W.auto[d.found];if(d.found==='vpx'){W.inner='';W.picks=[];W.useNew=[]}}t.blur();render(true);replan()}
+ else if(d.found){if(t.value){W.have[d.found]=true;W.path[d.found]=t.value;delete W.auto[d.found];if(d.found==='vpx'){W.inner='';W.dif='';W.picks=[];W.useNew=[]}}t.blur();render(true);replan()}
  else if(d.have){delete W.auto[d.have];W.have[d.have]=t.checked;W.plan=null;render(true);replan()}
  else if(d.anyway){W.anyway=t.checked;t.blur();replan()}
  else if(d.wpopper){W.popper=t.checked;store.setItem('vpmu-popper',JSON.stringify(t.checked));replan()}
  else if(d.w){delete W.auto[d.w];if(d.w==='lookin'){W.lookin=t.value.trim();store.setItem('vpmu-lookin',JSON.stringify(W.lookin));t.blur();if(W.lookin)lookIn();else{W.found=null;render(true)}}
-  else{if(d.w==='target')W.target=t.value.trim();else if(d.w==='key')W.key=t.value;else{W.path[d.w]=t.value;remember(d.w,t.value);if(d.w==='vpx'||d.w==='folder'){W.inner='';W.picks=[];W.useNew=[]}}t.blur();replan()}}
+  else{if(d.w==='target')W.target=t.value.trim();else if(d.w==='key')W.key=t.value;else{W.path[d.w]=t.value;remember(d.w,t.value);if(d.w==='vpx'||d.w==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[]}}t.blur();replan()}}
  else if(d.flag){await api('/api/setting',{what:d.flag,value:t.checked?'yes':''});refresh(true)}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&['download_folder','tables_root','popper_db','table_folders','vpx_dirs'].includes(e.target.id))e.target.blur()});

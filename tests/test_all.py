@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import shutil
@@ -22,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 import vm_archive as archive  # noqa: E402
 import vm_catalog as catalog  # noqa: E402
 import vm_common as common  # noqa: E402
+import vm_dif  # noqa: E402
 import vm_install as installer  # noqa: E402
 import vm_layouts as layouts  # noqa: E402
 import vm_lookin as lookin  # noqa: E402
@@ -197,6 +199,51 @@ class LookIn(unittest.TestCase):
             self.assertEqual((two["pick"]["software"], len(two["found"]["software"])), ("", 2))
         with self.assertRaises(ValueError):
             lookin.scan(str(d / "nowhere"), "", rows)
+
+
+class Patch(unittest.TestCase):
+    def apply(self, source, patch):
+        out = io.BytesIO()
+        vm_dif.patch_stream(io.BytesIO(source), len(source), patch, out)
+        return out.getvalue()
+
+    def test_format(self):
+        e, m, i, d, q, b = (bytes((x,)) for x in (0xA7, 0xA6, 0xA5, 0xA4, 0xA3, 0xA2))
+        self.assertEqual(self.apply(b"abcdefgh", e + q + bytes((2,)) + e + i + b"XY" + e + d + bytes((1,)) + e + q + bytes((2,))), b"abcXYfgh")
+        self.assertEqual(self.apply(b"abcd", e + m + b"Z" + e + e + b"." + e + q + bytes((0,))), b"Z" + e + b".d")  # a doubled ESC is one
+        self.assertEqual(self.apply(b"abcd", e + q + bytes((3,)) + e + b + bytes((1,)) + e + q + bytes((1,))), b"abcdcd")
+        long = bytes(70000)
+        self.assertEqual(self.apply(long, e + q + bytes((254,)) + len(long).to_bytes(4, "big")), long)
+        with self.assertRaises(common.Blocked):
+            self.apply(b"ab", e + q + bytes((9,)))  # past the end: another file
+
+    def test_install(self):
+        d = Path(tempfile.mkdtemp(dir=TMP))
+        (d / "dl").mkdir()
+        (d / "Tables").mkdir()
+        common.DATA.mkdir(parents=True, exist_ok=True)
+        common.save_json("settings.json", {"download_folder": str(d / "work")})
+        self.addCleanup(common.save_json, "settings.json", {})
+        table = d / "dl" / "Godzilla.vpx"
+        table.write_bytes(b'cGameName = "godzilla_116h"')
+        (d / "dl" / "Godzilla.ini").write_text("x")
+        (d / "dl" / "Godzilla.vbs").write_text('cGameName = "godzilla_116h"')
+        n = len(table.read_bytes())
+        (d / "dl" / "Godzilla Remix.dif").write_bytes(bytes((0xA7, 0xA3, n - 4)) + bytes((0xA7, 0xA6)) + b'7h"')
+        (d / "dl" / "godzilla_117h.zip").write_bytes(b"set")
+        rows = catalog.build(SUPPORTED, makers.parse_stern(STERN))
+        want = {"vpx": str(table), "rom": str(d / "dl" / "godzilla_117h.zip")}
+        read = lambda p: p.read_text()  # noqa: E731
+        with mock.patch.object(vm_dif, "check_table"), mock.patch.object(vpxs, "read_script", read):
+            off = installer.plan(dict(want, dif="none"), rows, str(d / "Tables"), "")
+            self.assertEqual((off["dif"], off["ok"]), ("", False))  # unpatched, it asks for the other set
+            plan = installer.plan(want, rows, str(d / "Tables"), "")
+            self.assertTrue(plan["ok"], plan["problems"])
+            installer.run(plan, "", lambda *a: None, threading.Event(), None, None, set(), "")
+        folder = d / "Tables" / "Godzilla Remix"
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["Godzilla Remix.ini", "Godzilla Remix.vpx", "pinmame"])
+        self.assertIn(b"godzilla_117h", (folder / "Godzilla Remix.vpx").read_bytes())
+        self.assertIn(b"godzilla_116h", table.read_bytes())
 
 
 class Catalog(unittest.TestCase):
