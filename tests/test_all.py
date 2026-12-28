@@ -201,6 +201,21 @@ class LookIn(unittest.TestCase):
             lookin.scan(str(d / "nowhere"), "", rows)
 
 
+class SpookyScreen(unittest.TestCase):
+    def test_wrong_size_nix(self):
+        d = Path(tempfile.mkdtemp(dir=TMP))
+        table = d / "Evil.vpx"
+        table.write_bytes(b"x")
+        size = layouts.lcd_size("evildead_261030", "Spooky Pinball")
+        self.assertEqual(size, (1280, 720))
+        self.assertFalse(layouts.inspect(str(table), ["evildead_261030"], size, {}, [])["needs_nix"])  # VPX's 16:9 layout does it
+        (d / "Evil.nix").write_bytes(layouts.nix_text((1360, 768)).encode())
+        self.assertIn("another size", layouts.inspect(str(table), ["evildead_261030"], size, {}, [])["needs_nix"])
+        layouts.write(str(table), ["evildead_261030"], size, {}, [], [])
+        self.assertTrue(layouts.shows(d / "Evil.nix", size))
+        self.assertEqual(len(list(d.glob("Evil.nix.bak-*"))), 1)
+
+
 class Patch(unittest.TestCase):
     def apply(self, source, patch):
         out = io.BytesIO()
@@ -430,7 +445,7 @@ class Layouts(unittest.TestCase):
         self.assertIn("MediaLoop", look(wizard)["needs_ini"])
         (d / "Deadpool.ini").write_text("[ScoreView]\nPriority.Nixie = 50\n")
         self.assertEqual((look(wizard)["ini"], look(wizard)["needs_ini"]), (True, ""))
-        self.assertIsNone(layouts.lcd_size("evildead_261030", "Spooky Pinball"))
+        self.assertIsNone(layouts.lcd_size("acnc_1105", "Spooky Pinball"))  # not known
 
 
 class Write(unittest.TestCase):

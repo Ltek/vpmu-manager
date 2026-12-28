@@ -322,7 +322,7 @@ def make_plan(st: State, want: dict[str, Any]) -> dict[str, Any]:
     if size and plan.get("folder") and settings.get("scoreview", {}).get("scoreviewoutput") != "0":
         plan["steps"].insert(-1, "Write the .nix (and .ini if needed) that shows the game's screen on the DMD screen")
     for x in plan.get("files", []):
-        if size and x["to"].lower().endswith(".nix") and x["ticked"] and size[0] * 9 != size[1] * 16:
+        if size and x["to"].lower().endswith(".nix") and x["ticked"]:
             used = Path(x["id"]) if x["state"] in ("copy", "replace") else Path(plan["folder"]) / x["to"]
             if not layouts.shows(used, size):
                 x["note"] = "does not show this game's screen: a new one is written, this one kept as a backup"

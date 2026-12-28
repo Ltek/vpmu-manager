@@ -17,7 +17,8 @@ import vm_vpx as vpx
 import vpx109_nix as nix
 
 SPIKE2 = (1360, 768)
-SIZES = {"whirltc_": (1280, 390), "fh2_": (1280, 390), "totanr_": (1920, 445)}  # VPMU's README
+SIZES = {"whirltc_": (1280, 390), "fh2_": (1280, 390), "totanr_": (1920, 445),  # VPMU's README
+         **{k: (1280, 720) for k in ("evildead_", "scooby_", "halloween_", "ultraman_", "beetlejuice_", "tcm_", "looney_")}}  # VPMU's spooky.c
 PRIORITY = {"pup": 45, "nixie": 30, "b2s": 20, "medialoop": 0}  # when no settings file names one
 
 
@@ -85,9 +86,11 @@ def inspect(table: str, sets: list[str], size: tuple[int, int] | None, global_in
     if size is None or settings.get("scoreview", {}).get("scoreviewoutput", "") == "0":
         return out
     own = found is not None and shows(found, size)
-    if not own and size[0] * 9 != size[1] * 16:  # VPX's own LCD layout is for exactly 16:9
-        out["needs_nix"] = (f"The game's screen is {size[0]}x{size[1]}, which VPX's own layouts do not show: "
-                            + ("its .nix does not fit it." if found else "it needs a .nix."))
+    wide = size[0] * 9 == size[1] * 16  # VPX's own LCD layout is for exactly 16:9
+    if not own and (found is not None or not wide):  # a .nix that does not fit leaves the screen blank, even at 16:9
+        out["needs_nix"] = (f"The game's screen is {size[0]}x{size[1]}: "
+                            + (f"its {found.name} is for another size, so nothing is shown." if found
+                               else "VPX's own layouts do not show that, so it needs a .nix."))
     if settings.get("plugin.nixie", {}).get("enable") == "0":
         out["needs_ini"] = "The Nixie plugin, which draws the game's screen, is switched off: it has to be switched on."
     else:

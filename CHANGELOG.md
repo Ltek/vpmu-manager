@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.28.34
+
+- A `.nix` made for another screen size is reported and rewritten for Spooky's games too (1280x720), including one
+  that came with the table.
+
 ## v2026.12.28.33
 
 - A game that needs an extra download (Unity, Python or Godot) says exactly which and how big, with the tick box right
