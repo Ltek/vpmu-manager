@@ -163,7 +163,7 @@ function setupView(d){
  return s1+s2+s3+s4+s5+s6;
 }
 // ---------- install a new table: what do you have, then the plan, then Start
-const HAVE=[['vpx','Table File','The .vpx, or a ZIP, 7z or RAR holding it',['.vpx','.zip','.7z','.rar']],['software','Maker File','What you downloaded from the maker',['*']],
+const HAVE=[['vpx','Table File','The .vpx, or a ZIP, 7z or RAR holding it (for one in parts, the .001)',['.vpx','.zip','.7z','.rar','.001']],['software','Maker File','What you downloaded from the maker',['*']],
  ['rom','Premade ROM file','The <set>.zip VPMU can already use',['.zip','.7z']],['folder','Existing Table Folder','Its folder under Tables',null]];
 const items=()=>S.rows.flatMap(r=>[r,...r.mods.map(m=>({...m,maker:r.maker,label:r.name+' '+r.edition+' ('+m.name+')'}))]).filter(x=>x.sets&&x.sets.length);
 function newWizard(game){W={game:game||'',lookin:pref('vpmu-lookin',''),found:null,auto:{},anyway:false,have:{},path:{},inner:'',dif:'',picks:[],useNew:[],key:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;render(true);if(W.lookin)lookIn()}

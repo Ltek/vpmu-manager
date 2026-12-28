@@ -217,6 +217,22 @@ class Patch(unittest.TestCase):
         with self.assertRaises(common.Blocked):
             self.apply(b"ab", e + q + bytes((9,)))  # past the end: another file
 
+    def test_split_zip(self):
+        d = Path(tempfile.mkdtemp(dir=TMP))
+        self.addCleanup(archive.tidy)
+        whole = io.BytesIO()
+        with zipfile.ZipFile(whole, "w") as z:
+            z.writestr("Table.vpx", os.urandom(3000))
+        data = whole.getvalue()
+        for n in range(3):
+            (d / f"T.zip.00{n + 1}").write_bytes(data[n * 1100:(n + 1) * 1100])
+        self.assertTrue(archive.is_archive(d / "T.zip.001"))
+        self.assertEqual(archive.tables_in(archive.unpack(d / "T.zip.001")), ["Table.vpx"])
+        self.assertTrue(lookin.split_holds_table(d / "T.zip.001"))
+        (d / "T.zip.002").unlink()
+        with self.assertRaisesRegex(common.Blocked, "T.zip.002"):
+            archive.unpack(d / "T.zip.001")
+
     def test_install(self):
         d = Path(tempfile.mkdtemp(dir=TMP))
         (d / "dl").mkdir()

@@ -15,6 +15,7 @@ from typing import Any
 
 import vm_archive as archive
 import vm_catalog as catalog
+import vm_common as common
 import vm_vpx_script as vpxs
 
 MAKER_MIN = 20 * 1024 * 1024  # a maker's software is large; smaller files are notes, pictures and the like
@@ -51,6 +52,16 @@ def holds_table(path: Path) -> bool:
         return False
 
 
+def split_holds_table(first: Path) -> bool:
+    """The first part of a split archive; a ZIP lists its files at the end of the last part."""
+    try:
+        with open(archive.parts(first)[-1], "rb") as f:
+            f.seek(max(0, f.seek(0, 2) - 65536))
+            return b".vpx" in f.read().lower()
+    except (OSError, common.Blocked):
+        return False
+
+
 def _score(path: Path, name: str, edition: str, versions: list[str]) -> int:
     """How much a file name speaks for this game: 0 when it does not name it."""
     flat = catalog.key(path.stem.replace("_", " ").replace(".", " ").replace("-", " "))
@@ -82,7 +93,11 @@ def scan(folder: str, game: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
             size = p.stat().st_size
         except OSError:
             continue
-        if suffix in (".zip", ".7z") and p.stem.lower() in known:
+        split = archive.SPLIT.match(p.name)
+        if split:
+            if int(split.group(2)) == 1 and split_holds_table(p):
+                found["vpx"].append(p)
+        elif suffix in (".zip", ".7z") and p.stem.lower() in known:
             found["rom"].append(p)
         elif suffix == ".vpx" or (suffix in archive.ARCHIVES and holds_table(p)):
             found["vpx"].append(p)

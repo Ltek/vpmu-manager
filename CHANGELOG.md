@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.28.32
+
+- A ZIP or 7z cut into parts (`.zip.001`, `.002`, ...) can be the Table File: choose the `.001`.
+
 ## v2026.12.28.31
 
 - **Install a new table** can apply a table patch (`.dif`): put it beside the `.vpx` (or in the same ZIP). The patched

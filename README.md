@@ -47,7 +47,7 @@ undo the fix before you replace the table with a newer version.
 
 Set **Folder to look in** and the app finds the table, the maker file and a ready ROM set there and fills them in. Or
 tick what you already have and point to it: **Table File** (`.vpx`, or a ZIP, 7z or RAR holding it), **Maker File**,
-**Premade ROM file** or **Existing Table Folder**. A table patch (`.dif`, as the VPURemix System publishes) beside the `.vpx`, or in the same ZIP, is applied: the patched
+**Premade ROM file** or **Existing Table Folder**. A ZIP or 7z cut into parts can be chosen by its `.001`. A table patch (`.dif`, as the VPURemix System publishes) beside the `.vpx`, or in the same ZIP, is applied: the patched
 table is a new file named after the patch, and your original stays as it is. A patch fits only the exact table version it
 was made for, so play a game afterwards. Paths can be on a network share: in the picker, type or paste `\\nas\share\folder`. The app lists the steps, and anything in the way, before you press Start. There you can change the table folder and switch off adding to Popper. It:
 

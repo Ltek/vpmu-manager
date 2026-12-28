@@ -114,11 +114,11 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         found = sorted(folder.glob("*.vpx"), key=lambda p: p.stat().st_mtime, reverse=True)
         if found:
             vpx = found[0]
-    if vpx is not None and vpx.suffix.lower() not in (".vpx", *archive.ARCHIVES):
+    if vpx is not None and vpx.suffix.lower() != ".vpx" and not archive.is_archive(vpx):
         problems.append("The table file has to be a .vpx, or a ZIP, 7z or RAR holding one.")
         return out
     table, root = vpx, None  # the .vpx itself, and the unpacked archive it came out of
-    if vpx is not None and vpx.suffix.lower() in archive.ARCHIVES:
+    if vpx is not None and archive.is_archive(vpx):
         try:
             root = archive.unpack(vpx)
         except (common.Blocked, OSError, ValueError, RuntimeError, zipfile.BadZipFile) as exc:
@@ -139,11 +139,13 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     # a patch beside the table: the patched copy is what gets installed, and its script says which set it needs
     base, dif, script_file = table, None, None
     if table is not None:
-        difs = archive.dif_files(table, root)
+        difs = archive.dif_files(table, root, vpx)
         asked = str(want.get("dif") or "")
         dif = next((d for d in difs if str(d) == asked), None)
         if not asked and len(difs) == 1 and len(list(table.parent.glob("*.vpx"))) == 1:
-            dif = difs[0]
+            # one beside an archive may belong to another download: its name has to start with the table's
+            if root is None or root in difs[0].parents or difs[0].stem.lower().startswith(table.stem.lower()):
+                dif = difs[0]
         if difs:
             out.update(difs=[str(d) for d in difs], dif=str(dif or ""))
     if dif is not None:

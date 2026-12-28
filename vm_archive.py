@@ -24,6 +24,28 @@ ARCHIVES = (".zip", ".7z", ".rar")
 SCREEN_FILES = (".nix", ".ini")  # the ones you may have tuned: never replaced unless you say so
 OTHERS_SHOWN = 20
 _lock = threading.Lock()
+SPLIT = re.compile(r"^(.+\.(?:zip|7z))\.(\d{3})$", re.IGNORECASE)  # an archive cut into numbered parts
+
+
+def is_archive(path: Path) -> bool:
+    return path.suffix.lower() in ARCHIVES or bool(SPLIT.match(path.name))
+
+
+def parts(path: Path) -> list[Path]:
+    """The archive itself, or every part of a split one, in order."""
+    m = SPLIT.match(path.name)
+    if not m:
+        return [path]
+    found = {}
+    for p in _files(path.parent):
+        n = SPLIT.match(p.name)
+        if n and n.group(1).lower() == m.group(1).lower():
+            found[int(n.group(2))] = p
+    last = max(found)
+    missing = [f"{m.group(1)}.{i:03d}" for i in range(1, last + 1) if i not in found]
+    if missing:
+        raise common.Blocked("A part of the archive is missing: " + ", ".join(missing))
+    return [found[i] for i in range(1, last + 1)]
 
 
 def tar_tool() -> str:
@@ -63,23 +85,38 @@ def _untar(path: Path, dest: Path) -> None:
 
 def unpack(path: Path) -> Path:
     """The folder holding the archive's content; unpacked again only when the archive changed."""
-    st = path.stat()
-    key = hashlib.sha1(f"{path}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()[:16]
-    done = root_dir() / key
+    all_parts = parts(path)
+    marks = "".join(f"{p}|{p.stat().st_size}|{p.stat().st_mtime_ns};" for p in all_parts)
+    done = root_dir() / hashlib.sha1(marks.encode()).hexdigest()[:16]
+    split = SPLIT.match(path.name)
     with _lock:
         if done.is_dir():
             return done
-        part = root_dir() / (key + ".part")
+        part = done.with_name(done.name + ".part")
+        joined = done.with_name(done.name + ".joined")
         shutil.rmtree(part, ignore_errors=True)
         part.mkdir(parents=True)
         try:
-            (_unzip if path.suffix.lower() == ".zip" else _untar)(path, part)
+            source = path
+            if split:
+                need = sum(p.stat().st_size for p in all_parts) * 3
+                if shutil.disk_usage(part).free < need:
+                    raise common.Blocked(f"There is not enough free space to join and unpack the parts ({need / 1e9:.1f} GB).")
+                with open(joined, "wb") as out:
+                    for p in all_parts:
+                        with open(p, "rb") as src:
+                            shutil.copyfileobj(src, out, 1024 * 1024)
+                source = joined
+            name = split.group(1) if split else path.name
+            (_unzip if name.lower().endswith(".zip") else _untar)(source, part)
             for p in part.rglob("*"):
                 if p.is_symlink():
                     p.unlink()
         except BaseException:
             shutil.rmtree(part, ignore_errors=True)
             raise
+        finally:
+            joined.unlink(missing_ok=True)
         os.replace(part, done)
     return done
 
@@ -111,11 +148,10 @@ def _same(a: Path, b: Path) -> bool:
         return False
 
 
-def dif_files(table: Path, root: Path | None) -> list[Path]:
-    """The patch files beside the table, or anywhere in its archive."""
-    if root is not None:
-        return sorted(p for p in root.rglob("*") if p.is_file() and p.suffix.lower() == ".dif" and "__MACOSX" not in p.parts)
-    return [p for p in _files(table.parent) if p.suffix.lower() == ".dif"]
+def dif_files(table: Path, root: Path | None, chosen: Path) -> list[Path]:
+    """The patch files beside the file you chose, and anywhere in it when that is an archive."""
+    inside = [] if root is None else [p for p in root.rglob("*") if p.is_file() and "__MACOSX" not in p.parts]
+    return sorted(p for p in [*inside, *_files(chosen.parent)] if p.suffix.lower() == ".dif")
 
 
 def companions(table: Path, dest: Path, root: Path | None, picks: list[str], use_new: list[str],
