@@ -1,79 +1,173 @@
-# VPMU Manager
+<h1 align="center">VPMU Manager (Ltek)</h1>
 
-Install, update and keep track of [VPMU](https://github.com/VPMUnleashed/vpmu) for Visual Pinball X 10.9 on Windows,
-in your browser.
+<p align="center">
+  <img src="screenshots/logo.png" alt="VPMU Manager" width="128">
+</p>
 
-**[Download the Windows portable ZIP](https://github.com/Ltek/vpmu-manager/raw/release-files/vpmu-manager-latest.zip)**
-(no Python needed)
+<p align="center">
+  <strong>Get VPMU and your VPMU tables installed, up to date and ready to play in VPX 10.9</strong><br>
+  VPMU itself, installed and turned on for you. Every table it supports, with your ROM version, VPMU's and the maker's
+  latest. A new table set up from the files you downloaded: ROM set, screen files and PinUP Popper entry. In your
+  browser. NO ini editing required.
+</p>
 
-## Use
+<p align="center">
+  <a href="https://github.com/Ltek/vpmu-manager/raw/release-files/vpmu-manager-latest.zip"><strong>⬇️ Download the Windows portable ZIP</strong></a>
+  · no Python needed · <a href="https://github.com/Ltek/vpmu-manager/tree/release-files">all files</a>
+</p>
 
-1. Start Visual Pinball X 10.9 once and quit it, if you never have.
-2. Unzip anywhere and double-click **`run_manager.bat`**.
+A companion to [VPMU](https://github.com/VPMUnleashed/vpmu), the
+[VPX Migration Wizard](https://github.com/Ltek/vpx-migration-wizard) and
+[VPX Screen Manager](https://github.com/Ltek/vpx-screen-manager).
+
+---
+
+### ✨ Highlights
+
+- 🧩 **VPMU installed for you**: the latest release, turned on in every VPX 10.9 settings folder found on your drives
+- 📋 **Every table at a glance**: your ROM version, VPMU's and the maker's latest, filtered by maker and status
+- 📦 **Install a new table** from what you downloaded, or point to one folder and let the app find the files
+- ⬇️ **Maker downloads** fetched for you where the maker gives a direct link
+- 🩹 **Table patches** (`.dif`) applied, and ZIPs cut into parts joined
+- 🖥️ **Screen files** (`.nix`, `.ini`) written so the game's screen shows on the DMD screen
+- 🕹️ **PinUP Popper**: the VPX 10.9 emulator added or repaired, and new tables added to it
+- 🔧 **Fix script** for a table that still starts VPMU the old way, with Undo
+- ▶️ **Play** any ready table in VPX 10.9 from the page
+- 🛡️ **Safe**: your files are copied, never moved or written over, and what is replaced is backed up first
+- 💾 **Remembers** your filters, choices and folders
+- 🔄 **One-press update** from the page
+
+---
+
+## 📚 Table of Contents
+
+- [Screenshots](#-screenshots)
+- [Quick install](#-quick-install-5-minutes)
+- [Tables](#-tables)
+- [Install a new table](#-install-a-new-table)
+- [Setup & Maintenance](#%EF%B8%8F-setup--maintenance)
+- [Safe by default](#%EF%B8%8F-safe-by-default)
+- [What you need](#-what-you-need)
+- [Command line](#%EF%B8%8F-command-line)
+- [Notes](#-notes)
+- [Credits](#credits)
+
+---
+
+## 📸 Screenshots
+
+The screenshots show a made-up vPin.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="screenshots/tables.png"><img src="screenshots/tables.png" width="100%" alt="Tables: versions and status, with filters"></a><br><sub>Tables: versions and status, with filters</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="screenshots/table-row.png"><img src="screenshots/table-row.png" width="100%" alt="One table opened: what it needs and what to do about it"></a><br><sub>One table opened: what it needs and what to do about it</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="screenshots/install.png"><img src="screenshots/install.png" width="100%" alt="Install a new table: the files found, and the steps"></a><br><sub>Install a new table: the files found, and the steps</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="screenshots/setup.png"><img src="screenshots/setup.png" width="100%" alt="Setup and Maintenance: each part with its state"></a><br><sub>Setup &amp; Maintenance: each part with its state</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🚀 Quick install (5 minutes)
+
+1. Start **Visual Pinball X 10.9** once and quit it, if you never have.
+2. [Download the ZIP](https://github.com/Ltek/vpmu-manager/raw/release-files/vpmu-manager-latest.zip) and unzip it
+   anywhere on the vPin.
+3. Double-click **`run_manager.bat`**. A page opens in your browser.
 
 That is all. The app searches every drive for VPX 10.9 (default and Unified layouts, `-PrefPath` and `-Ini` settings),
-installs the latest VPMU for each settings folder and turns it on in every settings file.
+installs the latest VPMU for each settings folder and turns it on in every settings file. The first search of large
+drives takes a few minutes. An old copy of VPX 10.9 with its own settings folder gets VPMU too.
 
-Later starts do not go online. **Check again** installs a newer VPMU and reads the makers' versions, **Check for app
-update** updates this app, and both happen at every start if you tick "Check for updates when the app starts" (off by
-default). It stops only when Visual Pinball X is running or was never started. The first search of large drives
-takes a few minutes. An old copy of VPX 10.9 that has its own settings folder gets VPMU too.
+---
 
-## Pages
+## 📋 Tables
 
-- **Setup & Maintenance**, in sections that show their state when closed: VPMU (version, release notes, new games,
-  repair); every VPX 10.9 found, with its settings folders and files; PinUP Popper, where it adds or repairs the
-  "Visual Pinball X 10.9" emulator and launch scripts as the
-  [VPX Migration Wizard](https://github.com/Ltek/vpx-migration-wizard) does, after a database backup; VPMU's own checks
-  with fixes; folders; a troubleshooting report and history.
-- **Tables**: every table VPMU supports and makers' titles it does not, with your ROM version, VPMU's and the maker's
-  latest. Filter chips show and hide them by status. Mark tables Do Not Track or Hide them, and keep notes. A
-  Ready table has a **Play** button that starts it in VPX 10.9.
+Every table VPMU supports, and makers' titles it does not, with your ROM version, VPMU's and the maker's latest.
 
-  Chips filter by maker (Stern split into SPIKE 1, 2 and 3) and by status. Stern SPIKE 1 games are listed too: PinMAME
-  plays them, and VPMU's app builds their sets. Each table is marked when it has a `.nix` (screen layout) or `.ini`, and
-  **Needs NIX** / **Needs INI** show when the game's screen would not appear on the DMD screen without one.
+- **Filters**: by maker (Stern split into SPIKE 1, 2 and 3) and by status, plus a search box. Stern SPIKE 1 games are
+  listed too: PinMAME plays them, and VPMU's app builds their sets.
+- **Open a row** to see what the table needs and the buttons for it.
+- **Play** starts a ready table in VPX 10.9.
+- **NIX** / **INI** mark a table that has those files. **Needs NIX** / **Needs INI** show when the game's screen would
+  not appear on the DMD screen without one.
+- **Do Not Track**, **Hide** and your own notes.
+- **Fix script**: a table that loads `spike2.vbs` or `cgc.vbs` itself still runs, but VPMU will drop that way of
+  starting. The app writes `<table>.vbs` beside the table with that one line replaced; VPX runs it instead of the script
+  in the `.vpx`, which stays as it is. **Undo script fix** removes it. Play a game afterwards to check the table, and
+  undo the fix before you replace the table with a newer version.
 
-**Check for app update** at the top installs a newer VPMU Manager and restarts it. By default the app is updated only then.
+---
 
-## Tables with an outdated script
+## 📦 Install a new table
 
-A table that loads `spike2.vbs` or `cgc.vbs` itself still runs, but VPMU will drop that way of starting. Open its row and
-press **Fix script**. The app writes `<table>.vbs` beside the table with that one line replaced; VPX runs it instead of
-the script in the `.vpx`, which stays as it is. **Undo script fix** removes it. Play a game afterwards to check it, and
-undo the fix before you replace the table with a newer version.
+Set **Folder to look in** and the app finds the table, the maker file and a ready ROM set there and fills them in. With
+several games in the folder, choose the game. Or tick what you have and point to it:
 
-## Install a new table
+| Choice | What it is |
+|---|---|
+| **Table File** | A `.vpx`, or a ZIP, 7z or RAR holding it. For one cut into parts, choose the `.001` |
+| **Maker File** | The game software you downloaded from the maker |
+| **Premade ROM file** | A `<set>.zip` VPMU can already use |
+| **Existing Table Folder** | The table's folder under Tables |
 
-Set **Folder to look in** and the app finds the table, the maker file and a ready ROM set there and fills them in. Or
-tick what you already have and point to it: **Table File** (`.vpx`, or a ZIP, 7z or RAR holding it), **Maker File**,
-**Premade ROM file** or **Existing Table Folder**. A ZIP or 7z cut into parts can be chosen by its `.001`. A table patch (`.dif`, as the VPURemix System publishes) beside the `.vpx`, or in the same ZIP, is applied: the patched
-table is a new file named after the patch, and your original stays as it is. A patch fits only the exact table version it
-was made for, so play a game afterwards. Paths can be on a network share: in the picker, type or paste `\\nas\share\folder`. The app lists the steps, and anything in the way, before you press Start. There you can change the table folder and switch off adding to Popper. It:
+Paths can be on a network share: in the picker, type or paste `\\nas\share\folder`. The app lists the steps, and
+anything in the way, before you press **Start**. There you can change the table folder and switch off adding to Popper.
+It then:
 
-- uses your table folder, or makes `<Tables>\<name of the .vpx>` and copies the table into it;
-- copies the files that come with the table (`.nix`, `.ini`, `.vbs`, `.directb2s`) from the same folder or archive. A
-  `.nix` or `.ini` with another name is offered and renamed. A different one already in the folder is kept unless you
-  choose the new one;
-- can install a version other than the one the table asks for (**Install even if the version differs**): it then
-  changes the table's script, in a `.vbs` beside it, to use yours;
-- takes your ROM set, or builds it with VPMU from your maker download, or downloads from the maker first. With
-  **Install even if the version differs** it takes another version and changes the table's script to use it (a `.vbs`
-  beside the table, with Undo);
-- puts the set in that folder's `pinmame\roms`, where VPMU looks for it;
-- writes the `.nix` / `.ini` the game's screen needs on the DMD screen (existing files are backed up);
-- adds the table to PinUP Popper and has VPMU check it.
+- uses your table folder, or makes `<Tables>\<name of the .vpx>` and copies the table into it
+- applies a table patch (`.dif`, as the VPURemix System publishes) found beside the `.vpx` or in the same ZIP. The
+  patched table is a new file named after the patch. A patch fits only the exact table version it was made for, so play
+  a game afterwards
+- copies the files that come with the table (`.nix`, `.ini`, `.vbs`, `.directb2s`). A `.nix` or `.ini` with another name
+  is offered and renamed. A different one already in the folder is kept unless you choose the new one
+- takes your ROM set, builds it with VPMU from your maker file, or downloads from the maker first
+- puts the set in that folder's `pinmame\roms`, where VPMU looks for it
+- writes the `.nix` / `.ini` the game's screen needs on the DMD screen
+- adds the table to PinUP Popper and has VPMU check it
 
-Your files are copied, never moved or written over. A download the app made is deleted once its set is built, unless you
-choose to keep it. Media (wheels, videos) is not handled.
+**Install even if the version differs** takes another version than the table asks for, and changes the table's script
+(in a `.vbs` beside it, with Undo) to use yours.
 
-## What you supply
+The app installs VPMU tables only: the table's script has to name a ROM set VPMU supports.
 
-No ROMs, game software, keys or tables come with VPMU or this app. The Big Lebowski also needs a zip of the machine's
-game folder, and Alien the maker's disc image. Versions and direct downloads come from the makers' own pages where they
-give them; American Pinball, Pedretti's FunHouse and Whirlwind kits and some others give a link only.
+---
 
-## Folders
+## ⚙️ Setup & Maintenance
+
+Each section shows its state while closed.
+
+- **VPMU**: version, release notes, new games and repair.
+- **Visual Pinball X 10.9**: every install found, with its settings folders and files.
+- **PinUP Popper**: adds or repairs the "Visual Pinball X 10.9" emulator and launch scripts, after a database backup.
+- **VPMU's checks**, with fixes.
+- **Folders and options**: where downloads go, where new table folders are made, and more folders to look for tables in.
+- **Report and history**, for troubleshooting.
+
+**Updates**: later starts do not go online. **Check again** installs a newer VPMU and reads the makers' versions.
+**Check for app update** installs a newer VPMU Manager and restarts it. To do both at every start, tick "Check for
+updates when the app starts" (off by default).
+
+---
+
+## 🛡️ Safe by default
+
+- Your files are copied, never moved or written over.
+- A file that is replaced, and Popper's database, are backed up first.
+- Script fixes go in a `.vbs` beside the table and can be undone. The `.vpx` is not edited.
+- A download the app made is deleted once its set is built, unless you choose to keep it.
+- A key for an encrypted update is used once and not saved.
 
 | Folder | Holds | Delete it? |
 |---|---|---|
@@ -81,12 +175,43 @@ give them; American Pinball, Pedretti's FunHouse and Whirlwind kits and some oth
 | `roms` | ROM sets built before you had the table | Only once they are in a table folder |
 | `data` | Settings, Do Not Track, notes, history, logs | No |
 
-## Troubleshooting
+---
 
-Run `run_manager_console.bat`. History and logs are in the `data` folder.
+## 🧩 What you need
+
+- Windows with **Visual Pinball X 10.9**
+- Your own tables and game software. No ROMs, game software, keys or tables come with VPMU or this app
+- The maker's software: downloaded for you for Stern, Spooky, Chicago Gaming, Dutch Pinball and Barrels of Fun's
+  Labyrinth where the maker links it. The others give a link only
+- The Big Lebowski also needs a ZIP of the machine's game folder, and Alien the maker's disc image
+- **PinUP Popper** is optional
+
+---
+
+## ⌨️ Command line
+
+```
+run_manager.bat                    the page
+run_manager.bat --no-browser       start without opening the browser
+run_manager.bat --port 8080        a fixed port
+run_manager_console.bat            with a console window that shows what the app prints
+```
+
+---
+
+## 📝 Notes
+
+- Media (wheels, videos) is not handled.
+- To troubleshoot, run `run_manager_console.bat`, or use **Save report** under Setup & Maintenance. History and logs are
+  in the `data` folder.
+- What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
+---
 
 ## Credits
 
 [VPMU](https://github.com/VPMUnleashed/vpmu) by VPMUnleashed does the emulation, its own setup does the install and its
 app builds the ROM sets. The `.vpx` reader is from [sharkusk/vpx109-migrator](https://github.com/sharkusk/vpx109-migrator)
-(MIT); the Popper and layout code is the VPX Migration Wizard's. Not affiliated with VPMUnleashed or any pinball maker.
+(MIT); the Popper and layout code is the VPX Migration Wizard's. The patch format is
+[JojoDiff](https://jojodiff.sourceforge.net/). Made by [LTek](https://github.com/Ltek). Not affiliated with
+VPMUnleashed or any pinball maker.
