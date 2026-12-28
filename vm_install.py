@@ -104,7 +104,7 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     folder = Path(clean["folder"]) if clean["folder"] else None
     vpx = Path(clean["vpx"]) if clean["vpx"] else None
     rom = Path(clean["rom"]) if clean["rom"] else None
-    for label, p in (("table folder", folder), ("table file", vpx), ("ROM set", rom), *(("maker download", s) for s in software)):
+    for label, p in (("Existing Table Folder", folder), ("Table File", vpx), ("Premade ROM file", rom), *(("Maker File", s) for s in software)):
         if p is not None and not p.exists():
             problems.append(f"The {label} is not there: {p}")
     if problems:
@@ -207,17 +207,17 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
                 rom_set = rom_set if rom_set and versions.get(rom_set) == latest else next(s for s, v in versions.items() if v == latest)
             elif not url:
                 problems.append("The maker gives no direct download for this game: get the software from the maker "
-                                f"({row.get('page') or 'see its site'}) and tick Maker download.")
+                                f"({row.get('page') or 'see its site'}) and tick Maker File.")
             else:
                 problems.append(f"The maker's download is {latest or 'a version not stated'}; this table needs "
-                                f"{target or ', '.join(sorted(set(versions.values())))}. Get that version yourself and tick Maker download, "
+                                f"{target or ', '.join(sorted(set(versions.values())))}. Get that version yourself and tick Maker File, "
                                 f"or tick \"{ANYWAY}\".")
     probe = (rom_set or next(iter(versions))).lower()
     building = bool(build or download)
     out["multi"] = probe.startswith(MULTI_FILE)
     if len(build) > 1 and not out["multi"]:
         problems.append(f"This game is built from one file, and {len(build)} are given: {'; '.join(p.name for p in build)}. "
-                        "Leave only one in Maker download.")
+                        "Leave only one in Maker File.")
     if building and probe.startswith(NEEDS_KEY) and not clean["key"]:
         problems.append("This game's update is encrypted: enter its key (it is used once and not saved).")
     if building and probe.startswith(NEEDS_PARTS) and not common.settings().get("fetch_parts"):
@@ -235,7 +235,7 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         problems.append("With only a ROM set there is nothing to do yet: also point to its table file or folder.")
     elif folder is None:
         steps.append(f"No table yet: the ROM set is built and kept in {common.ROMS}. Come back with the table and tick "
-                     "ROM set.")
+                     "Premade ROM file.")
     else:
         steps.append(("Use the folder " if folder.is_dir() else "Create the folder ") + str(folder))
     files: list[dict[str, Any]] = []

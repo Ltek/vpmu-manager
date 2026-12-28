@@ -163,10 +163,22 @@ function setupView(d){
  return s1+s2+s3+s4+s5+s6;
 }
 // ---------- install a new table: what do you have, then the plan, then Start
-const HAVE=[['folder','A table folder','Its folder under Tables',null],['vpx','A table file','The .vpx, or a ZIP, 7z or RAR holding it',['.vpx','.zip','.7z','.rar']],
- ['rom','A ROM set','The <set>.zip VPMU can already use',['.zip','.7z']],['software','A maker download','What you downloaded from the maker',['*']]];
+const HAVE=[['vpx','Table File','The .vpx, or a ZIP, 7z or RAR holding it',['.vpx','.zip','.7z','.rar']],['software','Maker File','What you downloaded from the maker',['*']],
+ ['rom','Premade ROM file','The <set>.zip VPMU can already use',['.zip','.7z']],['folder','Existing Table Folder','Its folder under Tables',null]];
 const items=()=>S.rows.flatMap(r=>[r,...r.mods.map(m=>({...m,maker:r.maker,label:r.name+' '+r.edition+' ('+m.name+')'}))]).filter(x=>x.sets&&x.sets.length);
-function newWizard(game){W={game:game||'',anyway:false,have:{},path:{},inner:'',picks:[],useNew:[],key:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;render(true)}
+function newWizard(game){W={game:game||'',lookin:pref('vpmu-lookin',''),found:null,auto:{},anyway:false,have:{},path:{},inner:'',picks:[],useNew:[],key:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;render(true);if(W.lookin)lookIn()}
+// fill the fields from the folder; what you typed or picked yourself is left alone
+async function lookIn(){if(!W||!W.lookin)return;const w=W,seq=W.seqL=(W.seqL||0)+1;W.looking=true;render(true);
+ let r;try{r=await api('/api/look-in',{path:W.lookin,game:W.game})}catch(e){w.looking=false;if(w===W){W.found=null;render(true)}return}
+ if(w!==W||seq!==W.seqL)return;W.looking=false;W.found=r.found;if(r.game&&!W.game)W.game=r.game;
+ for(const h of ['vpx','software','rom']){if(W.have[h]&&!W.auto[h])continue;if(r.pick[h]){W.have[h]=true;W.path[h]=r.pick[h];W.auto[h]=true}else if(W.auto[h]){delete W.have[h];delete W.path[h];delete W.auto[h]}}
+ render(true);replan()}
+function foundNote(){if(W.looking)return '<p class="small"><span class="spin"></span> Looking...</p>';if(!W.found)return '';
+ const n=HAVE.filter(h=>W.found[h[0]]).map(h=>`${h[1]}: ${W.found[h[0]].length||'none'}`).join(' &middot; ');
+ const unsure=HAVE.some(h=>W.found[h[0]]?.length&&!W.have[h[0]])&&!W.game;
+ return `<p class="small muted">Found: ${n}.${unsure?' Choose the game, or pick the file below.':''}</p>`}
+function others(id){const list=W.found?.[id]||[];if(list.length<2&&!(list.length===1&&!W.have[id]))return '';
+ return `<select class="wide" data-found="${id}" style="margin-top:8px"><option value="">Files found in the folder (${list.length})...</option>${list.map(p=>`<option value="${esc(p)}" ${W.path[id]===p?'selected':''}>${esc(p.split(/[\\/]/).pop())}</option>`).join('')}</select>`}
 const want=()=>Object.assign({anyway:W.anyway?'yes':'',inner:W.inner,picks:W.picks,use_new:W.useNew,game:W.game,key:W.key,target:W.target,popper:W.popper?'':'no'},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
 async function replan(){if(!W)return;const w=W,seq=W.seq=(W.seq||0)+1;
  if(W.have.vpx&&/\.(zip|7z|rar)$/i.test(W.path.vpx||'')){W.reading=true;setTimeout(()=>{if(w===W&&W.reading)render(true)})}
@@ -204,7 +216,7 @@ function picker(input, items, value, onPick) {
 function wireGame(){
  const input=$('#wgame');if(!input||!W)return;
  const list=items().map(x=>({v:x.mark_id,t:x.label||(x.name+' '+x.edition).trim(),s:x.maker})).sort((a,b)=>a.t.localeCompare(b.t));
- picker(input,[{v:'',t:W.have.vpx||W.have.folder?'From the table file':'',s:'Clear the choice'},...list].filter(x=>x.t),W.game,v=>{W.game=v;render(true);replan()});
+ picker(input,[{v:'',t:W.have.vpx||W.have.folder?'From the table file':'',s:'Clear the choice'},...list].filter(x=>x.t),W.game,v=>{W.game=v;render(true);if(W.lookin)lookIn();else replan()});
 }
 // which table of an archive, and the files that come with it
 function planFiles(p){
@@ -221,9 +233,11 @@ function wizardView(){
  const p=W.plan,started=W.game||HAVE.some(h=>W.have[h[0]]&&W.path[h[0]]);
  return `<div class="panel"><h3>Install a new table</h3>
  <p>Game <span class="pick"><input type="text" id="wgame" placeholder="${W.have.vpx||W.have.folder?'From the table file (or type to search)':'Choose the game: type to search, or click to list'}"></span></p>
- <p>What do you already have? Tick it and point to it. Everything starts in your maker download folder, <code>${esc(S.download_folder)}</code>.</p>
+ <p>Folder to look in<br><input type="text" class="wide" id="wlookin" data-w="lookin" placeholder="A folder holding the files: the app finds the table, the maker file and the ROM" value="${esc(W.lookin)}"> <button data-browse="lookin">Browse...</button></p>
+ ${foundNote()}
+ <p>What do you already have? Tick it and point to it.</p>
  ${HAVE.map(([id,label,hint])=>`<div class="opt ${W.have[id]?'sel':''}"><label><input type="checkbox" data-have="${id}" ${W.have[id]?'checked':''}> ${esc(label)}</label> <span class="muted small">${esc(hint)}</span>
-  ${W.have[id]?`<div class="row"><input type="text" data-w="${id}" id="w-${id}" value="${esc(W.path[id]||'')}" placeholder="${id==='software'?'Path, local or \\\\nas\\...; several files separated by ;':'Path, local or \\\\nas\\...'}"><button data-browse="${id}">Browse...</button></div>`:''}</div>`).join('')}
+  ${W.have[id]?`<div class="row"><input type="text" data-w="${id}" id="w-${id}" value="${esc(W.path[id]||'')}" placeholder="${id==='software'?'Path, local or \\\\nas\\...; several files separated by ;':'Path, local or \\\\nas\\...'}"><button data-browse="${id}">Browse...</button></div>`:''}${others(id)}</div>`).join('')}
  <p><input type="password" class="wide" id="wkey" data-w="key" autocomplete="off" placeholder="Key, only for encrypted updates (used once, not saved)" value="${esc(W.key)}"></p>
  ${W.reading?'<p><span class="spin"></span> Reading the table file...</p>':''}
  ${p&&started?`<h3>Steps${p.game?': '+esc(p.game):''}</h3>${p.problems.length?`<ul class="plan warn-t">${p.problems.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
@@ -253,6 +267,8 @@ function chosen(path){
  if(F.field.startsWith('set:')){api('/api/setting',{what:F.field.slice(4),value:path}).then(()=>refresh(true));return}
  if(F.field==='target'){wdirs.target=path;store.setItem('vpmu-install-dirs',JSON.stringify(wdirs));const now=W.target||W.plan?.folder||'',sep=path.includes('\\')?'\\':'/',name=now.split(/[\\/]/).filter(Boolean).pop()||'';
   W.target=name?path.replace(/[\\/]+$/,'')+sep+name:path;render(true);replan();return}
+ if(F.field==='lookin'){W.lookin=path;store.setItem('vpmu-lookin',JSON.stringify(path));lookIn();return}
+ delete W.auto[F.field];W.have[F.field]=true;
  if(F.field==='vpx'||F.field==='folder'){W.inner='';W.picks=[];W.useNew=[]}
  remember(F.field,path);W.path[F.field]=F.field==='software'&&W.plan?.multi&&W.path.software&&!W.path.software.split(';').includes(path)?W.path.software+';'+path:path;  // several files only for the games built from several
  W.plan=null;render(true);replan();
@@ -348,6 +364,7 @@ document.addEventListener('click',async e=>{
  else if(d.fsgo)browseTo($('#fspath').value);
  else if(d.resettarget){W.target='';replan()}
  else if(d.browse==='target')browse('target','Make the table folder in',[],wdirs.target||S.tables_root);
+ else if(d.browse==='lookin')browse('lookin','Look in this folder',[],W.lookin||wdirs.software||S.download_folder);
  else if(d.browse){const h=HAVE.find(x=>x[0]===d.browse);browse(d.browse,h[1],h[3]||[],wdirs[d.browse]||(d.browse==='folder'?S.tables_root:S.download_folder))}
  else if(d.pickdir)browse('set:'+d.pickdir,'Choose a folder',[],$('#'+d.pickdir).value||S.tables_root);
  else if(d.install!==undefined){tab='tables';store.setItem('vpmu-tab','"tables"');newWizard(d.install);if(d.install)replan()}
@@ -381,10 +398,12 @@ document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
  else if(d.inner){W.inner=t.value;W.picks=[];W.useNew=[];t.blur();replan()}
  else if(d.pickfile){W.picks=t.checked?[...W.picks,d.pickfile]:W.picks.filter(x=>x!==d.pickfile);t.blur();replan()}
  else if(d.clash){W.useNew=W.useNew.filter(x=>x!==d.clash).concat(t.value?[d.clash]:[]);t.blur();replan()}
- else if(d.have){W.have[d.have]=t.checked;W.plan=null;render(true);replan()}
+ else if(d.found){if(t.value){W.have[d.found]=true;W.path[d.found]=t.value;delete W.auto[d.found];if(d.found==='vpx'){W.inner='';W.picks=[];W.useNew=[]}}t.blur();render(true);replan()}
+ else if(d.have){delete W.auto[d.have];W.have[d.have]=t.checked;W.plan=null;render(true);replan()}
  else if(d.anyway){W.anyway=t.checked;t.blur();replan()}
  else if(d.wpopper){W.popper=t.checked;store.setItem('vpmu-popper',JSON.stringify(t.checked));replan()}
- else if(d.w){if(d.w==='target')W.target=t.value.trim();else if(d.w==='key')W.key=t.value;else{W.path[d.w]=t.value;remember(d.w,t.value);if(d.w==='vpx'||d.w==='folder'){W.inner='';W.picks=[];W.useNew=[]}}t.blur();replan()}
+ else if(d.w){delete W.auto[d.w];if(d.w==='lookin'){W.lookin=t.value.trim();store.setItem('vpmu-lookin',JSON.stringify(W.lookin));t.blur();if(W.lookin)lookIn();else{W.found=null;render(true)}}
+  else{if(d.w==='target')W.target=t.value.trim();else if(d.w==='key')W.key=t.value;else{W.path[d.w]=t.value;remember(d.w,t.value);if(d.w==='vpx'||d.w==='folder'){W.inner='';W.picks=[];W.useNew=[]}}t.blur();replan()}}
  else if(d.flag){await api('/api/setting',{what:d.flag,value:t.checked?'yes':''});refresh(true)}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&['download_folder','tables_root','popper_db','table_folders','vpx_dirs'].includes(e.target.id))e.target.blur()});

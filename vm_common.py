@@ -135,7 +135,7 @@ def download(url: str, dest: Path, progress: Callable[[str, float], None] | None
             raise OSError("The download was redirected to an address that is not https.")
         if "text/html" in str(r.headers.get("Content-Type") or "").lower():  # a "try again later" page, not the file
             raise Blocked(f"The server gave a web page instead of {dest.name} (Google Drive does this when a file has been "
-                          "downloaded too often). Try later, or download it in your browser and tick Maker download.")
+                          "downloaded too often). Try later, or download it in your browser and tick Maker File.")
         if have and getattr(r, "status", 200) != 206:
             have = 0
         length = int(r.headers.get("Content-Length") or 0)

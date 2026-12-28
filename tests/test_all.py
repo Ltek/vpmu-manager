@@ -24,6 +24,7 @@ import vm_catalog as catalog  # noqa: E402
 import vm_common as common  # noqa: E402
 import vm_install as installer  # noqa: E402
 import vm_layouts as layouts  # noqa: E402
+import vm_lookin as lookin  # noqa: E402
 import vm_makers as makers  # noqa: E402
 import vm_popper as popper  # noqa: E402
 import vm_scriptfix as scriptfix  # noqa: E402
@@ -170,6 +171,32 @@ class VersionOverride(unittest.TestCase):
         self.assertEqual(side.read_bytes(), old)
         with self.assertRaises(common.Blocked):
             scriptfix.point_at(table, "other_1", "godzilla_116h")
+
+
+class LookIn(unittest.TestCase):
+    def test_scan(self):
+        rows = catalog.build(SUPPORTED, makers.parse_stern(STERN))
+        d = Path(tempfile.mkdtemp(dir=TMP))
+        (d / "sub").mkdir()
+        (d / "sub" / "My Table.vpx").write_bytes(b"x")
+        (d / "sub" / "My Table.vbs").write_text('cGameName = "godzilla_117h"')
+        for name in ("godzilla_le-1_17_0.raw.zip", "deadpool_pro-1_16_0.raw.zip"):
+            (d / name).write_bytes(b"x")
+        (d / "godzilla_116h.zip").write_bytes(b"x")
+        (d / "notes.txt").write_bytes(b"x")
+        with mock.patch.object(lookin, "MAKER_MIN", 1):
+            got = lookin.scan(str(d), "", rows)  # the one table says which game
+            self.assertEqual(got["game"], "godzilla|le")
+            self.assertTrue(got["pick"]["vpx"].endswith("My Table.vpx"))
+            self.assertTrue(got["pick"]["rom"].endswith("godzilla_116h.zip"))
+            self.assertEqual(got["pick"]["software"], "")  # a ready ROM set: no maker file needed
+            (d / "godzilla_116h.zip").unlink()
+            self.assertTrue(lookin.scan(str(d), "", rows)["pick"]["software"].endswith("godzilla_le-1_17_0.raw.zip"))
+            (d / "sub" / "My Table.vpx").unlink()
+            two = lookin.scan(str(d), "", rows)  # two games' files and no table: nothing is guessed
+            self.assertEqual((two["pick"]["software"], len(two["found"]["software"])), ("", 2))
+        with self.assertRaises(ValueError):
+            lookin.scan(str(d / "nowhere"), "", rows)
 
 
 class Catalog(unittest.TestCase):

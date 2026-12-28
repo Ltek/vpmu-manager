@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.28.30
+
+- **Install a new table** has a **Folder to look in**: the app finds the table, the maker file and a ready ROM set there
+  and fills them in. With several games in the folder, choose the game first.
+- The choices are now **Table File**, **Maker File**, **Premade ROM file** and **Existing Table Folder**, in that order.
+
 ## v2026.12.28.29
 
 - Chicago Gaming software comes from their help article, which has all the games: **Pulp Fiction 1.04** (was 1.02) and

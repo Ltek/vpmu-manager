@@ -22,6 +22,7 @@ import vm_catalog as catalog
 import vm_common as common
 import vm_install as installer
 import vm_layouts as layouts
+import vm_lookin as lookin
 import vm_makers as makers
 import vm_popper as popper
 import vm_scriptfix as scriptfix
@@ -446,6 +447,11 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
     if path == "/api/browse":
         kinds = [str(k).lower() for k in body.get("kinds") or []][:10]
         return installer.browse(str(body.get("path") or ""), kinds)
+    if path == "/api/look-in":
+        folder = installer.normal(str(body.get("path") or ""))
+        said = lookin.scan(folder, str(body.get("game") or ""), st.data.get("rows", []))
+        installer.remember_place(folder)
+        return said
     if path == "/api/plan":
         return make_plan(st, body)
     if path == "/api/pref":  # what was chosen on the page: filters, sections, the installer's folders

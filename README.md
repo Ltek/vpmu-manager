@@ -45,8 +45,9 @@ undo the fix before you replace the table with a newer version.
 
 ## Install a new table
 
-Tick what you already have and point to it: a table folder, a table file (`.vpx`, or a ZIP, 7z or RAR holding it), a ROM set, or a
-maker download. Paths can be on a network share: in the picker, type or paste `\\nas\share\folder`. The app lists the steps, and anything in the way, before you press Start. There you can change the table folder and switch off adding to Popper. It:
+Set **Folder to look in** and the app finds the table, the maker file and a ready ROM set there and fills them in. Or
+tick what you already have and point to it: **Table File** (`.vpx`, or a ZIP, 7z or RAR holding it), **Maker File**,
+**Premade ROM file** or **Existing Table Folder**. Paths can be on a network share: in the picker, type or paste `\\nas\share\folder`. The app lists the steps, and anything in the way, before you press Start. There you can change the table folder and switch off adding to Popper. It:
 
 - uses your table folder, or makes `<Tables>\<name of the .vpx>` and copies the table into it;
 - copies the files that come with the table (`.nix`, `.ini`, `.vbs`, `.directb2s`) from the same folder or archive. A
