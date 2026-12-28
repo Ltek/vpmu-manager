@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.28.29
+
+- Chicago Gaming software comes from their help article, which has all the games: **Pulp Fiction 1.04** (was 1.02) and
+  **Cactus Canyon 1.1.7** (Lyman Sheats), which had no download before. The game pages are used if the article changes.
+- **Attack from Mars** and **Pulp Fiction** downloads are offered again: their version was written another way than VPMU's.
+
 ## v2026.12.27.28
 
 - **Browse** for a maker download replaces the file; it added a second one, which VPMU's builder refuses. Several files

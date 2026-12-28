@@ -17,6 +17,12 @@ SPOOKY = "https://www.spookypinball.com/game-support/"
 CHICAGO = "https://www.chicago-gaming.com/coinop/{}/update"
 CHICAGO_GAMES = {"pulp-fiction": "Pulp Fiction", "cactus-canyon": "Cactus Canyon", "medieval-madness": "Medieval Madness",
                  "attack-from-mars": "Attack From Mars", "monster-bash": "Monster Bash"}
+# Chicago Gaming's help article: every game's software in one place, with newer files than the pages above
+CHICAGO_ALL = ("https://chicagogamingcompany.freshdesk.com/support/solutions/articles/"
+               "12000108289-how-do-i-update-my-game-with-the-current-code-")
+# as the article names a game -> the game. "Cactus Canyon Remake" is the original code, which VPMU cannot build.
+CHICAGO_ARTICLE = {"Attack from Mars": "attack-from-mars", "Pulp Fiction": "pulp-fiction", "Medieval Madness": "medieval-madness",
+                   "Monster Bash": "monster-bash", "Lyman Sheats": "cactus-canyon"}
 BOF_LAB = "https://shop.kollectfun.com/labyrinth-code-update/"
 BOF_ALL = "https://shop.kollectfun.com/code-update/"
 SPOOKY_GAMES = {"beetlejuice": "Beetlejuice", "evil_dead": "Evil Dead", "halloween": "Halloween",
@@ -105,6 +111,23 @@ def parse_chicago(page: str, slug: str) -> list[dict[str, Any]]:
              "url": urljoin(page_url, link.group(1)) if link else "", "page": page_url}]
 
 
+def parse_chicago_all(page: str) -> list[dict[str, Any]]:
+    """The "download the .img files" list of the article: name, version, file type and size, then the link."""
+    text = re.sub(r'<a\b[^>]*?href="([^"]+)"[^>]*>', r" [\1] ", page)
+    text = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", text)).split())
+    out = []
+    for shown, slug in CHICAGO_ARTICLE.items():
+        m = re.search(re.escape(shown) + r" v(\d+(?:\.\d+)+) \.(?:7z|zip), [\d.]+ [GM]B \[(https://[^\]]+)\]", text)
+        if not m or not m.group(2).startswith(("https://drive.usercontent.google.com/", "https://www.chicago-gaming.com/")):
+            continue
+        version = m.group(1)
+        if slug == "pulp-fiction":  # Chicago Gaming writes 1.0.4 for the code VPMU calls 1.04
+            version = re.sub(r"^(\d+)\.0\.(\d)$", r"\1.0\2", version)
+        out.append({"maker": "Chicago Gaming", "name": CHICAGO_GAMES[slug], "edition": "", "version": version,
+                    "url": m.group(2), "page": CHICAGO_ALL})
+    return out
+
+
 def parse_bof_labyrinth(page: str) -> list[dict[str, Any]]:
     version = re.search(r"Version:\s*(\d{4}\.\d\d\.\d\d)", re.sub(r"<[^>]+>", " ", page))
     link = re.search(r'href="(https://www\.dropbox\.com/[^"]+BOF_LAB[^"]+)"', page)
@@ -134,10 +157,17 @@ def read_all(fetch: Callable[[str], str]) -> tuple[list[dict[str, Any]], list[st
     jobs.append(("Pedretti", TOTAN, parse_totan))
     jobs += [("Dutch Pinball " + DUTCH_GAMES[s], DUTCH.format(s), lambda p, s=s: parse_dutch(p, s)) for s in DUTCH_GAMES]
     jobs += [("Pinball Brothers " + PB_GAMES[f], PB.format(f), lambda p, f=f: parse_pb(p, f)) for f in PB_GAMES]
-    jobs += [("Chicago Gaming " + CHICAGO_GAMES[s], CHICAGO.format(s), lambda p, s=s: parse_chicago(p, s))
-             for s in CHICAGO_GAMES]
     entries: list[dict[str, Any]] = []
     failed: list[str] = []
+    try:
+        entries += parse_chicago_all(fetch(CHICAGO_ALL))
+        if not entries:
+            failed.append(f"Chicago Gaming: nothing found on {CHICAGO_ALL} (the page may have changed)")
+    except Exception as exc:  # noqa: BLE001 - the game pages below stand in
+        failed.append(f"Chicago Gaming: could not be read ({exc})")
+    have = {e["name"] for e in entries}
+    jobs += [("Chicago Gaming " + CHICAGO_GAMES[s], CHICAGO.format(s), lambda p, s=s: parse_chicago(p, s))
+             for s in CHICAGO_GAMES if CHICAGO_GAMES[s] not in have]
     for label, url, parse in jobs:
         try:
             found = parse(fetch(url))

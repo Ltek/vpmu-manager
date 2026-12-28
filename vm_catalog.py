@@ -129,6 +129,10 @@ def build(supported: list[dict[str, Any]], makers: list[dict[str, Any]],
         if r["edition"] == "Premium" and le and le["support"] and r["url"] and r["url"] == le["url"]:
             r["note"] = f"Same software as {le['name']} LE"
         r["page"] = r["page"] or (pages or {}).get(r["maker"], "")
+        # a maker's "1.0.0" is VPMU's "1.0": spelled VPMU's way, so the download is offered for that set
+        same = [s["version"] for s in r["sets"] if r["maker_version"] and _same(s["version"], r["maker_version"])]
+        if same:
+            r["maker_version"] = same[0]
         r["sets"].sort(key=lambda s: _vkey(s["version"]))
         r["vpmu_version"] = r["sets"][-1]["version"] if r["sets"] else ""
     return sorted(rows.values(), key=lambda r: (key(r["name"]), r["edition"]))
@@ -136,6 +140,15 @@ def build(supported: list[dict[str, Any]], makers: list[dict[str, Any]],
 
 def _vkey(v: str) -> tuple[int, ...]:
     return tuple(int(n) for n in re.findall(r"\d+", v or "")) or (0,)
+
+
+def _same(a: str, b: str) -> bool:
+    """The same version but for trailing ".0"s."""
+    x, y = list(_vkey(a)), list(_vkey(b))
+    for v in (x, y):
+        while len(v) > 1 and not v[-1]:
+            v.pop()
+    return x == y
 
 
 def _take(row: dict[str, Any], m: dict[str, Any]) -> None:

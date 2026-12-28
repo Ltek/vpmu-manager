@@ -200,6 +200,23 @@ class Catalog(unittest.TestCase):
         self.assertEqual(chicago["version"], "3.0.0")
         self.assertEqual(chicago["url"], "https://www.chicago-gaming.com/coinop/medieval-madness/update/latest")
         self.assertEqual(makers.parse_chicago("", "cactus-canyon")[0]["url"], "")
+        article = ('Attack from Mars <b>v1.0.0</b> .7z, 1.7 GB <a x="1" href="https://www.chicago-gaming.com/coinop/attack-from-mars/update/latest">Download</a>'
+                   ' Pulp Fiction v1.0.4 .zip, 3.0 GB <a href="https://drive.usercontent.google.com/download?id=p&amp;export=download">Download</a>'
+                   ' Cactus Canyon Remake v1.0.1 .7z, 1.4 GB <a href="https://drive.usercontent.google.com/download?id=o">Download</a>'
+                   ' Lyman Sheats v1.1.7 .zip, 0.5 GB <a href="https://drive.usercontent.google.com/download?id=l">Download</a>'
+                   ' Monster Bash v9.9.9 .7z, 2.0 GB <a href="https://evil.example/x.7z">Download</a>')
+        got = {e["name"]: e for e in makers.parse_chicago_all(article)}
+        self.assertEqual({n: e["version"] for n, e in got.items()}, {"Attack From Mars": "1.0.0", "Pulp Fiction": "1.04", "Cactus Canyon": "1.1.7"})
+        self.assertTrue(got["Pulp Fiction"]["url"].endswith("id=p&export=download"))
+        asked = []
+        makers.read_all(lambda u: asked.append(u) or (article if u == makers.CHICAGO_ALL else ""))
+        self.assertEqual([u.split("/")[-2] for u in asked if "/coinop/" in u], ["medieval-madness", "monster-bash"])  # the rest came from the article
+        rows = catalog.build(SUPPORTED, list(got.values()))
+        self.assertEqual([row(rows, n)["maker_version"] for n in ("Attack From Mars", "Pulp Fiction", "Cactus Canyon")], ["1.0", "1.04", "1.1.7"])
+        head = mock.MagicMock()
+        head.__enter__.return_value.headers = {"Content-Disposition": 'attachment; filename="Lyman_Sheats_1.1.7.zip"'}
+        with mock.patch("urllib.request.urlopen", return_value=head):
+            self.assertEqual(common.final_name(got["Cactus Canyon"]["url"]), "CactusCanyon_Lyman_Sheats_1.1.7.zip")
         bof = makers.parse_bof_labyrinth('<p>Version: 2026.01.30</p><a href="https://www.dropbox.com/scl/x/BOF_LAB_1.zip?a=1&#038;dl=0">')[0]
         self.assertTrue(bof["url"].endswith("a=1&dl=1"))
         entries, failed = makers.read_all(mock.Mock(side_effect=OSError("offline")))
