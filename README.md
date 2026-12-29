@@ -29,6 +29,10 @@ A companion to [VPMU](https://github.com/VPMUnleashed/vpmu), the
 - 📦 **Install a new table** from what you downloaded, or point to one folder and let the app find the files
 - ⬇️ **Maker downloads** fetched for you where the maker gives a direct link
 - 🩹 **Table patches** (`.dif`) applied, and ZIPs cut into parts joined
+- 📰 **What's new**: what changed for your tables, which games VPMU added, and downloads you have that are ready to add
+- ⏫ **Update all** outdated tables in one go
+- 🏆 **Score backups**: each game's scores and settings, saved before an install or update, and put back on request
+- 💽 **Disk space**: what the ROM sets take, with duplicates shared and old unused versions removed
 - 🖥️ **Screen files** (`.nix`, `.ini`) written so the game's screen shows on the DMD screen
 - 🕹️ **PinUP Popper**: the VPX 10.9 emulator added or repaired, and new tables added to it
 - 🔧 **Fix script** for a table that still starts VPMU the old way, with Undo
@@ -43,6 +47,7 @@ A companion to [VPMU](https://github.com/VPMUnleashed/vpmu), the
 
 - [Screenshots](#-screenshots)
 - [Quick install](#-quick-install-5-minutes)
+- [What's new](#-whats-new)
 - [Tables](#-tables)
 - [Install a new table](#-install-a-new-table)
 - [Setup & Maintenance](#%EF%B8%8F-setup--maintenance)
@@ -75,6 +80,12 @@ The screenshots show a made-up vPin.
       <a href="screenshots/setup.png"><img src="screenshots/setup.png" width="100%" alt="Setup and Maintenance: each part with its state"></a><br><sub>Setup &amp; Maintenance: each part with its state</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="screenshots/whats-new.png"><img src="screenshots/whats-new.png" width="100%" alt="What's new: changes, updates and games ready to add"></a><br><sub>What's new: changes, updates and games ready to add</sub>
+    </td>
+    <td width="50%" valign="top"></td>
+  </tr>
 </table>
 
 ---
@@ -89,6 +100,23 @@ The screenshots show a made-up vPin.
 That is all. The app searches every drive for VPX 10.9 (default and Unified layouts, `-PrefPath` and `-Ini` settings),
 installs the latest VPMU for each settings folder and turns it on in every settings file. The first search of large
 drives takes a few minutes. An old copy of VPX 10.9 with its own settings folder gets VPMU too.
+
+---
+
+## 📰 What's new
+
+After **Check again**, this tab lists what changed since you last pressed **Mark as seen**:
+
+- tables that stopped being **Ready**, for example after a VPMU update
+- your games with a newer version in VPMU, or newer software from the maker
+- games and versions VPMU added or dropped, and the new release's notes that mention your games
+
+**Update all** lists every installed table with a newer set in VPMU. Each uses a file from the folder you last looked in,
+else the maker's direct download; a game that has neither says why. A table whose script asks for the old version is
+changed to use the new one (with Undo).
+
+**Ready to add** lists games you have not set up whose ROM set or maker download is already in your download folder or
+the folder you last looked in.
 
 ---
 
@@ -152,10 +180,14 @@ The app installs VPMU tables only: the table's script has to name a ROM set VPMU
 
 Each section shows its state while closed.
 
-- **VPMU**: version, release notes, new games and repair.
+- **VPMU**: version, release notes and repair.
 - **Visual Pinball X 10.9**: every install found, with its settings folders and files.
 - **PinUP Popper**: adds or repairs the "Visual Pinball X 10.9" emulator and launch scripts, after a database backup.
 - **VPMU's checks**, with fixes.
+- **Disk space**: each VPMU ROM set with its size. A second copy of a set on the same drive can share one copy, and an
+  old version that no table asks for can be deleted.
+- **Score backups**: back up every game at once. A game's backups are restored from its row on **Tables**. The app also
+  backs up an installed game before it installs or updates it.
 - **Folders and options**: where downloads go, where new table folders are made, and more folders to look for tables in.
 - **Report and history**, for troubleshooting.
 
@@ -177,6 +209,7 @@ updates when the app starts" (off by default).
 |---|---|---|
 | `downloads` | Maker software and VPMU's setup (you can point maker downloads elsewhere) | Yes, any time |
 | `roms` | ROM sets built before you had the table | Only once they are in a table folder |
+| `score-backups` | Backups of scores and settings | No |
 | `data` | Settings, Do Not Track, notes, history, logs | No |
 
 ---

@@ -20,11 +20,14 @@ from typing import Any, Callable
 import vm_archive as archive
 import vm_catalog as catalog
 import vm_common as common
+import vm_disk as disk
 import vm_install as installer
 import vm_layouts as layouts
 import vm_lookin as lookin
 import vm_makers as makers
+import vm_news as news
 import vm_popper as popper
+import vm_scores as scores
 import vm_scriptfix as scriptfix
 import vm_selfupdate as selfupdate
 import vm_tables as tables
@@ -165,12 +168,7 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
 
     st.progress("Reading what VPMU supports")
     supported = vpmu.supported(version if online else "") + catalog.SPIKE1
-    known = common.load_json("known.json", {})
-    names = [s["set"] for s in supported if s["maker"] != "Stern SPIKE 1"]  # VPMU's own, for "new in VPMU"
-    if known and set(names) - set(known.get("sets", [])):
-        known["new"] = [s["title"] for s in supported if s["set"] not in known["sets"]]
-    common.save_json("known.json", {"sets": names, "new": known.get("new", [])})
-    data["new_games"] = known.get("new", [])
+    data["supported"] = [{"set": s["set"], "title": s["title"]} for s in supported]
 
     cached = common.load_json("makers.json", {})
     entries, failed = cached.get("entries", []), st.data.get("maker_problems", [])
@@ -200,10 +198,117 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
             data["emulators"].append(popper.emulator_status(db, popper.layout_for(inst, tables_folder(inst, data))))
     data["rows"] = catalog.build(supported, entries, makers.PAGES)
     st.data = data
+    rows = audited(st)
+    data["ready_to_add"] = lookin.ready(search_folders(), rows)
     common.save_json("last-check.json", data)
+    if not common.load_json("seen.json", {}):  # the first look is what "new" is measured from
+        common.save_json("seen.json", current(st, rows))
     if blocked:
         raise common.Blocked(blocked)
     return done
+
+
+def search_folders() -> list[str]:
+    """Where files for a new table usually are: the folder last looked in, the downloads, and sets built early."""
+    try:
+        looked = json.loads(common.load_json("ui.json", {}).get("vpmu-lookin", '""'))
+    except (ValueError, TypeError):
+        looked = ""
+    return [str(looked or ""), str(installer.download_folder()), str(common.ROMS)]
+
+
+def current(st: State, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    return news.snapshot(rows, st.data.get("supported", []), st.data.get("vpmu", {}).get("latest", ""))
+
+
+def whats_new(st: State, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    v = st.data.get("vpmu", {})
+    return news.news(common.load_json("seen.json", {}), rows, st.data.get("supported", []), v.get("latest", ""), v.get("notes", ""))
+
+
+def game_of(st: State, mark_id: str) -> dict[str, Any]:
+    x = next((x for x in news.flat(audited(st)) if x["mark_id"] == mark_id), None)
+    if x is None:
+        raise ValueError("That table is not in the list any more; press Check again.")
+    return x
+
+
+def shared(st: State) -> tuple[Path | None, Path | None]:
+    return installer.shared_folders((primary(st) or {}).get("inis", []))
+
+
+def back_up(st: State, mark_id: str, why: str = "backup") -> str:
+    x = game_of(st, mark_id)
+    made = scores.backup(mark_id, x["tables"], shared(st), [s["set"] for s in x["sets"]], why)
+    if made is None:
+        return f"{x['label']} has saved no scores or settings yet."
+    said = f"Backed up the scores and settings of {x['label']} to {made}"
+    common.log(said)
+    return said
+
+
+def back_up_all(st: State) -> str:
+    done = 0
+    for x in news.flat(audited(st)):
+        if news.owned(x) and x.get("sets"):
+            st.progress(f"Backing up {x['label']}")
+            done += bool(scores.backup(x["mark_id"], x["tables"], shared(st), [s["set"] for s in x["sets"]]))
+    said = f"Backed up the scores and settings of {done} game(s) to {scores.BACKUPS}."
+    common.log(said)
+    return said
+
+
+def disk_report(st: State) -> dict[str, Any]:
+    games = [x for x in news.flat(audited(st)) if x.get("sets")]
+    asked: set[str] = set()
+    for t in st.data.get("tables", []):
+        asked.update(t["sets"])
+        if t.get("fix"):  # undoing its script fix brings the older version back, so keep them all
+            asked.update(s["set"] for g in games if set(t["sets"]) & {x["set"] for x in g["sets"]} for s in g["sets"])
+    return disk.report(roms_folders(st), games, asked)
+
+
+def update_wants(st: State) -> list[dict[str, Any]]:
+    """Every installed table with a newer set in VPMU, with what installing it would take: a file already in the
+    folder last looked in, else the maker's download."""
+    out = []
+    rows = audited(st)
+    for x in news.flat(rows):
+        if "update" not in x["flags"] or {"dnt", "hidden"} & set(x["flags"]):
+            continue
+        newest = x["sets"][-1]
+        for folder in list(dict.fromkeys(str(Path(t).parent) for t in x["tables"])):
+            want = {"game": x["mark_id"], "folder": folder, "newest": "yes", "anyway": "yes"}
+            looked = search_folders()[0]
+            if looked and Path(looked).is_dir():
+                pick = lookin.scan(looked, x["mark_id"], rows)["pick"]
+                if pick["rom"] and Path(pick["rom"]).stem.lower() == newest["set"]:
+                    want["rom"] = pick["rom"]
+                elif pick["software"]:
+                    want["software"] = pick["software"]
+            plan = make_plan(st, want)
+            got = next((s["version"] for s in x["sets"] if s["set"] == plan.get("set")), "")
+            why = list(plan["problems"])
+            if plan["ok"] and common.version_key(got) <= common.version_key(x["your_version"]):
+                why = [f"No file or download for {newest['version']} was found."]
+            out.append({"id": x["mark_id"], "name": x["label"], "folder": folder, "from": x["your_version"],
+                        "to": got or newest["version"], "ok": plan["ok"] and not why, "why": " ".join(why),
+                        "steps": plan["steps"], "want": want})
+    return out
+
+
+def update_all(st: State, chosen: list[str]) -> str:
+    said = []
+    for u in [u for u in update_wants(st) if u["ok"] and u["id"] + "|" + u["folder"] in chosen]:
+        if st.cancel.is_set():
+            break
+        try:
+            install_table(st, u["want"])
+            said.append(f"{u['name']}: updated to {u['to']}")
+        except (common.Blocked, OSError) as exc:
+            said.append(f"{u['name']}: {exc}")
+            common.log(said[-1])
+    return "; ".join(said) or "Nothing was ticked that can be updated."
 
 
 def look_at_screens(data: dict[str, Any], supported: list[dict[str, Any]], db: Path | None,
@@ -347,6 +452,10 @@ def install_table(st: State, want: dict[str, Any]) -> str:
     for k in ("folder", "vpx", "rom", "software"):
         for p in str(want.get(k) or "").split(";"):
             installer.remember_place(p)
+    game = next((x for x in news.flat(audited(st)) if x["mark_id"] == plan.get("game_id")), None)
+    if plan.get("ok") and game and news.owned(game):  # before anything of an installed game is changed
+        st.progress("Backing up scores and settings")
+        back_up(st, game["mark_id"], "before-install")
     said = installer.run(plan, str(want.get("key") or ""), st.progress, st.cancel, primary(st), db,
                        set(st.data.get("popper_games") or []), vpx_dir,
                        lambda table, name: write_screens(st, table, [name]), roms_folders(st))
@@ -445,12 +554,22 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         return {}
     if path == "/api/state":
         st.last_ping = time.time()
-        d = {k: v for k, v in st.data.items() if k not in ("rows", "tables", "sets", "popper_games")}
+        d = {k: v for k, v in st.data.items() if k not in ("rows", "tables", "sets", "popper_games", "supported")}
         with st.lock:
             job = dict(st.job)
-        return {"job": job, "data": d, "rows": audited(st), "history": common.load_json("history.json", [])[-100:],
+        rows = audited(st)
+        return {"job": job, "data": d, "rows": rows, "news": whats_new(st, rows), "history": common.load_json("history.json", [])[-100:],
                 "settings": common.settings(), "version": VERSION, "tables_root": tables_root(st),
                 "download_folder": str(installer.download_folder())}
+    if path == "/api/seen":
+        common.save_json("seen.json", current(st, audited(st)))
+        return {}
+    if path == "/api/update-plan":
+        return {"updates": [{k: v for k, v in u.items() if k != "want"} for u in update_wants(st)]}
+    if path == "/api/disk":
+        return disk_report(st)
+    if path == "/api/scores":
+        return {"backups": scores.listing(str(body.get("id") or ""))}
     if path == "/api/report":
         return {"text": report_text(st)}
     if path == "/api/play":
@@ -510,6 +629,30 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         started = st.start("Undoing the script fix" if undo else "Fixing the table's script", lambda: fix_script(st, table, undo))
     elif path == "/api/copy-rom":
         started = st.start("Copying the ROM set", lambda: copy_rom(st, text["id"]))
+    elif path == "/api/update-all":
+        chosen = [str(c) for c in body.get("chosen") or []]
+        started = st.start("Updating", lambda: update_all(st, chosen))
+    elif path == "/api/disk-change":
+        what, file = text["what"], str(body.get("path") or "")
+
+        def change() -> str:
+            said = (disk.link if what == "link" else disk.delete)(file, disk_report(st))
+            common.log(said)
+            check(st, install=False)
+            return said
+        started = st.start("Freeing disk space", change)
+    elif path == "/api/scores-backup":
+        started = st.start("Backing up scores", lambda: back_up(st, text["id"]))
+    elif path == "/api/scores-backup-all":
+        started = st.start("Backing up scores", lambda: back_up_all(st))
+    elif path == "/api/scores-restore":
+        name = str(body.get("file") or "")
+
+        def bring_back() -> str:
+            said = scores.restore(text["id"], name, game_of(st, text["id"])["tables"], shared(st))
+            common.log(said)
+            return said
+        started = st.start("Restoring scores", bring_back)
     elif path == "/api/emulator":
         started = st.start("Adding the Popper emulator", lambda: add_emulator(st, text["install"]))
     elif path == "/api/setting":

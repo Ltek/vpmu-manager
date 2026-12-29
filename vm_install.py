@@ -302,12 +302,14 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         elif wanted and rom_set != wanted and not anyway:
             problems.append(f"The table asks for {wanted} ({versions[wanted]}), and this set is {rom_set} ({versions[rom_set]}). "
                             f"Tick \"{ANYWAY}\" to use it.")
-    elif folder is not None and wanted and find_set(wanted, [folder / "pinmame" / "roms"]):
+    elif folder is not None and wanted and find_set(wanted, [folder / "pinmame" / "roms"]) and not want.get("newest"):
         rom_set = wanted
     else:
         rom_set = wanted
         if software:
             build = software
+            if want.get("newest"):  # an update: the file is for the newest set, whatever the script asks for now
+                rom_set = max(versions, key=lambda s: common.version_key(versions[s]))
         else:
             url, latest = row.get("url", "") if item is row else "", row.get("maker_version", "")
             target = versions[wanted] if wanted else latest

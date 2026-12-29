@@ -81,6 +81,7 @@ const store = {getItem: k => PREFS[k] ?? null, setItem: (k, v) => { PREFS[k] = S
 const pref=(k,d)=>{try{return JSON.parse(store.getItem(k))??d}catch(e){return d}};
 let mk=pref('vpmu-makers',{});
 let S=null,tab=pref('vpmu-tab','setup'),open=null,search=pref('vpmu-search',''),last='',expanded=new Set(pref('vpmu-mods',[])),W=null,F=null;
+let UPD=null,DISK=null,BK={};  // loaded when asked for: updates, disk space, score backups
 let wdirs=pref('vpmu-install-dirs',{});  // the folder each of the installer's Browse buttons last picked from
 let on=Object.assign(Object.fromEntries(CHIPS.map(c=>[c[0],!!c[2]])),pref('vpmu-chips',{}));
 let folds=pref('vpmu-folds',{});
@@ -111,11 +112,10 @@ function setupView(d){
  // VPMU
  const current=v.installed&&v.installed===v.latest;
  const s1=section('vpmu','VPMU',v.blocked?'bad':current?'done':'todo',
-  v.installed?`${esc(v.installed)} installed${current?', the latest':` &middot; latest is ${esc(v.latest||'unknown')}`}${(d.new_games||[]).length?` &middot; ${plural(d.new_games.length,'new game')}`:''}`:`not installed &middot; latest is ${esc(v.latest||'unknown')}`,
+  v.installed?`${esc(v.installed)} installed${current?', the latest':` &middot; latest is ${esc(v.latest||'unknown')}`}`:`not installed &middot; latest is ${esc(v.latest||'unknown')}`,
   `<p>Latest release: <b>${esc(v.latest||'unknown')}</b> ${esc(v.published||'')}. Last checked online: ${esc(d.online_when||'never')}. <b>Check again</b> at the top installs a newer VPMU and reads the makers' pages.</p>
   <p><label><input type="checkbox" data-flag="check_at_start" ${S.settings.check_at_start?'checked':''}> Check for updates when the app starts (VPMU Manager, VPMU and the makers' versions; needs internet)</label></p>
   <p><button data-act="repair">Install again (repair)</button></p>
-  ${(d.new_games||[]).length?`<p><b>New in VPMU:</b><br>${d.new_games.map(esc).join('<br>')}</p>`:''}
   ${v.notes?`<details class="fold"><summary>Release notes</summary><pre>${esc(v.notes)}</pre></details>`:''}`);
  // Visual Pinball X
  const settings=targets.length,onIn=targets.filter(t=>t.version&&!(t.off||[]).length).length,noIni=installs.filter(i=>!i.targets.length).length;
@@ -160,7 +160,32 @@ function setupView(d){
  const s6=section('help','Report and history','',`${problems.length?plural(problems.length,'page')+' not read &middot; ':''}${hist.length?'last: '+esc(hist[0].when):'nothing yet'}`,
   `<p><button data-report="save">Save report</button> <button data-report="copy">Copy report</button></p>
   ${problems.length?`<h3>Not read</h3><p>${problems.map(esc).join('<br>')}</p>`:''}<h3>History</h3>${hist.map(h=>`<div class="small"><span class="muted">${esc(h.when)}</span> ${esc(h.text)}</div>`).join('')||'Nothing yet.'}`);
- return s1+s2+s3+s4+s5+s6;
+ const s7=section('disk','Disk space','',DISK?`${gb(DISK.total)} of ROM sets`:'ROM sets, duplicates and old versions',
+  `<p><button data-disk="show">${DISK?'Show again':'Show'}</button></p>${DISK?diskView():''}`);
+ const s8=section('scores','Score backups','','each game\'s scores and settings; also saved before an install or update',
+  `<p><button data-scoresall="1">Back up every game now</button></p><p class="muted small">Restore a game's backup from its row on Tables.</p>`);
+ return s1+s2+s3+s4+s7+s8+s5+s6;
+}
+const gb=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':Math.round(n/1e6)+' MB';
+function diskView(){
+ if(!DISK.games.length)return '<p>No VPMU ROM sets were found.</p>';
+ return `<table><tr><th>Game</th><th>Set</th><th>Size</th><th>Where</th><th></th></tr>${DISK.games.map(g=>g.files.map((f,i)=>`<tr><td>${i?'':`<b>${esc(g.name)}</b>`}</td><td><code>${esc(f.set)}</code> ${esc(f.version)}${f.old?' <span class="stchip st-todo">Old, unused</span>':''}</td>
+  <td style="white-space:nowrap">${gb(f.size)}${f.linked?' <span class="stchip st-idle">shared</span>':''}</td><td class="small">${esc(f.path)}</td>
+  <td>${f.twin?`<button class="small-btn" data-diskfix="link" data-path="${esc(f.path)}">Share one copy</button> `:''}${f.old?`<button class="small-btn" data-diskfix="delete" data-path="${esc(f.path)}">Delete</button>`:''}</td></tr>`).join('')).join('')}</table>`;
+}
+// ---------- what's new, updates and games ready to add
+function newsView(){
+ const list=S.news||[],ready=S.data.ready_to_add||[];
+ const news=list.length?list.map(s=>`<h3>${esc(s.title)}</h3><ul class="plan">${s.items.map(i=>`<li>${esc(i.text)}${i.id?` <button class="small-btn" data-goto="${esc(i.id)}">Show</button>`:''}</li>`).join('')}</ul>`).join('')+'<p><button class="primary" data-seen="1">Mark as seen</button></p>'
+  :'<p class="muted">Nothing new since you last marked it as seen. <b>Check again</b> at the top reads VPMU and the makers\' pages.</p>';
+ const upd=UPD===null?'':!UPD.length?'<p class="ok-t">Every installed table has the newest set VPMU supports.</p>'
+  :`<table><tr><th></th><th>Table</th><th>Yours</th><th>New</th><th></th></tr>${UPD.map(u=>`<tr><td><input type="checkbox" data-upd="${esc(u.id+'|'+u.folder)}" ${u.ok?'checked':'disabled'}></td><td>${esc(u.name)}<div class="muted small">${esc(u.folder)}</div></td><td>${esc(u.from)}</td><td>${esc(u.to)}</td>
+   <td class="small">${u.ok?`<details class="fold"><summary>Steps</summary><ol class="plan">${u.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol></details>`:`<span class="warn-t">${esc(u.why)}</span>`}</td></tr>`).join('')}</table>
+   <p><button class="primary" data-updrun="1" ${UPD.some(u=>u.ok)?'':'disabled'}>Update the ticked tables</button></p>`;
+ return `<div class="panel">${news}</div>
+ <div class="panel" style="margin-top:12px"><h3>Update all</h3><p><button data-updload="1">Find updates</button></p>${upd}</div>
+ <div class="panel" style="margin-top:12px"><h3>Ready to add</h3>${ready.length?`<table><tr><th>Game</th><th>You already have</th><th></th></tr>${ready.map(r=>`<tr><td>${esc(r.name)}</td><td class="small">${esc(r.file)}</td><td><button class="small-btn primary" data-install="${esc(r.id)}">Install</button></td></tr>`).join('')}</table>`
+  :'<p class="muted">No download for a game you have not set up was found in your download folder or the folder you last looked in.</p>'}</div>`;
 }
 // ---------- install a new table: what do you have, then the plan, then Start
 const HAVE=[['vpx','Table File','The .vpx, or a ZIP, 7z or RAR holding it (for one in parts, the .001)',['.vpx','.zip','.7z','.rar','.001']],['software','Maker File','What you downloaded from the maker',['*']],
@@ -289,6 +314,8 @@ function detail(x){
  ${(x.misplaced||[]).length?`<button data-copyrom="${esc(x.mark_id)}">Copy the ROM set to the table's folder</button>`:''}</p>
  <p><button data-mark="${esc(x.mark_id)}" data-k="dnt" data-v="${x.flags.includes('dnt')?0:1}">${x.flags.includes('dnt')?'Track again':'Do Not Track'}</button>
  <button data-mark="${esc(x.mark_id)}" data-k="hidden" data-v="${x.flags.includes('hidden')?0:1}">${x.flags.includes('hidden')?'Unhide':'Hide'}</button></p>
+ ${x.tables.length||x.your_version?`<p><button data-scoresave="${esc(x.mark_id)}">Back up scores</button> <button data-scorelist="${esc(x.mark_id)}">Show backups</button></p>
+ ${BK[x.mark_id]?(BK[x.mark_id].length?BK[x.mark_id].map(f=>`<div class="small">${esc(f)} <button class="small-btn" data-restore="${esc(f)}" data-game="${esc(x.mark_id)}">Restore</button></div>`).join(''):'<div class="muted small">No backups yet.</div>'):''}`:''}
  <p><input type="text" class="wide" id="note" placeholder="Your note" value="${esc(x.note_text)}"> <button data-note="${esc(x.mark_id)}">Save note</button></p></td></tr>`;
 }
 const scriptButton=f=>!f?'':f.fix?` <span class="stchip st-idle">script fixed</span> <button class="small-btn" data-fixscript="${esc(f.path)}" data-undo="1">Undo script fix</button>`
@@ -327,7 +354,9 @@ function tabsHtml(){
  const all=S.rows.flatMap(r=>[r,...r.mods]),n=f=>all.filter(x=>x.flags.includes(f)&&!x.flags.includes('hidden')).length;
  const todo=n('problem')+n('update');
  const card=(id,title,cls,badge,line)=>`<button class="stepbtn ${cls}" data-tab="${id}" ${tab===id?'aria-current="page"':''}><span class="r1"><span class="t">${title}</span>${badge}</span><span class="n">${line}</span></button>`;
- return card('setup','Setup &amp; Maintenance',attention?'ischanged':'isdone',attention?'<span class="stchip st-todo">Check</span>':'<span class="stchip st-done">Done</span>',attention?plural(attention,'section')+' to look at':'Nothing needs attention')
+ const fresh=(S.news||[]).reduce((k,s)=>k+s.items.length,0);
+ return card('news','What\'s new',fresh?'ischanged':'',fresh?`<span class="stchip st-todo">${fresh}</span>`:'',fresh?'since you last looked':'nothing new')
+  +card('setup','Setup &amp; Maintenance',attention?'ischanged':'isdone',attention?'<span class="stchip st-todo">Check</span>':'<span class="stchip st-done">Done</span>',attention?plural(attention,'section')+' to look at':'Nothing needs attention')
   +card('tables','Tables',todo?'ischanged':'',todo?`<span class="stchip st-todo">${todo}</span>`:'',`${n('ready')} ready &middot; ${n('needs_rom')+n('needs_table')} incomplete &middot; ${todo} to fix or update`);
 }
 function render(force){
@@ -335,15 +364,15 @@ function render(force){
  const j=S.job;
  $('#jobbar').innerHTML=j.running?`<span class="spin"></span><span>${esc(j.text)}</span><progress ${j.fraction>=0?`value="${j.fraction}"`:''}></progress><button class="small-btn" data-act="cancel">Cancel</button>`:'';
  $('#banner').innerHTML=j.running?'':j.error?`<div class="err">${esc(j.error)}</div>`:j.done?`<div class="ok">${esc(j.done)}</div>`:'';
- const busy=()=>document.querySelectorAll('[data-act=self-update],[data-act=check],[data-act=repair],[data-act=scan],[data-start],[data-popper],[data-copyrom],[data-screens],[data-fixscript],[data-emu],[data-fix],[data-set],[data-flag]').forEach(b=>{if(j.running)b.disabled=true});
+ const busy=()=>document.querySelectorAll('[data-act=self-update],[data-act=check],[data-act=repair],[data-act=scan],[data-start],[data-popper],[data-copyrom],[data-screens],[data-fixscript],[data-emu],[data-fix],[data-set],[data-flag],[data-updrun],[data-updload],[data-diskfix],[data-scoresave],[data-scoresall],[data-restore]').forEach(b=>{if(j.running)b.disabled=true});
  document.querySelectorAll('[data-act=check],[data-act=self-update]').forEach(b=>b.disabled=j.running);
- const sig=JSON.stringify([tab,open,S.data,S.rows,S.history,S.settings,on,mk,search,j.running,[...expanded],W]);
+ const sig=JSON.stringify([tab,open,S.data,S.rows,S.history,S.settings,S.news,UPD,DISK,BK,on,mk,search,j.running,[...expanded],W]);
  const typing=document.activeElement?.matches('#view input[type=text]:not(#search),#view input[type=password],#view select');
  if(!force&&(sig===last||typing))return;
  last=sig;
  $('#bar').innerHTML=tabsHtml();
  const focus=document.activeElement?.id==='search';
- $('#view').innerHTML=tab==='setup'?setupView(S.data):W?wizardView():tablesView();
+ $('#view').innerHTML=tab==='setup'?setupView(S.data):W?wizardView():tab==='news'?newsView():tablesView();
  wireGame();
  busy();
  if(focus&&$('#search')){const s=$('#search');s.focus();s.setSelectionRange(s.value.length,s.value.length)}
@@ -393,6 +422,20 @@ document.addEventListener('click',async e=>{
   else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([r.text],{type:'text/plain'}));a.download='vpmu-manager-report.txt';a.click();URL.revokeObjectURL(a.href)}}
  else if(d.mark){await api('/api/mark',{id:d.mark,[d.k]:d.v==='1'});refresh(true)}
  else if(d.note){await api('/api/mark',{id:d.note,note:$('#note').value});document.activeElement.blur();refresh(true)}
+ else if(d.seen){await api('/api/seen');refresh(true)}
+ else if(d.goto){tab='tables';store.setItem('vpmu-tab','"tables"');W=null;open=d.goto;const row=S.rows.find(r=>r.mark_id===d.goto||r.mods.some(m=>m.mark_id===d.goto));
+  if(row){search=row.name;mk={};on=Object.fromEntries(CHIPS.map(c=>[c[0],true]));expanded.add(row.mark_id)}render(true)}
+ else if(d.updload){t.disabled=true;t.textContent='Looking...';UPD=(await api('/api/update-plan')).updates;render(true)}
+ else if(d.updrun){const chosen=[...document.querySelectorAll('[data-upd]:checked')].map(x=>x.dataset.upd);
+  if(!chosen.length||!confirm(`Update ${plural(chosen.length,'table')}? A table whose script asks for the old version is changed to use the new one (a .vbs beside it; Undo script fix takes it back), and may not work right with it. Scores and settings are backed up first.`))return;
+  await api('/api/update-all',{chosen});UPD=null;refresh(true)}
+ else if(d.disk){DISK=await api('/api/disk');render(true)}
+ else if(d.diskfix){if(d.diskfix==='delete'&&!confirm(`Delete this ROM set for good?\n\n${d.path}\n\nNo table asks for it, and you have a newer version.`))return;
+  await api('/api/disk-change',{what:d.diskfix,path:d.path});DISK=null;refresh(true)}
+ else if(d.scoresave){await api('/api/scores-backup',{id:d.scoresave});delete BK[d.scoresave];refresh(true)}
+ else if(d.scorelist){BK[d.scorelist]=(await api('/api/scores',{id:d.scorelist})).backups;render(true)}
+ else if(d.scoresall){await api('/api/scores-backup-all');refresh(true)}
+ else if(d.restore){if(!confirm('Put these scores and settings back? What is there now is backed up first.'))return;await api('/api/scores-restore',{id:d.game,file:d.restore});BK={};refresh(true)}
  else if(d.open){open=open===d.open?null:d.open;render(true)}
 });
 document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;

@@ -142,3 +142,40 @@ def scan(folder: str, game: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
                 "software": str(makers[0]) if makers and not roms else ""}
     return {"game": chosen[0]["id"] if chosen else "", "pick": pick,
             "found": {k: [str(p) for p in newest(v)[:50]] for k, v in found.items()}}
+
+
+def ready(folders: list[str], rows: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Games not set up yet whose ROM set or maker download is already in one of the folders:
+    ``[{file, name, id}]``.  ``rows``: the audited rows."""
+    items = [(x, r) for r in rows for x in [r, *r.get("mods", [])] if x.get("sets")]
+    known = {s["set"] for x, _ in items for s in x["sets"]}
+    out: dict[str, dict[str, str]] = {}
+    seen: set[str] = set()
+    for folder in folders:
+        if not folder or not Path(folder).is_dir():
+            continue
+        for p in files_in(Path(folder)):
+            suffix = p.suffix.lower()
+            if str(p) in seen:
+                continue
+            seen.add(str(p))
+            try:
+                if suffix in (".zip", ".7z") and p.stem.lower() in known:
+                    best = [(x, r) for x, r in items if p.stem.lower() in {s["set"] for s in x["sets"]}]
+                elif suffix not in NOT_MAKER and suffix != ".vpx" and p.stat().st_size >= MAKER_MIN:
+                    score = [(_score(p, r.get("name", ""), r.get("edition", ""), [s["version"] for s in x["sets"]]), x, r)
+                             for x, r in items]
+                    top = max((n for n, _, _ in score), default=0)
+                    best = [(x, r) for n, x, r in score if n == top and top]
+                else:
+                    continue
+            except OSError:
+                continue
+            # a file of a game already set up is not news; one that could be several editions is listed once
+            if not best or any(x.get("tables") or x.get("your_version") or {"dnt", "hidden"} & set(x.get("flags", []))
+                               for x, _ in best):
+                continue
+            x, r = best[0]
+            name = r.get("name", "") + ("" if len(best) > 1 else " " + r.get("edition", ""))
+            out.setdefault(x["mark_id"], {"file": str(p), "name": name.strip(), "id": x["mark_id"]})
+    return list(out.values())

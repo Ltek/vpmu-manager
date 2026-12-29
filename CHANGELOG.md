@@ -1,5 +1,14 @@
 # Changelog
 
+## v2026.12.29.36
+
+- **What's new** tab: what changed for your tables, what VPMU added or dropped, and tables that stopped being Ready,
+  until you press **Mark as seen**.
+- **Update all** installed tables that have a newer version in VPMU.
+- **Ready to add**: games you have not set up whose files are already in your download folder or the last folder looked in.
+- **Score backups**: back up and restore each game's scores and settings; done by itself before an install or update.
+- **Disk space**: the size of each ROM set, sharing of duplicate copies, and deleting old versions no table uses.
+
 ## v2026.12.29.35
 
 - A table with no roms folder of its own no longer shows **Ready** when its ROM set is only in another table's folder.

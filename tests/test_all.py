@@ -24,11 +24,14 @@ import vm_archive as archive  # noqa: E402
 import vm_catalog as catalog  # noqa: E402
 import vm_common as common  # noqa: E402
 import vm_dif  # noqa: E402
+import vm_disk as disk  # noqa: E402
 import vm_install as installer  # noqa: E402
 import vm_layouts as layouts  # noqa: E402
 import vm_lookin as lookin  # noqa: E402
 import vm_makers as makers  # noqa: E402
+import vm_news as whatsnew  # noqa: E402
 import vm_popper as popper  # noqa: E402
+import vm_scores as scores  # noqa: E402
 import vm_scriptfix as scriptfix  # noqa: E402
 import vm_selfupdate as selfupdate  # noqa: E402
 import vm_tables as tables  # noqa: E402
@@ -993,6 +996,95 @@ class SharedRoms(unittest.TestCase):
             self.assertIn("linked", installer.put_set(download, own / "roms" / "g_100.zip", [shared / "roms"]))
             self.assertTrue(os.path.samefile(own / "roms" / "g_100.zip", shared / "roms" / "g_100.zip"))
             self.assertEqual(installer.put_set(download, own / "roms" / "g_100.zip", []), "")
+
+class News(unittest.TestCase):
+    def test_what_changed_since_seen(self):
+        def game(mid, name, vpmu_v, maker_v, flags, mine=True):
+            return {"mark_id": mid, "name": name, "edition": "LE", "vpmu_version": vpmu_v, "maker_version": maker_v,
+                    "your_version": "1.00" if mine else "", "tables": ["/T/x.vpx"] if mine else [], "flags": flags,
+                    "issues": ["The table needs the ROM set."], "sets": [{"set": mid + "_" + vpmu_v, "version": vpmu_v}], "mods": []}
+        before = [game("a", "Alpha", "1.00", "1.00", ["ready"]), game("b", "Beta", "1.00", "1.00", ["ready"])]
+        supported = [{"set": "a_1.00", "title": "Alpha 1.00"}, {"set": "b_1.00", "title": "Beta 1.00"}]
+        seen = whatsnew.snapshot(before, supported, "1.4.0")
+        self.assertEqual(whatsnew.news(seen, before, supported, "1.4.0", ""), [])
+        self.assertEqual(whatsnew.news({}, before, supported, "1.4.0", ""), [])
+        after = [game("a", "Alpha", "1.10", "1.20", ["update", "maker_newer"]), before[1], game("c", "Gamma", "1.00", "", [], False)]
+        got = whatsnew.news(seen, after, [{"set": "a_1.10", "title": "Alpha 1.10"}, {"set": "a_1.00", "title": "Alpha 1.00"},
+                                          {"set": "c_1.00", "title": "Gamma 1.00"}], "1.4.1", "- Alpha: sound fixed\n- Other")
+        said = {s["title"]: [i["text"] for i in s["items"]] for s in got}
+        self.assertEqual(said["Your tables"], ["Alpha LE: VPMU now supports 1.10 (you have 1.00)",
+                                               "Alpha LE: the maker released 1.20; VPMU does not support it yet"])
+        self.assertEqual(said["Stopped being Ready"], ["Alpha LE: The table needs the ROM set."])
+        self.assertEqual(said["New in VPMU"], ["Alpha 1.10 (you have this game)", "Gamma 1.00"])
+        self.assertEqual(said["No longer supported"], ["Beta 1.00"])
+        self.assertEqual(said["VPMU"], ["VPMU 1.4.0 is now 1.4.1", "Alpha: sound fixed"])
+
+    def test_ready_to_add(self):
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "g_100.zip").write_bytes(b"x")
+            (Path(td) / "h_100.zip").write_bytes(b"x")
+            rows = [{"mark_id": "g", "name": "Game", "edition": "", "sets": [{"set": "g_100", "version": "1.00"}], "tables": [], "flags": []},
+                    {"mark_id": "h", "name": "Have", "edition": "", "sets": [{"set": "h_100", "version": "1.00"}], "tables": ["x"], "flags": []}]
+            self.assertEqual([r["id"] for r in lookin.ready([td, td, ""], rows)], ["g"])
+
+
+class DiskAndScores(unittest.TestCase):
+    def test_duplicates_old_versions_and_what_may_be_deleted(self):
+        with tempfile.TemporaryDirectory() as td:
+            a, b = Path(td) / "a", Path(td) / "b"
+            for p, data in ((a / "g_100.zip", "old"), (a / "g_110.zip", "newer"), (b / "g_110.zip", "newer"), (a / "pinmame_rom.zip", "x")):
+                p.parent.mkdir(exist_ok=True)
+                p.write_text(data)
+            games = [{"label": "Game", "sets": [{"set": "g_100", "version": "1.00"}, {"set": "g_110", "version": "1.10"}]}]
+            found = disk.report([a, b], games, {"g_110"})
+            files = {f["path"]: f for f in found["games"][0]["files"]}
+            self.assertEqual(found["total"], 13)
+            self.assertTrue(files[str(a / "g_100.zip")]["old"])
+            with mock.patch.object(common, "vpx_running", return_value=False):
+                self.assertRaises(common.Blocked, disk.delete, str(a / "g_110.zip"), found)
+                self.assertRaises(common.Blocked, disk.delete, str(a / "pinmame_rom.zip"), found)
+                self.assertIn("freed", disk.link(str(b / "g_110.zip"), found))
+                self.assertTrue(os.path.samefile(a / "g_110.zip", b / "g_110.zip"))
+                disk.delete(str(a / "g_100.zip"), found)
+            self.assertEqual(disk.report([a, b], games, {"g_110"})["total"], 5)
+
+    def test_scores_go_back_where_they_came_from(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td) / "VPinMAME"
+            table = Path(td) / "T" / "T.vpx"
+            own = table.parent / "pinmame" / "nvram" / "g_100.nv"
+            common_one = home / "nvram" / "g_100" / "state.bin"
+            for p in (own, common_one, home / "nvram" / "other.nv"):
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("first " + p.name)
+            shared = (home, home / "nvram")
+            made = scores.backup("g|mod", [str(table)], shared, ["g_100"])
+            own.write_text("changed")
+            common_one.unlink()
+            with mock.patch.object(common, "vpx_running", return_value=False):
+                self.assertIn("2 file", scores.restore("g|mod", made.name, [str(table)], shared))
+                self.assertRaises(common.Blocked, scores.restore, "g|mod", "../x.zip", [str(table)], shared)
+                self.assertRaises(common.Blocked, scores.restore, "g|mod", made.name, [], (None, None))
+            self.assertEqual((own.read_text(), common_one.read_text()), ("first g_100.nv", "first state.bin"))
+            self.assertEqual(len(scores.listing("g|mod")), 2)  # the backup and the one taken before restoring
+            self.assertIsNone(scores.backup("none", [str(table)], shared, ["zz"]))
+
+class UpdatePlan(unittest.TestCase):
+    def test_an_update_fetches_the_newest_set_though_the_old_one_is_there(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td) / "Godzilla"
+            (folder / "pinmame" / "roms").mkdir(parents=True)
+            (folder / "pinmame" / "roms" / "godzilla_116h.zip").write_bytes(b"x")
+            (folder / "Godzilla.vpx").write_bytes(b"x")
+            (folder / "Godzilla.vbs").write_text('cGameName = "godzilla_116h"')
+            rows = [{"id": "g", "name": "Godzilla", "edition": "LE", "url": "https://example.com/g.zip", "maker_version": "1.17.0",
+                     "page": "", "mods": [], "sets": [{"set": "godzilla_116h", "version": "1.16.0"}, {"set": "godzilla_117h", "version": "1.17.0"}]}]
+            want = {"game": "g", "folder": str(folder)}
+            with mock.patch.object(installer.vpxs, "read_script", return_value='cGameName = "godzilla_116h"'):
+                self.assertEqual(installer.plan(want, rows, td, "")["set"], "godzilla_116h")
+                got = installer.plan({**want, "newest": "yes", "anyway": "yes"}, rows, td, "")
+            self.assertEqual((got["set"], got["download"], got["problems"]), ("godzilla_117h", "https://example.com/g.zip", []))
+            self.assertIn("Change the table's script to use godzilla_117h", " ".join(got["steps"]))
 
 if __name__ == "__main__":
     unittest.main()
