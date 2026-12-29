@@ -966,5 +966,33 @@ def tearDownModule():
     shutil.rmtree(TMP, ignore_errors=True)
 
 
+class SharedRoms(unittest.TestCase):
+    def test_a_table_without_its_own_folder_does_not_see_another_tables_set(self):
+        rows = [{"id": "x", "name": "Game", "maker": "Stern", "sets": [{"set": "g_100", "version": "1.00"}],
+                 "maker_version": "", "support": True, "url": "", "mods": []}]
+        tables_ = [{"path": "/T/A/A.vpx", "name": "A", "sets": ["g_100"], "old_script": False, "local": ["g_100"]},
+                   {"path": "/T/B/B.vpx", "name": "B", "sets": ["g_100"], "old_script": False, "local": None}]
+        for where, flagged in (("A", True), ("A, roms folder", False)):
+            row = tables.audit(rows, tables_, {"g_100": {"status": "Ready", "where": where}}, None, {})[0]
+            self.assertEqual(flagged, [m["table"] for m in row["misplaced"]] == ["/T/B/B.vpx"], where)
+            self.assertEqual(flagged, "ready" not in row["flags"], where)
+
+    def test_saved_scores_follow_the_table_and_a_second_copy_takes_no_space(self):
+        with tempfile.TemporaryDirectory() as td:
+            shared, own = Path(td) / "VPinMAME", Path(td) / "B" / "pinmame"
+            for p in ("roms/g_100.zip", "nvram/g_100.nv", "nvram/g_100/state.bin", "nvram/other.nv", "cfg/g_100.cfg", "alias.txt"):
+                (shared / p).parent.mkdir(parents=True, exist_ok=True)
+                (shared / p).write_text(p)
+            said = installer.carry_saved((shared, shared / "nvram"), own, ["g_100"])
+            self.assertEqual(sorted(p.relative_to(own).as_posix() for p in own.rglob("*") if p.is_file()),
+                             ["alias.txt", "cfg/g_100.cfg", "nvram/g_100.nv", "nvram/g_100/state.bin"])
+            self.assertEqual(len(said), 2)
+            (own / "roms").mkdir()
+            download = Path(td) / "g_100.zip"
+            download.write_bytes((shared / "roms" / "g_100.zip").read_bytes())
+            self.assertIn("linked", installer.put_set(download, own / "roms" / "g_100.zip", [shared / "roms"]))
+            self.assertTrue(os.path.samefile(own / "roms" / "g_100.zip", shared / "roms" / "g_100.zip"))
+            self.assertEqual(installer.put_set(download, own / "roms" / "g_100.zip", []), "")
+
 if __name__ == "__main__":
     unittest.main()

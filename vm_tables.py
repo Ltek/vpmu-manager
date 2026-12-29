@@ -58,6 +58,14 @@ def audit(rows: list[dict[str, Any]], tables: list[dict[str, Any]], sets: dict[s
 
     ``sets``: VPMU's own check, {set: {status, where}}. ``popper``: lower-case file names in Popper, or None without Popper.
     """
+    def shared(name: str) -> bool:
+        """Whether a table without its own roms folder finds the set: VPMU saw it somewhere else than a table's."""
+        have = sets.get(name, {})
+        if have.get("status") in (None, "", "Missing"):
+            return False
+        where = have.get("where", "")
+        return not where or any(p == "roms folder" or "/" in p or "\\" in p for p in where.split(", "))
+
     def one(entry: dict[str, Any], own_sets: list[dict[str, str]], support: bool, mark_id: str,
             maker_version: str) -> dict[str, Any]:
         names = [s["set"] for s in own_sets]
@@ -101,6 +109,14 @@ def audit(rows: list[dict[str, Any]], tables: list[dict[str, Any]], sets: dict[s
                         flags.append("problem")
                         misplaced.append({"table": t["path"], "set": there[0]})
                         issues.append(f"{there[0]} is not in {t['name']}'s own pinmame\\roms, the only place VPMU looks for it.")
+            for t in mine:  # without its own roms folder a table loads from the shared one only
+                wanted = [s for s in t["sets"] if s in names]
+                there = [s for s in wanted if any(h["set"] == s for h in have)]
+                if sets and there and t.get("local") is None and not any(shared(s) for s in wanted):
+                    flags.append("problem")
+                    misplaced.append({"table": t["path"], "set": there[0]})
+                    issues.append(f"{there[0]} is only in another table's folder. {t['name']} has no roms folder of its own, "
+                                  "and the shared one does not have the set.")
             if any(t["old_script"] for t in mine):
                 flags.append("old_script")
                 issues.append("Works now. The table's script starts VPMU the old way, which a future VPMU version will drop. Fix script below updates it, or get a newer version of the table.")

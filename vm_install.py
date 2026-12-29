@@ -20,6 +20,7 @@ import vm_dif
 import vm_popper as popper
 import vm_scriptfix as scriptfix
 import vm_vpmu as vpmu
+import vm_vpx
 import vm_vpx_script as vpxs
 
 Progress = Callable[[str, float], None]
@@ -73,6 +74,79 @@ def find_set(name: str, folders: list[Path]) -> Path | None:
             if p.exists():
                 return p
     return None
+
+
+def put_set(source: Path, dest: Path, others: list[Path]) -> str:
+    """Put a ROM set into a table's roms folder.  The same set already in another roms folder (same name and size) is
+    linked, so two tables with one ROM take its space once.  "" if something was already there."""
+    if dest.exists():
+        return ""
+    if source.is_file():
+        for folder in others:
+            twin = folder / source.name
+            try:
+                if twin == dest or not twin.is_file() or twin.stat().st_size != source.stat().st_size:
+                    continue
+                os.link(twin, dest)
+                return f"linked {source.name} to the one in {folder} (no extra space)"
+            except OSError:
+                continue
+    copy_new(source, dest)
+    return "copied the ROM set"
+
+
+def shared_folders(inis: list[str]) -> tuple[Path | None, Path | None]:
+    """``(PinMAME folder, NVRAM folder)`` a table without its own roms folder uses, as VPMU's plugin picks them:
+    ``[Plugin.VPMU] PinMAMEPath``, else on Windows Visual PinMAME's folder and its own NVRAM setting."""
+    for ini in inis:
+        given = vm_vpx.read_ini(Path(ini)).get("plugin.vpmu", {}).get("pinmamepath", "").strip()
+        if given:
+            return Path(given), Path(given) / "nvram"
+    try:
+        import winreg
+    except ImportError:
+        return None, None
+
+    def value(root: int, key: str, name: str) -> str:
+        try:
+            with winreg.OpenKey(root, key) as k:
+                return str(winreg.QueryValueEx(k, name)[0])
+        except OSError:
+            return ""
+
+    globals_key = r"Software\Freeware\Visual PinMame\globals"
+    dll = value(winreg.HKEY_CLASSES_ROOT, r"CLSID\{F389C8B7-144F-4C63-A2E3-246D168F9D39}\InprocServer32", "")
+    roms = value(winreg.HKEY_CURRENT_USER, globals_key, "rompath").split(";")[0].strip()
+    home = Path(dll).parent if dll else Path(roms).parent if roms else None
+    nvram = value(winreg.HKEY_CURRENT_USER, globals_key, "nvram_directory").split(";")[0].strip()
+    return home, Path(nvram) if nvram else home / "nvram" if home else None
+
+
+def carry_saved(shared: tuple[Path | None, Path | None], own: Path, sets: list[str]) -> list[str]:
+    """When a table gets its own PinMAME folder, VPMU keeps its scores and settings there from then on: copy what the
+    shared folder has for this game (all its versions).  The originals stay; nothing is written over."""
+    home, nvram = shared
+    copied = 0
+    for folder, kind in ((nvram, "nvram"), (home / "cfg" if home else None, "cfg"), (home / "hi" if home else None, "hi")):
+        if folder is None or not folder.is_dir() or folder == own / kind:
+            continue
+        for name in sets:
+            for p in sorted(folder.iterdir()):
+                if p.name.lower() != name and not p.name.lower().startswith(name + "."):
+                    continue
+                dest = own / kind / p.name
+                if dest.exists():
+                    continue
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                if p.is_dir():
+                    shutil.copytree(p, dest)
+                else:
+                    shutil.copyfile(p, dest)
+                copied += 1
+    said = [f"copied this game's saved scores and settings from {nvram.parent if nvram else home}"] if copied else []
+    if home is not None and (home / "alias.txt").is_file() and copy_new(home / "alias.txt", own / "alias.txt"):
+        said.append("copied alias.txt")
+    return said
 
 
 def copy_new(source: Path, dest: Path) -> bool:
@@ -320,7 +394,7 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
 
 def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event, target: dict[str, Any] | None,
         popper_db: Path | None, have_popper: set[str], vpx_dir: str,
-        screens: Callable[[str, str], list[str]] | None = None) -> str:
+        screens: Callable[[str, str], list[str]] | None = None, others: list[Path] | None = None) -> str:
     if not p.get("ok"):
         raise common.Blocked(" ".join(p.get("problems") or ["There is nothing to do."]))
     said: list[str] = []
@@ -382,10 +456,11 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
             said += ([f"applied {Path(p['dif']).name}"] if patched is not None else []) + placed
         roms = folder / "pinmame" / "roms"
         progress("Putting the ROM set in the table's folder", -1)
+        first = not roms.is_dir()  # until now this table used the shared folder, scores and settings included
         roms.mkdir(parents=True, exist_ok=True)
         source = Path(p["rom"]) if p["rom"] else None
         if source is not None:
-            said.append("copied the ROM set" if copy_new(source, roms / source.name) else f"{source.name} was already there and is kept")
+            said.append(put_set(source, roms / source.name, others or []) or f"{source.name} was already there and is kept")
         elif built is not None:
             for f in list(built.iterdir()):
                 dest = roms / f.name
@@ -396,6 +471,11 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
             shutil.rmtree(built, ignore_errors=True)
         if not find_set(p["set"], [roms]):
             raise common.Blocked(f"{p['set']} is not in {roms} after the copy.")
+        if first:
+            try:
+                said += carry_saved(shared_folders((target or {}).get("inis", [])), roms.parent, p["sets"])
+            except OSError as exc:
+                said.append(f"the saved scores and settings could not be copied: {exc}")
         table = folder / table_file.name if table_file is not None else None
         if table is None or not table.is_file():
             table = next(iter(sorted(folder.glob("*.vpx"), key=lambda f: f.stat().st_mtime, reverse=True)), None)

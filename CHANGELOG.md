@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.29.35
+
+- A table with no roms folder of its own no longer shows **Ready** when its ROM set is only in another table's folder.
+  The copy button gives it the set.
+- When a table gets its own `pinmame\roms` folder, the game's saved scores and settings are copied from the shared
+  folder, which VPMU no longer reads for that table.
+- A set that another roms folder on the same drive already has is linked instead of copied, so it takes no extra space.
+
 ## v2026.12.28.34
 
 - A `.nix` made for another screen size is reported and rewritten for Spooky's games too (1280x720), including one

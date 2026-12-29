@@ -135,6 +135,9 @@ It then:
 - takes your ROM set, builds it with VPMU from your maker file, or downloads from the maker first
 - for the games that also need Unity, Python or Godot, names the download and its size and asks before VPMU fetches it
 - puts the set in that folder's `pinmame\roms`, where VPMU looks for it
+- for a table that used the shared roms folder until now, copies that game's saved scores and settings along, since
+  VPMU reads them from the table's folder from then on
+- when another roms folder on the same drive already has the set, links it, so it takes no extra space
 - writes the `.nix` / `.ini` the game's screen needs on the DMD screen
 - adds the table to PinUP Popper and has VPMU check it
 

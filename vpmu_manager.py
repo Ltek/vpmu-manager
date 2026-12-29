@@ -349,7 +349,7 @@ def install_table(st: State, want: dict[str, Any]) -> str:
             installer.remember_place(p)
     said = installer.run(plan, str(want.get("key") or ""), st.progress, st.cancel, primary(st), db,
                        set(st.data.get("popper_games") or []), vpx_dir,
-                       lambda table, name: write_screens(st, table, [name]))
+                       lambda table, name: write_screens(st, table, [name]), roms_folders(st))
     if plan["folder"]:
         known = [f["path"] for f in st.data.get("folders", []) if f["kind"] == "Tables"]
         known += common.settings().get("table_folders", [])
@@ -366,19 +366,30 @@ def add_popper(st: State, mark_id: str) -> str:
     return " ".join(done) or "Already in Popper."
 
 
+def roms_folders(st: State) -> list[Path]:
+    """Every roms folder known: the shared ones and each table's own."""
+    home = installer.shared_folders((primary(st) or {}).get("inis", []))[0]
+    out = [Path(f["path"]) for f in st.data.get("folders", []) if f["kind"] == "ROMs"] + ([home / "roms"] if home else [])
+    out += [r for r in (installer.local_roms(t["path"]) for t in st.data.get("tables", [])) if r]
+    return list(dict.fromkeys(out))
+
+
 def copy_rom(st: State, mark_id: str) -> str:
     """Put a set VPMU cannot see into the table folder that needs it."""
     row = find_row(st, mark_id)
-    folders = [Path(f["path"]) for f in st.data.get("folders", []) if f["kind"] == "ROMs"]
-    folders += [r for r in (installer.local_roms(t["path"]) for t in st.data.get("tables", [])) if r]
+    folders = roms_folders(st)
+    shared = installer.shared_folders((primary(st) or {}).get("inis", []))
     done = []
     for need in row["misplaced"]:
         source = installer.find_set(need["set"], folders)
-        roms = installer.local_roms(need["table"])
-        if source is None or roms is None:
+        if source is None:
             raise common.Blocked(f"{need['set']} was not found in any roms folder.")
-        installer.copy_new(source, roms / source.name)
-        done.append(f"Copied {source.name} to {roms}.")
+        roms = Path(need["table"]).parent / "pinmame" / "roms"
+        first = not roms.is_dir()
+        roms.mkdir(parents=True, exist_ok=True)
+        how = installer.put_set(source, roms / source.name, folders) or f"{source.name} was already there and is kept"
+        said = installer.carry_saved(shared, roms.parent, [s["set"] for s in row["sets"]]) if first else []
+        done.append(f"{'; '.join([how] + said)}: {roms}.")
     for text in done:
         common.log(text)
     check(st, install=False)
