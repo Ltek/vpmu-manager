@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.30.39
+
+- **Workspace folder** on What's new: every table file, maker download and ROM file in it is matched to its game and
+  marked New, Not installed, Update, Installed or Already have. It is checked at each start and with **Refresh**, and
+  replaces **Ready to add**.
+
 ## v2026.12.30.38
 
 - Games with an encrypted update are marked **Needs key** (or **Needs 2 keys**) on Tables, before you try to install.

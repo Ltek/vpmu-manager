@@ -37,6 +37,7 @@ import vm_selfupdate as selfupdate  # noqa: E402
 import vm_tables as tables  # noqa: E402
 import vm_vpmu as vpmu  # noqa: E402
 import vm_vpx as vpx  # noqa: E402
+import vm_workspace as workspace  # noqa: E402
 import vm_vpx_script as vpxs  # noqa: E402
 import vpmu_manager as app  # noqa: E402
 
@@ -1019,14 +1020,6 @@ class News(unittest.TestCase):
         self.assertEqual(said["No longer supported"], ["Beta 1.00"])
         self.assertEqual(said["VPMU"], ["VPMU 1.4.0 is now 1.4.1", "Alpha: sound fixed"])
 
-    def test_ready_to_add(self):
-        with tempfile.TemporaryDirectory() as td:
-            (Path(td) / "g_100.zip").write_bytes(b"x")
-            (Path(td) / "h_100.zip").write_bytes(b"x")
-            rows = [{"mark_id": "g", "name": "Game", "edition": "", "sets": [{"set": "g_100", "version": "1.00"}], "tables": [], "flags": []},
-                    {"mark_id": "h", "name": "Have", "edition": "", "sets": [{"set": "h_100", "version": "1.00"}], "tables": ["x"], "flags": []}]
-            self.assertEqual([r["id"] for r in lookin.ready([td, td, ""], rows)], ["g"])
-
 
 class DiskAndScores(unittest.TestCase):
     def test_duplicates_old_versions_and_what_may_be_deleted(self):
@@ -1101,6 +1094,32 @@ class Keys(unittest.TestCase):
         for name, keys in (("dune_261117", 2), ("winchester_261112", 2), ("tank_260727b", 1), ("houdini_211025", 1),
                            ("godzilla_117h", 0), ("evildead_261030", 0)):
             self.assertEqual(installer.keys_needed(name), keys, name)
+
+class Workspace(unittest.TestCase):
+    def test_files_are_matched_and_remembered(self):
+        def game(mid, name, sets, tables_=(), flags=(), url=""):
+            return {"mark_id": mid, "name": name, "edition": "", "url": url, "tables": list(tables_), "flags": list(flags),
+                    "your_version": "", "sets": [{"set": s, "version": "1.00"} for s in sets], "mods": []}
+        rows = [game("g", "Godzilla", ["godzilla_100"], ["/T/g.vpx"], ["update"]), game("h", "Houdini", ["houdini_211025"]),
+                game("t", "Galactic Tank Force", ["tank_100"], url="https://x/tank-gamecode_26.07.27B.pkg")]
+        known = {"godzilla_100", "houdini_211025", "tank_100"}
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(lookin, "MAKER_MIN", 1):
+            for name in ("godzilla_100.zip", "houdini-gamecode_21.10.25.pkg", "tank-gamecode_26.07.27B.pkg", "mystery.bin", "notes.txt"):
+                (Path(td) / name).write_bytes(name.encode())
+            (common.DATA / workspace.STORE).unlink(missing_ok=True)
+            def look(have=frozenset()):
+                return {f["name"]: f for f in workspace.view(workspace.scan([td, td], known), rows, [], set(have))}
+            got = look()
+            self.assertEqual({n: (f["game"], f["state"], f["new"]) for n, f in got.items()}, {
+                "godzilla_100.zip": ("g", "update", True), "houdini-gamecode_21.10.25.pkg": ("h", "new_game", True),
+                "tank-gamecode_26.07.27B.pkg": ("t", "new_game", True), "mystery.bin": ("", "unknown", True)})
+            workspace.used([str(Path(td) / "houdini-gamecode_21.10.25.pkg")], "h")
+            workspace.mark_seen(workspace.scan([td], known))
+            (Path(td) / "later.bin").write_bytes(b"later one")
+            got = look({"godzilla_100"})
+            self.assertEqual(got["houdini-gamecode_21.10.25.pkg"]["state"], "installed")
+            self.assertEqual(got["godzilla_100.zip"]["state"], "have")
+            self.assertEqual([n for n, f in got.items() if f["new"]], ["later.bin"])
 
 if __name__ == "__main__":
     unittest.main()

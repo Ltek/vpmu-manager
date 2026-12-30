@@ -33,6 +33,7 @@ import vm_selfupdate as selfupdate
 import vm_tables as tables
 import vm_vpmu as vpmu
 import vm_vpx as vpx
+import vm_workspace as workspace
 from vm_version import VERSION
 
 PAGE = common.APP_DIR / "page.html"
@@ -199,7 +200,8 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     data["rows"] = catalog.build(supported, entries, makers.PAGES)
     st.data = data
     rows = audited(st)
-    data["ready_to_add"] = lookin.ready(search_folders(), rows)
+    st.progress("Looking in your workspace folder")
+    data["files"] = workspace.scan(search_folders(), {s["set"] for s in supported})
     common.save_json("last-check.json", data)
     if not common.load_json("seen.json", {}):  # the first look is what "new" is measured from
         common.save_json("seen.json", current(st, rows))
@@ -209,12 +211,24 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
 
 
 def search_folders() -> list[str]:
-    """Where files for a new table usually are: the folder last looked in, the downloads, and sets built early."""
-    try:
-        looked = json.loads(common.load_json("ui.json", {}).get("vpmu-lookin", '""'))
-    except (ValueError, TypeError):
-        looked = ""
-    return [str(looked or ""), str(installer.download_folder()), str(common.ROMS)]
+    """Where the user's files are: the workspace folder, then the app's downloads and sets built before their table."""
+    return [common.settings().get("workspace", ""), str(installer.download_folder()), str(common.ROMS)]
+
+
+def rescan_files(st: State) -> str:
+    st.progress("Looking in your workspace folder")
+    st.data["files"] = workspace.scan(search_folders(), {s["set"] for s in st.data.get("supported", [])})
+    common.save_json("last-check.json", st.data)
+    return ""
+
+
+def files_view(st: State, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    tables_ = st.data.get("tables", [])
+    have = {name for name, info in st.data.get("sets", {}).items() if info.get("status") != "Missing"}
+    for t in tables_:
+        have.update(t.get("local") or [])
+    files = [f for f in st.data.get("files", []) if Path(f["path"]).is_file()]
+    return workspace.view(files, rows, [t["path"] for t in tables_], have)
 
 
 def current(st: State, rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -279,7 +293,7 @@ def update_wants(st: State) -> list[dict[str, Any]]:
         newest = x["sets"][-1]
         for folder in list(dict.fromkeys(str(Path(t).parent) for t in x["tables"])):
             want = {"game": x["mark_id"], "folder": folder, "newest": "yes", "anyway": "yes"}
-            looked = search_folders()[0]
+            looked = common.settings().get("workspace", "")
             if looked and Path(looked).is_dir():
                 pick = lookin.scan(looked, x["mark_id"], rows)["pick"]
                 if pick["rom"] and Path(pick["rom"]).stem.lower() == newest["set"]:
@@ -457,9 +471,12 @@ def install_table(st: State, want: dict[str, Any]) -> str:
         st.progress("Backing up scores and settings")
         back_up(st, game["mark_id"], "before-install")
     keys = "\n".join(str(want.get(k) or "").strip() for k in ("key", "key2") if want.get(k))  # VPMU takes a line each
+    given = [plan.get("vpx", ""), plan.get("rom", ""), *plan.get("software", [])]
+    sizes = [p for p in given if p and Path(p).is_file()]
     said = installer.run(plan, keys, st.progress, st.cancel, primary(st), db,
                        set(st.data.get("popper_games") or []), vpx_dir,
                        lambda table, name: write_screens(st, table, [name]), roms_folders(st))
+    workspace.used(sizes, plan.get("game_id", ""))
     if plan["folder"]:
         known = [f["path"] for f in st.data.get("folders", []) if f["kind"] == "Tables"]
         known += common.settings().get("table_folders", [])
@@ -555,15 +572,16 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         return {}
     if path == "/api/state":
         st.last_ping = time.time()
-        d = {k: v for k, v in st.data.items() if k not in ("rows", "tables", "sets", "popper_games", "supported")}
+        d = {k: v for k, v in st.data.items() if k not in ("rows", "tables", "sets", "popper_games", "supported", "files")}
         with st.lock:
             job = dict(st.job)
         rows = audited(st)
-        return {"job": job, "data": d, "rows": rows, "news": whats_new(st, rows), "history": common.load_json("history.json", [])[-100:],
+        return {"job": job, "data": d, "rows": rows, "news": whats_new(st, rows), "files": files_view(st, rows), "history": common.load_json("history.json", [])[-100:],
                 "settings": common.settings(), "version": VERSION, "tables_root": tables_root(st),
                 "download_folder": str(installer.download_folder())}
     if path == "/api/seen":
         common.save_json("seen.json", current(st, audited(st)))
+        workspace.mark_seen(st.data.get("files", []))
         return {}
     if path == "/api/update-plan":
         return {"updates": [{k: v for k, v in u.items() if k != "want"} for u in update_wants(st)]}
@@ -612,6 +630,8 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         text["value"] = ";".join(installer.normal(v) for v in text["value"].split(";"))
     if path == "/api/check":
         started = st.start("Checking", lambda: check(st) and "")
+    elif path == "/api/refresh-files":
+        started = st.start("Looking in your workspace folder", lambda: rescan_files(st))
     elif path == "/api/scan":
         started = st.start("Searching the drives", lambda: check(st, rescan=True) and "")
     elif path == "/api/repair":
@@ -673,6 +693,10 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
                 except OSError as exc:
                     raise ValueError(f"That folder cannot be made: {exc}") from exc
             common.set_setting(key, "" if value and Path(value) == common.DOWNLOADS else value)
+        elif key == "workspace":
+            if value and not Path(value).is_dir():
+                raise ValueError("There is no such folder.")
+            common.set_setting(key, value)
         elif key == "tables_root":
             if value and not Path(value).is_dir():
                 raise ValueError("There is no such folder.")
@@ -691,6 +715,11 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
                 installer.remember_place(v)
         if key in ("download_folder", "tables_root", "keep_downloads", "fetch_parts", "check_at_start"):
             return {}  # nothing on the computer changes: no new check
+        if key == "workspace":
+            installer.remember_place(value)
+            if not st.start("Looking in your workspace folder", lambda: rescan_files(st)):
+                raise ValueError("Something else is still running; wait for it to finish.")
+            return {}
         started = st.start("Checking", lambda: check(st, rescan=key == "vpx_dirs") and "")
     else:
         raise ValueError("Unknown request.")

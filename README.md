@@ -29,7 +29,8 @@ A companion to [VPMU](https://github.com/VPMUnleashed/vpmu), the
 - 📦 **Install a new table** from what you downloaded, or point to one folder and let the app find the files
 - ⬇️ **Maker downloads** fetched for you where the maker gives a direct link
 - 🩹 **Table patches** (`.dif`) applied, and ZIPs cut into parts joined
-- 📰 **What's new**: what changed for your tables, which games VPMU added, and downloads you have that are ready to add
+- 📰 **What's new**: what changed for your tables and which games VPMU added
+- 📂 **Workspace folder**: drop files in it, and each is matched to its game and marked new, installed or waiting
 - ⏫ **Update all** outdated tables in one go
 - 🏆 **Score backups**: each game's scores and settings, saved before an install or update, and put back on request
 - 💽 **Disk space**: what the ROM sets take, with duplicates shared and old unused versions removed
@@ -82,7 +83,7 @@ The screenshots show a made-up vPin.
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="screenshots/whats-new.png"><img src="screenshots/whats-new.png" width="100%" alt="What's new: changes, updates and games ready to add"></a><br><sub>What's new: changes, updates and games ready to add</sub>
+      <a href="screenshots/whats-new.png"><img src="screenshots/whats-new.png" width="100%" alt="What's new: changes, your workspace files and updates"></a><br><sub>What's new: changes, your workspace files and updates</sub>
     </td>
     <td width="50%" valign="top"></td>
   </tr>
@@ -111,12 +112,19 @@ After **Check again**, this tab lists what changed since you last pressed **Mark
 - your games with a newer version in VPMU, or newer software from the maker
 - games and versions VPMU added or dropped, and the new release's notes that mention your games
 
-**Update all** lists every installed table with a newer set in VPMU. Each uses a file from the folder you last looked in,
+**Update all** lists every installed table with a newer set in VPMU. Each uses a file from your workspace folder,
 else the maker's direct download; a game that has neither says why. A table whose script asks for the old version is
 changed to use the new one (with Undo).
 
-**Ready to add** lists games you have not set up whose ROM set or maker download is already in your download folder or
-the folder you last looked in.
+**Workspace** is a folder you choose for table files, maker downloads and ROM files. The app looks there each time it
+starts, and when you press **Refresh**. Every file is matched to its game and marked:
+
+- **New**: not seen before, until you press **Mark as seen**
+- **Not installed**, **Update** or **Table installed**: what the file can do for you. Its button fills in the installer
+  with every file you have for that game
+- **Installed** or **Already have**: nothing to do
+
+Files are only read, never moved or deleted. **Update all** looks in the workspace first.
 
 ---
 
