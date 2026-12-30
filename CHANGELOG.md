@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.30.41
+
+- When a table is refused because of its script, the message says which ROM set the script asks for and which set the
+  game needs.
+
 ## v2026.12.30.40
 
 - A table that is set up shows **Installed**. **Ready** now means an update whose files the app has.

@@ -1133,5 +1133,17 @@ class ReadyToUpdate(unittest.TestCase):
         self.assertTrue(workspace.can_update(x, [file("godzilla_117h.zip", "rom", ["godzilla_117h"])], [x]))
         self.assertTrue(workspace.can_update({**x, "maker_version": "1.17.0"}, [], [x]))
 
+class WrongSet(unittest.TestCase):
+    def test_the_refusal_names_what_the_script_asks_for(self):
+        rows = [{"id": "t", "name": "Galactic Tank Force", "edition": "", "mods": [], "sets": [{"set": "tank_260727b", "version": "26.07.27B"}]}]
+        with tempfile.TemporaryDirectory() as td:
+            vpx_file = Path(td) / "T.vpx"
+            vpx_file.write_bytes(b"x")
+            for script, said in (('Const cGameName = "GTF" \' cGameName = "tank_260727b"', 'asks for "GTF"'), ("Sub a\nEnd Sub", "names no ROM set")):
+                with mock.patch.object(installer.vpxs, "read_script", return_value=script):
+                    got = installer.plan({"game": "t", "vpx": str(vpx_file)}, rows, td, "")["problems"][0]
+                self.assertIn(said, got)
+                self.assertIn("tank_260727b", got)
+
 if __name__ == "__main__":
     unittest.main()

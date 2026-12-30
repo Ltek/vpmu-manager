@@ -219,11 +219,22 @@ def read_script(vpx: Path) -> str:
     return ""
 
 
+def _code(script: str) -> str:
+    """The script without its comments."""
+    return "\n".join(line.split("'", 1)[0] if line.count('"') % 2 == 0 else line
+                     for line in script.splitlines() if not line.lstrip().startswith("'"))
+
+
+def game_names(script: str) -> list[str]:
+    """Every ROM set name the script gives, supported or not."""
+    found = re.findall(r'(?i)\b(?:cGameName|GameName)\s*=\s*"([^"\r\n]+)"', _code(script))
+    return list(dict.fromkeys(found))
+
+
 def analyse(script: str, known_sets: set[str]) -> dict[str, object]:
     """Which of VPMU's sets the table names, and whether it still loads the old system script itself."""
-    code = "\n".join(line.split("'", 1)[0] if line.count('"') % 2 == 0 else line
-                     for line in script.splitlines() if not line.lstrip().startswith("'"))
-    names = re.findall(r'(?i)\b(?:cGameName|GameName)\s*=\s*"([A-Za-z0-9_]+)"', code)
+    code = _code(script)
+    names = game_names(script)
     sets = []
     for n in names:
         if n.lower() in known_sets and n.lower() not in sets:

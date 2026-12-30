@@ -264,7 +264,11 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
             problems.append(f"The table's script could not be read: {exc}")
             return out
         if not script_sets:
-            problems.append("This table's script names no ROM set VPMU supports: it is not a VPMU table.")
+            asks = ", ".join(f'"{n}"' for n in vpxs.game_names(text))
+            meant = next((x for x, _ in items if x["id"] == clean["game"]), None)
+            need = f" The set for this game is {', '.join(s['set'] for s in meant['sets'])}." if meant else ""
+            problems.append((f"This table's script asks for {asks}, which VPMU does not support: it is not a VPMU "
+                             "table." if asks else "This table's script names no ROM set, so it is not a VPMU table.") + need)
             return out
     chosen = next(((x, r) for x, r in items if x["id"] == clean["game"]), None)
     switched = ""
