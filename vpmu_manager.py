@@ -210,9 +210,15 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     return done
 
 
+def workspace_folder() -> str:
+    """The workspace in use: the one set on What's new for now, else the default from Folders and options."""
+    s = common.settings()
+    return s.get("workspace_now") or s.get("workspace", "")
+
+
 def search_folders() -> list[str]:
     """Where the user's files are: the workspace folder, then the app's downloads and sets built before their table."""
-    return [common.settings().get("workspace", ""), str(installer.download_folder()), str(common.ROMS)]
+    return [workspace_folder(), str(installer.download_folder()), str(common.ROMS)]
 
 
 def rescan_files(st: State) -> str:
@@ -293,7 +299,7 @@ def update_wants(st: State) -> list[dict[str, Any]]:
         newest = x["sets"][-1]
         for folder in list(dict.fromkeys(str(Path(t).parent) for t in x["tables"])):
             want = {"game": x["mark_id"], "folder": folder, "newest": "yes", "anyway": "yes"}
-            looked = common.settings().get("workspace", "")
+            looked = workspace_folder()
             if looked and Path(looked).is_dir():
                 pick = lookin.scan(looked, x["mark_id"], rows)["pick"]
                 if pick["rom"] and Path(pick["rom"]).stem.lower() == newest["set"]:
@@ -697,10 +703,18 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
                 except OSError as exc:
                     raise ValueError(f"That folder cannot be made: {exc}") from exc
             common.set_setting(key, "" if value and Path(value) == common.DOWNLOADS else value)
-        elif key == "workspace":
+        elif key in ("workspace", "workspace_now"):
             if value and not Path(value).is_dir():
                 raise ValueError("There is no such folder.")
+            default = common.settings().get("workspace", "")
+            if key == "workspace_now" and not default:  # the first folder ever chosen is the default
+                key = "workspace"
+            elif key == "workspace_now" and value and Path(value) == Path(default):
+                value = ""
             common.set_setting(key, value)
+            if key == "workspace" and value and common.settings().get("workspace_now") \
+                    and Path(common.settings()["workspace_now"]) == Path(value):
+                common.set_setting("workspace_now", "")
         elif key == "tables_root":
             if value and not Path(value).is_dir():
                 raise ValueError("There is no such folder.")
@@ -719,7 +733,7 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
                 installer.remember_place(v)
         if key in ("download_folder", "tables_root", "keep_downloads", "fetch_parts", "check_at_start"):
             return {}  # nothing on the computer changes: no new check
-        if key == "workspace":
+        if key in ("workspace", "workspace_now"):
             installer.remember_place(value)
             if not st.start("Looking in your workspace folder", lambda: rescan_files(st)):
                 raise ValueError("Something else is still running; wait for it to finish.")

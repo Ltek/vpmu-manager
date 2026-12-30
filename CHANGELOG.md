@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.30.46
+
+- **Default workspace folder** under Folders and options. A different folder saved on What's new is used until you press
+  **Reset to default**.
+
 ## v2026.12.30.45
 
 - The ROM set is found in more tables: under another variable than `cGameName`, or through an `alias.txt`.

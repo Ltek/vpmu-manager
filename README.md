@@ -116,8 +116,9 @@ After **Check again**, this tab lists what changed since you last pressed **Mark
 else the maker's direct download; a game that has neither says why. A table whose script asks for the old version is
 changed to use the new one (with Undo).
 
-**Workspace** is a folder you choose for table files, maker downloads and ROM files. The app looks there each time it
-starts, and when you press **Refresh**. Every file is matched to its game and marked:
+**Workspace** is a folder you choose for table files, maker downloads and ROM files. Set the default under **Folders and
+options**; a different folder saved on **What's new** is used until you press **Reset to default**. The app looks there
+each time it starts, and when you press **Refresh**. Every file is matched to its game and marked:
 
 - **New**: not seen before, until you press **Mark as seen**
 - **Not installed**, **Update** or **Table installed**: what the file can do for you. Its button fills in the installer

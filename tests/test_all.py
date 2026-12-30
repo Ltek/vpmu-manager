@@ -1176,5 +1176,22 @@ class OtherNames(unittest.TestCase):
             (Path(td) / "pinmame" / "alias.txt").write_text("# names\ngtf_ap,tank_260727b\n")
             self.assertEqual(sets('Const cGameName = "GTF_AP"', installer.vpxs.aliases(Path(td), None)), ["tank_260727b"])
 
+class DefaultWorkspace(unittest.TestCase):
+    def test_a_folder_for_now_and_back_to_the_default(self):
+        import vpmu_manager as app
+        with tempfile.TemporaryDirectory() as td:
+            a, b = Path(td) / "a", Path(td) / "b"
+            a.mkdir()
+            b.mkdir()
+            common.set_setting("workspace", "")
+            common.set_setting("workspace_now", "")
+            st = app.State()
+            with mock.patch.object(st, "start", return_value=True), mock.patch.object(installer, "remember_place"):
+                for what, value, now, default in (("workspace_now", a, a, a), ("workspace_now", b, b, a), ("workspace_now", "", a, a),
+                                                  ("workspace_now", b, b, a), ("workspace_now", a, a, a), ("workspace", b, b, b)):
+                    app.handle(st, "/api/setting", {"what": what, "value": str(value)})
+                    self.assertEqual((app.workspace_folder(), common.settings().get("workspace")), (str(now), str(default)), what)
+            common.set_setting("workspace", "")
+
 if __name__ == "__main__":
     unittest.main()

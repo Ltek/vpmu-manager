@@ -149,7 +149,8 @@ function setupView(d){
  const st=S.settings,pathRow=(id,label,value,hint)=>`<p>${label}<br><input type="text" class="wide" id="${id}" value="${esc(value||'')}" placeholder="${esc(hint)}"> <button data-pickdir="${id}">Browse...</button> <button data-set="${id}">Save</button></p>`;
  const check=(id,label)=>`<p><label><input type="checkbox" data-flag="${id}" ${st[id]?'checked':''}> ${label}</label></p>`;
  const s5=section('folders','Folders and options','',`downloads go to ${esc(S.download_folder)}`,
-  `${pathRow('download_folder','Maker downloads (needs several GB free). Edit the path and press Enter, or Browse.',S.download_folder,'')}
+  `${pathRow('workspace','Default workspace folder: table files, maker downloads and ROM files the app matches on What\'s new',st.workspace,'none')}
+  ${pathRow('download_folder','Maker downloads (needs several GB free). Edit the path and press Enter, or Browse.',S.download_folder,'')}
   ${pathRow('tables_root','New table folders are made in',S.tables_root,'not found')}
   ${check('keep_downloads','Keep maker downloads after the ROM set is built')}
   ${check('fetch_parts','Let VPMU fetch Unity, Python or Godot for the games that need them')}
@@ -177,8 +178,9 @@ function diskView(){
 const FSTATE={new_game:['Not installed','st-todo'],update:['Update','st-todo'],owned:['Table installed','st-idle'],
  installed:['Installed','st-done'],have:['Already have','st-done'],unknown:['Not recognized','st-idle']};
 const FKIND={vpx:'Table File',software:'Maker File',rom:'ROM file'};
+const wsNow=()=>S.settings.workspace_now||S.settings.workspace||'';
 function workspaceView(){
- const ws=S.settings.workspace||'',files=S.files||[];
+ const ws=wsNow(),other=S.settings.workspace_now,files=S.files||[];
  const rows=files.map((f,i)=>{const [word,cls]=FSTATE[f.state];const act=f.state==='new_game'||f.state==='unknown'?'Install':f.state==='update'?'Update':f.state==='owned'?'Reinstall':'';
   const game=items().find(x=>x.mark_id===f.game);
   return `<tr><td>${f.new?'<span class="stchip st-bad">New</span> ':''}<span title="${esc(f.path)}">${esc(f.name)}</span><div class="muted small">${FKIND[f.kind]} &middot; ${gb(f.size)} &middot; ${esc(f.path)}</div></td>
@@ -186,7 +188,8 @@ function workspaceView(){
   <td>${act?`<button class="small-btn ${f.state==='owned'?'':'primary'}" data-usefile="${i}">${act}</button>`:''}</td></tr>`}).join('');
  return `<h3>Workspace</h3>
  <p class="muted small">Put table files, maker downloads and ROM files in this folder. The app looks there each time it starts.</p>
- <p><input type="text" class="wide" id="workspace" value="${esc(ws)}" placeholder="Your workspace folder"> <button data-pickdir="workspace">Browse...</button> <button data-set="workspace">Save</button> <button data-refiles="1">Refresh</button></p>
+ <p><input type="text" class="wide" id="workspace_now" value="${esc(ws)}" placeholder="Your workspace folder"> <button data-pickdir="workspace_now">Browse...</button> <button data-set="workspace_now">Save</button> <button data-refiles="1">Refresh</button></p>
+ ${other?`<p class="small warn-t">Not your default folder (${esc(S.settings.workspace)}). <button class="small-btn" data-wsreset="1">Reset to default</button></p>`:''}
  ${files.length?`<table><tr><th>File</th><th>Game</th><th>Status</th><th></th></tr>${rows}</table>`:`<p class="muted">${ws?'No table file, maker download or ROM file is in it yet.':'No workspace folder is set.'}</p>`}
  ${files.some(f=>f.new)?'<p><button data-seen="1">Mark as seen</button></p>':''}`;
 }
@@ -213,7 +216,7 @@ const HAVE=[['vpx','Table File','The .vpx, or a ZIP, 7z or RAR holding it (for o
  ['rom','Premade ROM file','The <set>.zip VPMU can already use',['.zip','.7z']],['folder','Existing Table Folder','Its folder under Tables',null]];
 const items=()=>S.rows.flatMap(r=>[r,...r.mods.map(m=>({...m,maker:r.maker,label:r.name+' '+r.edition+' ('+m.name+')'}))]).filter(x=>x.sets&&x.sets.length);
 // Folder to look in starts as the workspace folder, when one is set
-function newWizard(game){W={game:game||'',lookin:S.settings.workspace||pref('vpmu-lookin',''),found:null,auto:{},anyway:false,have:{},path:{},inner:'',dif:'',picks:[],useNew:[],key:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;render(true);if(W.lookin)lookIn()}
+function newWizard(game){W={game:game||'',lookin:wsNow()||pref('vpmu-lookin',''),found:null,auto:{},anyway:false,have:{},path:{},inner:'',dif:'',picks:[],useNew:[],key:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;render(true);if(W.lookin)lookIn()}
 // fill the fields from the folder; what you typed or picked yourself is left alone
 async function lookIn(){if(!W||!W.lookin)return;const w=W,seq=W.seqL=(W.seqL||0)+1;W.looking=true;render(true);
  let r;try{r=await api('/api/look-in',{path:W.lookin,game:W.game})}catch(e){w.looking=false;if(w===W){W.found=null;render(true)}return}
@@ -400,7 +403,7 @@ function render(force){
  const j=S.job;
  $('#jobbar').innerHTML=j.running?`<span class="spin"></span><span>${esc(j.text)}</span><progress ${j.fraction>=0?`value="${j.fraction}"`:''}></progress><button class="small-btn" data-act="cancel">Cancel</button>`:'';
  $('#banner').innerHTML=j.running?'':j.error?`<div class="err">${esc(j.error)}</div>`:j.done?`<div class="ok">${esc(j.done)}</div>`:'';
- const busy=()=>document.querySelectorAll('[data-act=self-update],[data-act=check],[data-act=repair],[data-act=scan],[data-start],[data-popper],[data-copyrom],[data-screens],[data-fixscript],[data-emu],[data-fix],[data-set],[data-flag],[data-updrun],[data-updload],[data-diskfix],[data-scoresave],[data-scoresall],[data-restore],[data-refiles]').forEach(b=>{if(j.running)b.disabled=true});
+ const busy=()=>document.querySelectorAll('[data-act=self-update],[data-act=check],[data-act=repair],[data-act=scan],[data-start],[data-popper],[data-copyrom],[data-screens],[data-fixscript],[data-emu],[data-fix],[data-set],[data-flag],[data-updrun],[data-updload],[data-diskfix],[data-scoresave],[data-scoresall],[data-restore],[data-refiles],[data-wsreset]').forEach(b=>{if(j.running)b.disabled=true});
  document.querySelectorAll('[data-act=check],[data-act=self-update]').forEach(b=>b.disabled=j.running);
  const sig=JSON.stringify([tab,open,S.data,S.rows,S.history,S.settings,S.news,S.files,UPD,DISK,BK,on,mk,search,j.running,[...expanded],W]);
  const typing=document.activeElement?.matches('#view input[type=text]:not(#search),#view input[type=password],#view select');
@@ -460,6 +463,7 @@ document.addEventListener('click',async e=>{
  else if(d.note){await api('/api/mark',{id:d.note,note:$('#note').value});document.activeElement.blur();refresh(true)}
  else if(d.seen){await api('/api/seen');refresh(true)}
  else if(d.usefile!==undefined){tab='tables';store.setItem('vpmu-tab','"tables"');useFile(S.files[+d.usefile])}
+ else if(d.wsreset){await api('/api/setting',{what:'workspace_now',value:''});refresh(true)}
  else if(d.refiles){await api('/api/refresh-files');refresh(true)}
  else if(d.goto){tab='tables';store.setItem('vpmu-tab','"tables"');W=null;open=d.goto;const row=S.rows.find(r=>r.mark_id===d.goto||r.mods.some(m=>m.mark_id===d.goto));
   if(row){search=row.name;mk={};on=Object.fromEntries(CHIPS.map(c=>[c[0],true]));expanded.add(row.mark_id)}render(true)}
@@ -477,7 +481,7 @@ document.addEventListener('click',async e=>{
  else if(d.open){open=open===d.open?null:d.open;render(true)}
 });
 document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
- if(['workspace','download_folder','tables_root','popper_db','table_folders','vpx_dirs'].includes(t.id)){try{await api('/api/setting',{what:t.id,value:t.value})}finally{refresh(true)}}
+ if(['workspace','workspace_now','download_folder','tables_root','popper_db','table_folders','vpx_dirs'].includes(t.id)){try{await api('/api/setting',{what:t.id,value:t.value})}finally{refresh(true)}}
  else if(d.inner){W.inner=t.value;W.picks=[];W.useNew=[];t.blur();replan()}
  else if(d.dif){W.dif=t.value;t.blur();replan()}
  else if(d.pickfile){W.picks=t.checked?[...W.picks,d.pickfile]:W.picks.filter(x=>x!==d.pickfile);t.blur();replan()}
@@ -491,7 +495,7 @@ document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
   else{if(d.w==='target')W.target=t.value.trim();else if(d.w==='key')W.key=t.value;else if(d.w==='key2')W.key2=t.value;else{W.path[d.w]=t.value;remember(d.w,t.value);if(d.w==='vpx'||d.w==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[]}}t.blur();if(d.w==='folder')fillFromFolder();else replan()}}
  else if(d.flag){await api('/api/setting',{what:d.flag,value:t.checked?'yes':''});refresh(true)}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&['workspace','download_folder','tables_root','popper_db','table_folders','vpx_dirs'].includes(e.target.id))e.target.blur()});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&['workspace','workspace_now','download_folder','tables_root','popper_db','table_folders','vpx_dirs'].includes(e.target.id))e.target.blur()});
 // a Save button keeps the box's focus, so the folder is saved once, by the button
 document.addEventListener('mousedown',e=>{if(e.target.closest('[data-set]'))e.preventDefault()});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fspath'){e.preventDefault();browseTo(e.target.value)}});
