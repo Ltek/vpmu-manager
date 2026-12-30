@@ -184,7 +184,7 @@ function newsView(){
    <p><button class="primary" data-updrun="1" ${UPD.some(u=>u.ok)?'':'disabled'}>Update the ticked tables</button></p>`;
  return `<div class="panel">${news}</div>
  <div class="panel" style="margin-top:12px"><h3>Update all</h3><p><button data-updload="1">Find updates</button></p>${upd}</div>
- <div class="panel" style="margin-top:12px"><h3>Ready to add</h3>${ready.length?`<table><tr><th>Game</th><th>You already have</th><th></th></tr>${ready.map(r=>`<tr><td>${esc(r.name)}</td><td class="small">${esc(r.file)}</td><td><button class="small-btn primary" data-install="${esc(r.id)}">Install</button></td></tr>`).join('')}</table>`
+ <div class="panel" style="margin-top:12px"><h3>Ready to add</h3>${ready.length?`<table><tr><th>Game</th><th>You already have</th><th></th></tr>${ready.map(r=>`<tr><td>${esc(r.name)}${keyMark(items().find(x=>x.mark_id===r.id)||{flags:[]})}</td><td class="small">${esc(r.file)}</td><td><button class="small-btn primary" data-install="${esc(r.id)}">Install</button></td></tr>`).join('')}</table>`
   :'<p class="muted">No download for a game you have not set up was found in your download folder or the folder you last looked in.</p>'}</div>`;
 }
 // ---------- install a new table: what do you have, then the plan, then Start
@@ -204,7 +204,7 @@ function foundNote(){if(W.looking)return '<p class="small"><span class="spin"></
  return `<p class="small muted">Found: ${n}.${unsure?' Choose the game, or pick the file below.':''}</p>`}
 function others(id){const list=W.found?.[id]||[];if(list.length<2&&!(list.length===1&&!W.have[id]))return '';
  return `<select class="wide" data-found="${id}" style="margin-top:8px"><option value="">Files found in the folder (${list.length})...</option>${list.map(p=>`<option value="${esc(p)}" ${W.path[id]===p?'selected':''}>${esc(p.split(/[\\/]/).pop())}</option>`).join('')}</select>`}
-const want=()=>Object.assign({dif:W.dif,anyway:W.anyway?'yes':'',inner:W.inner,picks:W.picks,use_new:W.useNew,game:W.game,key:W.key,target:W.target,popper:W.popper?'':'no'},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
+const want=()=>Object.assign({dif:W.dif,anyway:W.anyway?'yes':'',inner:W.inner,picks:W.picks,use_new:W.useNew,game:W.game,key:W.key,key2:W.key2||'',target:W.target,popper:W.popper?'':'no'},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
 async function replan(){if(!W)return;const w=W,seq=W.seq=(W.seq||0)+1;
  if((W.have.vpx&&W.path.vpx)||(W.have.folder&&W.path.folder)){W.reading=true;setTimeout(()=>{if(w===W&&W.reading)render(true)})}
  const r=await api('/api/plan',want()).finally(()=>{w.reading=false});if(w===W&&seq===W.seq){W.plan=r;if(r.game_id)W.game=r.game_id;render(true)}}
@@ -240,7 +240,7 @@ function picker(input, items, value, onPick) {
 }
 function wireGame(){
  const input=$('#wgame');if(!input||!W)return;
- const list=items().map(x=>({v:x.mark_id,t:x.label||(x.name+' '+x.edition).trim(),s:x.maker})).sort((a,b)=>a.t.localeCompare(b.t));
+ const list=items().map(x=>({v:x.mark_id,t:x.label||(x.name+' '+x.edition).trim(),s:x.maker+(x.keys?' · update is encrypted':'')})).sort((a,b)=>a.t.localeCompare(b.t));
  picker(input,[{v:'',t:W.have.vpx||W.have.folder?'From the table file':'',s:'Clear the choice'},...list].filter(x=>x.t),W.game,v=>{W.game=v;render(true);if(W.lookin)lookIn();else replan()});
 }
 // which table of an archive, and the files that come with it
@@ -265,6 +265,7 @@ function wizardView(){
  ${HAVE.map(([id,label,hint])=>`<div class="opt ${W.have[id]?'sel':''}"><label><input type="checkbox" data-have="${id}" ${W.have[id]?'checked':''}> ${esc(label)}</label> <span class="muted small">${esc(hint)}</span>
   ${W.have[id]?`<div class="row"><input type="text" data-w="${id}" id="w-${id}" value="${esc(W.path[id]||'')}" placeholder="${id==='software'?'Path, local or \\\\nas\\...; several files separated by ;':'Path, local or \\\\nas\\...'}"><button data-browse="${id}">Browse...</button></div>`:''}${others(id)}</div>`).join('')}
  <p><input type="password" class="wide" id="wkey" data-w="key" autocomplete="off" placeholder="Key, only for encrypted updates (used once, not saved)" value="${esc(W.key)}"></p>
+ ${p&&p.keys===2?`<p><input type="password" class="wide" id="wkey2" data-w="key2" autocomplete="off" placeholder="Second key (used once, not saved)" value="${esc(W.key2||'')}"></p>`:''}
  ${W.reading?'<p><span class="spin"></span> Reading the table file...</p>':''}
  ${p&&started?`<h3>Steps${p.game?': '+esc(p.game):''}</h3>${p.problems.length?`<ul class="plan warn-t">${p.problems.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
  ${p.folder||W.target?`<p>Table folder<br><input type="text" class="wide" id="wtarget" data-w="target" value="${esc(W.target||p.folder||'')}"> <button data-browse="target" title="Pick the folder to make the table folder in">Put it in another folder...</button>${W.target?' <button data-resettarget="1">Use the suggested one</button>':''}</p>`:''}
@@ -304,7 +305,7 @@ function chosen(path){
 function detail(x){
  const sets=(x.sets||[]).map(s=>`<code>${esc(s.set)}</code> ${esc(s.version)}`).join(', ');
  return `<tr class="detail"><td colspan="6">${x.issues.map(i=>`<div>&bull; ${esc(i)}</div>`).join('')}
- ${x.note?`<div class="muted">${esc(x.note)}</div>`:''}${sets?`<div>ROM sets: ${sets}</div>`:''}
+ ${x.note?`<div class="muted">${esc(x.note)}</div>`:''}${x.keys?`<div class="warn-t">${esc(KEYTIP(x.keys))}</div>`:''}${sets?`<div>ROM sets: ${sets}</div>`:''}
  ${x.tables.length>1?`<div class="warn-t">This game has ${x.tables.length} copies. Check which one you are changing or playing.</div>`:''}
  ${x.tables.map(t=>`<div class="muted">Table: ${esc(t)}${mark((x.files||[]).find(f=>f.path===t))}${x.flags.includes('ready')&&x.tables.length>1?` <button class="small-btn" data-play="${esc(t)}">&#9654; Play</button>`:''}${scriptButton((x.files||[]).find(f=>f.path===t))}</div>`).join('')}${(x.where||[]).map(w=>`<div class="muted">ROM in: ${esc(w)}</div>`).join('')}
  <p>${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">Download the maker's software</a> (${esc(x.maker_version||'version not stated')}) &middot; `:''}${x.page?`<a href="${esc(x.page)}" target="_blank" rel="noopener">Maker's page</a>`:''}</p>
@@ -326,9 +327,11 @@ function installButton(x){
  const label=has('update')?'Update this table':has('problem')?'Repair this table':has('needs_rom')?'Add the ROM set':has('needs_table')?'Add the table':x.tables.length&&x.your_version?'':'Install this table';
  return `<button class="${label?'primary':''}" data-install="${esc(x.mark_id)}">${label||'Reinstall'}</button> `;
 }
+const KEYTIP=n=>`The maker's update is encrypted: building its ROM needs ${n===2?'two keys':'a key'} that you get yourself. Not needed with a ready ROM file.`;
+const keyMark=x=>x.keys&&!x.flags.includes('ready')?` <span class="stchip st-todo" title="${esc(KEYTIP(x.keys))}">${x.keys===2?'Needs 2 keys':'Needs key'}</span>`:'';
 const mark=x=>!x?'':(x.nix?' <span class="stchip st-idle" title="Has a .nix screen layout">NIX</span>':'')+(x.ini?' <span class="stchip st-idle" title="Has its own .ini settings">INI</span>':'');
 function rowHtml(x,label,mod){
- return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}${x.tables.length>1?` <span class="stchip st-todo" title="Open the row to see each copy">${x.tables.length} copies</span>`:mark(x)}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
+ return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}${x.tables.length>1?` <span class="stchip st-todo" title="Open the row to see each copy">${x.tables.length} copies</span>`:mark(x)}${keyMark(x)}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
  <td>${esc(x.vpmu_version||'-')}</td><td>${esc(x.maker_version||'-')}</td><td>${x.flags.map(chip).join(' ')}${x.flags.includes('ready')&&x.tables.length?` <button class="small-btn primary" data-play="${esc(x.tables[0])}" title="Start this table in VPX 10.9">&#9654; Play</button>`:''}</td></tr>${open===x.mark_id?detail(x):''}`;
 }
 function tablesView(){
@@ -450,7 +453,7 @@ document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
  else if(d.parts){t.blur();await api('/api/setting',{what:'fetch_parts',value:t.checked?'yes':''});await refresh();replan()}
  else if(d.wpopper){W.popper=t.checked;store.setItem('vpmu-popper',JSON.stringify(t.checked));replan()}
  else if(d.w){delete W.auto[d.w];if(d.w==='lookin'){W.lookin=t.value.trim();store.setItem('vpmu-lookin',JSON.stringify(W.lookin));t.blur();if(W.lookin)lookIn();else{W.found=null;render(true)}}
-  else{if(d.w==='target')W.target=t.value.trim();else if(d.w==='key')W.key=t.value;else{W.path[d.w]=t.value;remember(d.w,t.value);if(d.w==='vpx'||d.w==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[]}}t.blur();replan()}}
+  else{if(d.w==='target')W.target=t.value.trim();else if(d.w==='key')W.key=t.value;else if(d.w==='key2')W.key2=t.value;else{W.path[d.w]=t.value;remember(d.w,t.value);if(d.w==='vpx'||d.w==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[]}}t.blur();replan()}}
  else if(d.flag){await api('/api/setting',{what:d.flag,value:t.checked?'yes':''});refresh(true)}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&['download_folder','tables_root','popper_db','table_folders','vpx_dirs'].includes(e.target.id))e.target.blur()});

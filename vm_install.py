@@ -24,7 +24,15 @@ import vm_vpx
 import vm_vpx_script as vpxs
 
 Progress = Callable[[str, float], None]
-NEEDS_KEY = ("halloween_", "ultraman_", "acnc_", "rickmorty_", "houdini_", "hotwheels_", "tank_", "labyrinth_")
+# encrypted updates (VPMU's README, "Making a ROM set"); the second group is locked twice and needs two keys
+TWO_KEYS = ("dune_", "winchester_")
+NEEDS_KEY = ("halloween_", "ultraman_", "acnc_", "rickmorty_", "houdini_", "hotwheels_", "tank_", "labyrinth_") + TWO_KEYS
+
+
+def keys_needed(set_name: str) -> int:
+    """How many keys building this set from the maker's file asks for."""
+    name = set_name.lower()
+    return 2 if name.startswith(TWO_KEYS) else 1 if name.startswith(NEEDS_KEY) else 0
 # what VPMU fetches once for a game, after you agree (VPMU's README, "Making a ROM set")
 _PY27 = "Python 2.7 and its packages ({} MB, from python.org, PyPI and libsdl-org)"
 _UNITY = "Unity {}'s player ({} MB, from Unity)"
@@ -180,6 +188,7 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     Returns the steps in words, what stands in the way, and what ``run`` needs.
     """
     clean = {k: str(want.get(k) or "").strip().strip('"') for k in ("game", "folder", "vpx", "rom", "software", "key")}
+    clean["key2"] = str(want.get("key2") or "").strip()
     for k in ("folder", "vpx", "rom"):
         clean[k] = normal(clean[k])
     steps: list[str] = []
@@ -329,8 +338,11 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     if len(build) > 1 and not out["multi"]:
         problems.append(f"This game is built from one file, and {len(build)} are given: {'; '.join(p.name for p in build)}. "
                         "Leave only one in Maker File.")
-    if building and probe.startswith(NEEDS_KEY) and not clean["key"]:
+    out["keys"] = keys_needed(probe) if building else 0
+    if out["keys"] and not clean["key"]:
         problems.append("This game's update is encrypted: enter its key (it is used once and not saved).")
+    if out["keys"] == 2 and not clean["key2"]:
+        problems.append("This game's update is locked twice: also enter the second key.")
     part = next((v for k, v in PARTS.items() if probe.startswith(k)), "")
     if building and part:
         out["part"] = part

@@ -169,6 +169,9 @@ It then:
 - writes the `.nix` / `.ini` the game's screen needs on the DMD screen
 - adds the table to PinUP Popper and has VPMU check it
 
+Games whose update is encrypted are marked **Needs key** on **Tables** before you start. You get the key yourself; a
+ready ROM file needs none.
+
 **Install even if the version differs** takes another version than the table asks for, and changes the table's script
 (in a `.vbs` beside it, with Undo) to use yours.
 

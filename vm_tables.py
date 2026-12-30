@@ -138,7 +138,7 @@ def audit(rows: list[dict[str, Any]], tables: list[dict[str, Any]], sets: dict[s
         if support and maker_version and newest and not mark.get("dnt") \
                 and common.version_key(maker_version) > common.version_key(newest["version"]):
             flags.append("maker_newer")
-        return {**entry, "mark_id": mark_id, "flags": sorted(set(flags)), "issues": issues, "your_version": own_version,
+        return {**entry, "mark_id": mark_id, "keys": install.keys_needed(newest["set"]) if newest else 0, "flags": sorted(set(flags)), "issues": issues, "your_version": own_version,
                 "tables": [t["path"] for t in mine],
                 "files": [{"path": t["path"], "nix": bool(t.get("nix")), "ini": bool(t.get("ini")),
                            "old_script": bool(t.get("old_script")), "fix": t.get("fix", "")} for t in mine], "note_text": mark.get("note", ""),

@@ -442,7 +442,7 @@ def make_plan(st: State, want: dict[str, Any]) -> dict[str, Any]:
 
 def install_table(st: State, want: dict[str, Any]) -> str:
     # what was asked for and what was planned go in the log, so a failure can be read from it (never the key)
-    asked = {k: v for k, v in want.items() if k != "key" and v not in ("", [], None, False)}
+    asked = {k: v for k, v in want.items() if k not in ("key", "key2") and v not in ("", [], None, False)}
     common.log("Install asked: " + json.dumps(asked, ensure_ascii=False))
     plan = make_plan(st, want)
     common.log("Install plan: " + json.dumps({k: plan.get(k) for k in ("game", "set", "wanted", "sets", "folder", "table", "software",
@@ -456,7 +456,8 @@ def install_table(st: State, want: dict[str, Any]) -> str:
     if plan.get("ok") and game and news.owned(game):  # before anything of an installed game is changed
         st.progress("Backing up scores and settings")
         back_up(st, game["mark_id"], "before-install")
-    said = installer.run(plan, str(want.get("key") or ""), st.progress, st.cancel, primary(st), db,
+    keys = "\n".join(str(want.get(k) or "").strip() for k in ("key", "key2") if want.get(k))  # VPMU takes a line each
+    said = installer.run(plan, keys, st.progress, st.cancel, primary(st), db,
                        set(st.data.get("popper_games") or []), vpx_dir,
                        lambda table, name: write_screens(st, table, [name]), roms_folders(st))
     if plan["folder"]:

@@ -1096,5 +1096,11 @@ class American(unittest.TestCase):
         self.assertTrue(tank["url"].endswith("tank-gamecode_26.07.27B.pkg"))
         self.assertEqual(row(rows, "Houdini")["maker_version"], "21.10.25")
 
+class Keys(unittest.TestCase):
+    def test_which_games_need_keys(self):
+        for name, keys in (("dune_261117", 2), ("winchester_261112", 2), ("tank_260727b", 1), ("houdini_211025", 1),
+                           ("godzilla_117h", 0), ("evildead_261030", 0)):
+            self.assertEqual(installer.keys_needed(name), keys, name)
+
 if __name__ == "__main__":
     unittest.main()

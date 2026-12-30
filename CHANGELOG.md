@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.30.38
+
+- Games with an encrypted update are marked **Needs key** (or **Needs 2 keys**) on Tables, before you try to install.
+- Dune and Winchester Mystery House are recognized as encrypted, and can be given their second key.
+
 ## v2026.12.30.37
 
 - American Pinball: the latest version and direct download of each game are read from the maker's updates page.
