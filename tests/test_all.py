@@ -1145,5 +1145,15 @@ class WrongSet(unittest.TestCase):
                 self.assertIn(said, got)
                 self.assertIn("tank_260727b", got)
 
+class MakerNames(unittest.TestCase):
+    def test_the_chosen_game_finds_a_file_that_does_not_name_it(self):
+        rows = [{"id": "t", "name": "Galactic Tank Force", "edition": "", "mods": [], "sets": [{"set": "tank_260727b", "version": "26.07.27B"}]},
+                {"id": "h", "name": "Houdini", "edition": "", "mods": [], "sets": [{"set": "houdini_211025", "version": "21.10.25"}]}]
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(lookin, "MAKER_MIN", 1):
+            for name in ("tank-gamecode_26.07.27B.pkg", "houdini-gamecode_21.10.25.pkg"):
+                (Path(td) / name).write_bytes(b"xx")
+            for game, name in (("t", "tank-gamecode_26.07.27B.pkg"), ("h", "houdini-gamecode_21.10.25.pkg")):
+                self.assertEqual(Path(lookin.scan(td, game, rows)["pick"]["software"]).name, name)
+
 if __name__ == "__main__":
     unittest.main()

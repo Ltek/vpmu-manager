@@ -152,7 +152,7 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
 
 Choosing an **Existing Table Folder** fills in **Table File** with its `.vpx`.
 
-Set **Folder to look in** and the app finds the table, the maker file and a ready ROM set there and fills them in. With
+**Folder to look in** starts as your workspace folder. Choose a game, or set another folder, and the app finds the table, the maker file and a ready ROM set there and fills them in. With
 several games in the folder, choose the game. Or tick what you have and point to it:
 
 | Choice | What it is |

@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.30.43
+
+- **Folder to look in** starts as your workspace folder, and the files for the chosen game are filled in from it.
+- A maker file whose name does not hold the game's name (`tank-gamecode_...` for Galactic Tank Force) is matched.
+
 ## v2026.12.30.42
 
 - Choosing an **Existing Table Folder** fills in **Table File** with the `.vpx` in it.

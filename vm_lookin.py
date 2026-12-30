@@ -79,6 +79,21 @@ def _score(path: Path, name: str, edition: str, versions: list[str]) -> int:
     return score
 
 
+def match(path: Path, item: dict[str, Any], row: dict[str, Any]) -> int:
+    """How much a file speaks for this game.  Makers' own file names often do not hold the game's name
+    (``tank-gamecode_...`` is Galactic Tank Force): the maker's download name and the ROM set's prefix count too."""
+    score = _score(path, row.get("name", ""), row.get("edition", ""), [s["version"] for s in item["sets"]])
+    if item.get("url") and common.file_name(item["url"]).lower() == path.name.lower():
+        return score + 100
+    if not score:
+        stem = path.name.lower()
+        for s in item["sets"]:
+            prefix = s["set"].rsplit("_", 1)[0]
+            if len(prefix) >= 4 and stem.startswith((prefix + "-", prefix + "_")):
+                return 8
+    return score
+
+
 def scan(folder: str, game: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
     """``{game, found: {vpx, software, rom: [paths]}, pick: {vpx, software, rom: path or ""}}``."""
     top = Path(folder)
@@ -129,8 +144,7 @@ def scan(folder: str, game: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
     else:
         item, row = chosen
         sets = {s["set"] for s in item["sets"]}
-        versions = [s["version"] for s in item["sets"]]
-        score = {p: _score(p, row.get("name", ""), row.get("edition", ""), versions) for k in found for p in found[k]}
+        score = {p: match(p, item, row) for k in found for p in found[k]}
         tables = [p for p in newest(found["vpx"]) if sets & set(sets_of.get(p, []))]
         tables = tables or sorted([p for p in newest(found["vpx"]) if score[p] and not sets_of.get(p)], key=lambda p: -score[p])
         roms = [p for p in newest(found["rom"]) if p.stem.lower() in sets]

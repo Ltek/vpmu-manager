@@ -192,7 +192,7 @@ function workspaceView(){
 }
 // the installer filled in with every file of that game, the newest of each kind
 function useFile(f){
- newWizard(f.game,true);const mine=f.game?S.files.filter(x=>x.game===f.game):[f];
+ newWizard(f.game);const mine=f.game?S.files.filter(x=>x.game===f.game):[f];
  for(const x of [f,...mine])if(!W.have[x.kind]){W.have[x.kind]=true;W.path[x.kind]=x.path}
  render(true);replan();
 }
@@ -212,7 +212,8 @@ function newsView(){
 const HAVE=[['vpx','Table File','The .vpx, or a ZIP, 7z or RAR holding it (for one in parts, the .001)',['.vpx','.zip','.7z','.rar','.001']],['software','Maker File','What you downloaded from the maker',['*']],
  ['rom','Premade ROM file','The <set>.zip VPMU can already use',['.zip','.7z']],['folder','Existing Table Folder','Its folder under Tables',null]];
 const items=()=>S.rows.flatMap(r=>[r,...r.mods.map(m=>({...m,maker:r.maker,label:r.name+' '+r.edition+' ('+m.name+')'}))]).filter(x=>x.sets&&x.sets.length);
-function newWizard(game,bare){W={game:game||'',lookin:bare?'':pref('vpmu-lookin',''),found:null,auto:{},anyway:false,have:{},path:{},inner:'',dif:'',picks:[],useNew:[],key:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;render(true);if(W.lookin)lookIn()}
+// Folder to look in starts as the workspace folder, when one is set
+function newWizard(game){W={game:game||'',lookin:S.settings.workspace||pref('vpmu-lookin',''),found:null,auto:{},anyway:false,have:{},path:{},inner:'',dif:'',picks:[],useNew:[],key:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;render(true);if(W.lookin)lookIn()}
 // fill the fields from the folder; what you typed or picked yourself is left alone
 async function lookIn(){if(!W||!W.lookin)return;const w=W,seq=W.seqL=(W.seqL||0)+1;W.looking=true;render(true);
  let r;try{r=await api('/api/look-in',{path:W.lookin,game:W.game})}catch(e){w.looking=false;if(w===W){W.found=null;render(true)}return}

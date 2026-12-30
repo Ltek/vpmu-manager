@@ -102,12 +102,7 @@ def _games(f: dict[str, Any], items: list[tuple[dict[str, Any], dict[str, Any]]]
     if f["sets"]:
         first = f["sets"][0]
         return [(x, r) for x, r in items if first in {s["set"] for s in x["sets"]}][:1]
-    exact = [(x, r) for x, r in items if x.get("url") and common.file_name(x["url"]).lower() == f["name"].lower()]
-    if exact:
-        return exact
-    path = Path(f["path"])
-    scored = [(lookin._score(path, r.get("name", ""), r.get("edition", ""), [s["version"] for s in x["sets"]]), x, r)
-              for x, r in items]
+    scored = [(lookin.match(Path(f["path"]), x, r), x, r) for x, r in items]
     top = max((n for n, _, _ in scored), default=0)
     return [(x, r) for n, x, r in scored if top and n == top]
 
