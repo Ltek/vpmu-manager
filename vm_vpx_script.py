@@ -231,13 +231,30 @@ def game_names(script: str) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-def analyse(script: str, known_sets: set[str]) -> dict[str, object]:
+def aliases(*folders: Path | None) -> dict[str, str]:
+    """``{table's name: set}`` from the ``alias.txt`` beside these table folders, as VPMU reads it."""
+    out: dict[str, str] = {}
+    for folder in folders:
+        for f in (folder / "pinmame" / "alias.txt", folder / "alias.txt") if folder else ():
+            try:
+                lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            for line in lines:
+                parts = re.split(r"[ ,#;']+", line.strip())
+                if len(parts) > 1 and parts[0] and not line.startswith("#"):
+                    out.setdefault(parts[0].lower(), parts[1].lower())
+    return out
+
+
+def analyse(script: str, known_sets: set[str], alias: dict[str, str] | None = None) -> dict[str, object]:
     """Which of VPMU's sets the table names, and whether it still loads the old system script itself."""
     code = _code(script)
     names = game_names(script)
-    sets = []
-    for n in names:
-        if n.lower() in known_sets and n.lower() not in sets:
-            sets.append(n.lower())
+    named = [(alias or {}).get(n.lower(), n.lower()) for n in names]
+    sets = list(dict.fromkeys(n for n in named if n in known_sets))
+    if not sets:  # some tables keep the set under another variable, and use cGameName for the backglass or PuP pack
+        literals = (n.lower() for n in re.findall(r'"([A-Za-z0-9_]+)"', code))
+        sets = list(dict.fromkeys(n for n in literals if n in known_sets))
     old = bool(re.search(r'(?i)LoadVPMALT\s+[^\r\n]*"(?:spike2|cgc)\.vbs"', code))
     return {"sets": sets, "old_script": old and bool(sets)}

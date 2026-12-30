@@ -126,7 +126,7 @@ def scan(folder: str, game: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
     for p in found["vpx"]:
         if p.suffix.lower() == ".vpx":
             try:
-                sets_of[p] = vpxs.analyse(vpxs.read_script(p), known)["sets"]
+                sets_of[p] = vpxs.analyse(vpxs.read_script(p), known, vpxs.aliases(p.parent))["sets"]
             except Exception:  # noqa: BLE001 - a table that cannot be read is still listed
                 sets_of[p] = []
     chosen = next(((x, r) for x, r in items if x["id"] == game), None)

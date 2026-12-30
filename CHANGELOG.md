@@ -1,9 +1,10 @@
 # Changelog
 
-## v2026.12.30.44
+## v2026.12.30.45
 
-- A table whose script asks for no VPMU set no longer stops the ROM from being built: with the game chosen, tick
-  **Build the ROM even though this table does not use it**.
+- The ROM set is found in more tables: under another variable than `cGameName`, or through an `alias.txt`.
+- A table whose script names no VPMU set no longer stops the ROM from being built: with the game chosen, tick
+  **Build the ROM even though this table does not name it** (no tick needed when the table starts VPMU itself).
 
 ## v2026.12.30.43
 

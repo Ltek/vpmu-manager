@@ -293,7 +293,7 @@ function wizardView(){
  ${p.folder||W.target?`<p>Table folder<br><input type="text" class="wide" id="wtarget" data-w="target" value="${esc(W.target||p.folder||'')}"> <button data-browse="target" title="Pick the folder to make the table folder in">Put it in another folder...</button>${W.target?' <button data-resettarget="1">Use the suggested one</button>':''}</p>`:''}
  ${S.data.popper?`<p><label><input type="checkbox" data-wpopper="1" ${W.popper?'checked':''}> Add to PinUP Popper</label></p>`:''}
  ${p.part?`<p><label><input type="checkbox" data-parts="1" ${p.part_allowed?'checked':''}> Let VPMU download it: ${esc(p.part)}</label><br><span class="muted small">Downloaded once; the game runs on it. Remembered for other games that need such a download (also under Folders and options).</span></p>`:''}
- ${p.foreign?`<p><label><input type="checkbox" data-anyway="1" ${W.anyway?'checked':''}> Build the ROM even though this table does not use it</label></p>`:''}
+ ${p.foreign?`<p><label><input type="checkbox" data-anyway="1" ${W.anyway?'checked':''}> Build the ROM even though this table does not name it</label></p>`:''}
  ${!p.foreign&&(p.wanted||W.anyway)?`<p><label><input type="checkbox" data-anyway="1" ${W.anyway?'checked':''}> Install even if the version differs${p.wanted?` from what the table asks for (<code>${esc(p.wanted)}</code>)`:''}</label><br><span class="muted small">The table's script is then changed to use your version (a .vbs beside it; Undo script fix on the table's row takes it back). A table may not work right with another version.</span></p>`:''}
  ${planFiles(p)}
  <ol class="plan">${p.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'<p class="muted">Choose the game or point to something you have, and the steps are listed here.</p>'}

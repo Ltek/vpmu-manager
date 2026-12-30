@@ -51,7 +51,7 @@ PARTS = {
 MULTI_FILE = ("fh2_", "whirltc_", "evildead_", "scooby_", "halloween_", "ultraman_", "acnc_", "rickmorty_", "beetlejuice_", "tcm_",
               "looney_", "houdini_", "hotwheels_", "tank_", "tbl_", "bop2_", "labyrinth_")
 ANYWAY = "Install even if the version differs"
-BUILD_ANYWAY = "Build the ROM even though this table does not use it"
+BUILD_ANYWAY = "Build the ROM even though this table does not name it"
 SECOND_FILE = {"tbl_": "The Big Lebowski also needs a ZIP of the machine's game folder: choose both files."}
 SET_FILES = (".zip", ".7z")
 
@@ -261,23 +261,28 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     if vpx is not None:
         try:
             text = script_file.read_text(encoding="utf-8", errors="replace") if script_file else vpxs.read_script(table)
-            script_sets = vpxs.analyse(text, known)["sets"]
+            script_sets = vpxs.analyse(text, known, vpxs.aliases(folder, vpx.parent, table.parent, root))["sets"]
         except Exception as exc:  # noqa: BLE001 - a table that cannot be read
             problems.append(f"The table's script could not be read: {exc}")
             return out
         if not script_sets:
             asks = ", ".join(f'"{n}"' for n in vpxs.game_names(text))
             meant = next((x for x, _ in items if x["id"] == clean["game"]), None)
-            why = (f"This table's script asks for {asks}, which VPMU does not support." if asks
+            why = (f"This table's script asks for {asks}, which is not one of VPMU's set names." if asks
                    else "This table's script names no ROM set.")
             if meant is None:
                 problems.append(why + " It is not a VPMU table. To build a ROM all the same, choose the game above.")
                 return out
             need = ", ".join(s["set"] for s in meant["sets"])
-            foreign = f"{why} The table will not use {need} until its script runs VPMU: get a VPMU version of the table."
-            out["foreign"] = True
-            if not anyway:
-                problems.append(f"{foreign} Tick \"{BUILD_ANYWAY}\" to build the ROM set all the same.")
+            if "vpmu.controller" in text.lower():  # it runs VPMU; only the set's name is not to be read from it
+                foreign = f"{why} The table starts VPMU itself, so {need} is built; start the table afterwards to check it."
+                out["runs_vpmu"] = True
+            else:
+                foreign = (f"{why} It may not use {need}: check that the table starts afterwards, and if not, that you have "
+                           "the VPMU version of the table and its alias.txt.")
+                out["foreign"] = True
+                if not anyway:
+                    problems.append(f"{foreign} Tick \"{BUILD_ANYWAY}\" to build the ROM set all the same.")
     chosen = next(((x, r) for x, r in items if x["id"] == clean["game"]), None)
     switched = ""
     if script_sets and (chosen is None or not {s["set"] for s in chosen[0]["sets"]} & set(script_sets)):
@@ -370,7 +375,7 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     # the steps, in words
     if switched:
         steps.append(switched)
-    if foreign and anyway:
+    if foreign and (anyway or out.get("runs_vpmu")):
         steps.append("Warning: " + foreign)
     if anyway and wanted and rom_set and rom_set != wanted:
         steps.append(f"Change the table's script to use {rom_set} instead of {wanted} (a .vbs beside the table; the .vpx is not changed)")
@@ -415,7 +420,7 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
             steps.append("Add the table to PinUP Popper")
     steps.append("Have VPMU check the set")
     out.update(ok=not problems, game_id=item["id"], popper=add_to_popper, game=name, set=rom_set, wanted=wanted, folder=str(folder or ""), vpx=str(vpx or ""),
-               table=str(table or ""), foreign=bool(foreign), base=str(base or ""), root=str(root or ""), files=files,
+               table=str(table or ""), foreign=bool(out.get("foreign")), unnamed=bool(foreign), base=str(base or ""), root=str(root or ""), files=files,
                rom=str(rom or ""), software=[str(p) for p in build], download=download, sets=sorted(versions))
     return out
 

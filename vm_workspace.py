@@ -36,7 +36,7 @@ def _kind(path: Path, size: int, known: set[str]) -> tuple[str, list[str]] | Non
         return "rom", [path.stem.lower()]
     if suffix == ".vpx":
         try:
-            return "vpx", vpxs.analyse(vpxs.read_script(path), known)["sets"]
+            return "vpx", vpxs.analyse(vpxs.read_script(path), known, vpxs.aliases(path.parent))["sets"]
         except Exception:  # noqa: BLE001 - a table that cannot be read is still listed
             return "vpx", []
     if suffix in archive.ARCHIVES and lookin.holds_table(path):
@@ -62,7 +62,7 @@ def scan(folders: list[str], known: set[str]) -> list[dict[str, Any]]:
                 stat = p.stat()
             except OSError:
                 continue
-            sig = f"{stat.st_size}:{int(stat.st_mtime)}:{len(known)}"
+            sig = f"{stat.st_size}:{int(stat.st_mtime)}:{len(known)}.2"
             entry = cache.get(path)
             if not entry or entry["sig"] != sig:
                 entry = {"sig": sig, "is": _kind(p, stat.st_size, known)}

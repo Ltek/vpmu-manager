@@ -19,7 +19,7 @@ def find_tables(folders: list[Path], known_sets: set[str]) -> list[dict[str, Any
     cache = common.load_json("tables-cache.json", {})
     new_cache: dict[str, Any] = {}
     out, seen = [], set()
-    sig_sets = str(len(known_sets))
+    sig_sets = f"{len(known_sets)}.2"  # the number goes up when the reading changes
     for folder in folders:
         for root, dirs, files in os.walk(folder):
             dirs[:] = [d for d in dirs if d.lower() not in SKIP]
@@ -39,7 +39,7 @@ def find_tables(folders: list[Path], known_sets: set[str]) -> list[dict[str, Any
                     sig = f"{st.st_size}:{int(st.st_mtime)}:{int(side.stat().st_mtime) if side.is_file() else 0}:{sig_sets}"
                     info = cache.get(k)
                     if not info or info.get("sig") != sig:
-                        info = {"sig": sig, **vpxs.analyse(vpxs.read_script(path), known_sets)}
+                        info = {"sig": sig, **vpxs.analyse(vpxs.read_script(path), known_sets, vpxs.aliases(path.parent))}
                 except Exception as exc:  # noqa: BLE001 - one broken table does not stop the audit
                     info = {"sig": "", "sets": [], "old_script": False, "error": str(exc)}
                 new_cache[k] = info

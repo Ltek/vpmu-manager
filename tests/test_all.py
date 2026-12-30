@@ -1164,5 +1164,17 @@ class MakerNames(unittest.TestCase):
             for game, name in (("t", "tank-gamecode_26.07.27B.pkg"), ("h", "houdini-gamecode_21.10.25.pkg")):
                 self.assertEqual(Path(lookin.scan(td, game, rows)["pick"]["software"]).name, name)
 
+class OtherNames(unittest.TestCase):
+    def test_set_under_another_variable_or_an_alias(self):
+        known = {"tank_260727b"}
+        def sets(script, alias=None):
+            return installer.vpxs.analyse(script, known, alias)["sets"]
+        self.assertEqual(sets('Const cGameName = "gtf_ap"\nConst cRom = "tank_260727b"'), ["tank_260727b"])
+        self.assertEqual(sets('Const cGameName = "gtf_ap" \' was "tank_260727b"'), [])
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "pinmame").mkdir()
+            (Path(td) / "pinmame" / "alias.txt").write_text("# names\ngtf_ap,tank_260727b\n")
+            self.assertEqual(sets('Const cGameName = "GTF_AP"', installer.vpxs.aliases(Path(td), None)), ["tank_260727b"])
+
 if __name__ == "__main__":
     unittest.main()
