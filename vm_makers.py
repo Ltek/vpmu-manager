@@ -30,8 +30,12 @@ SPOOKY_GAMES = {"beetlejuice": "Beetlejuice", "evil_dead": "Evil Dead", "hallowe
                 "texaschainsaw": "Texas Chainsaw Massacre", "ultraman": "Ultraman: Kaiju Rumble!",
                 "alice_cooper": "Alice Cooper's Nightmare Castle", "tna": "Total Nuclear Annihilation",
                 "jetsons": "The Jetsons", "dominos": "Domino's Spectacular Pinball Adventure"}
+AMERICAN = "https://americanpinball.com/support/updates/"
+# the start of a download's file name -> the game
+AMERICAN_GAMES = {"tank": "Galactic Tank Force", "hotwheels": "Hot Wheels", "houdini": "Houdini", "okto": "Oktoberfest",
+                  "lov": "Legends of Valhalla", "bbq": "Barry O's BBQ Challenge"}
 # a maker's page, for rows nothing else gave one
-PAGES = {"American Pinball": "https://americanpinball.com/support/", "Dutch Pinball": "https://dutchpinball.com/support",
+PAGES = {"American Pinball": AMERICAN, "Dutch Pinball": "https://dutchpinball.com/support",
          "Pinball Brothers": "https://www.pinballbrothers.com/support/",
          "Pedretti Gaming": "https://www.pinballremakes.com/downloads/", "Spooky Pinball": SPOOKY,
          "Chicago Gaming": "https://www.chicago-gaming.com/", "Barrels of Fun": BOF_ALL, "Stern SPIKE 2": STERN, "Stern SPIKE 1": STERN, "Stern SPIKE 3": STERN}
@@ -128,6 +132,16 @@ def parse_chicago_all(page: str) -> list[dict[str, Any]]:
     return out
 
 
+def parse_american(page: str) -> list[dict[str, Any]]:
+    """Each download is named ``<game>-gamecode_<version>.pkg``; older versions are listed too."""
+    out = []
+    for url, game, version in re.findall(r'href="(https://[^"]+/([a-z]+)-gamecode_(\d+(?:\.\d+)+[A-Za-z]?)\.pkg)"', page):
+        if game in AMERICAN_GAMES:
+            out.append({"maker": "American Pinball", "name": AMERICAN_GAMES[game], "edition": "", "version": version,
+                        "url": html.unescape(url), "page": AMERICAN})
+    return out
+
+
 def parse_bof_labyrinth(page: str) -> list[dict[str, Any]]:
     version = re.search(r"Version:\s*(\d{4}\.\d\d\.\d\d)", re.sub(r"<[^>]+>", " ", page))
     link = re.search(r'href="(https://www\.dropbox\.com/[^"]+BOF_LAB[^"]+)"', page)
@@ -155,6 +169,7 @@ def read_all(fetch: Callable[[str], str]) -> tuple[list[dict[str, Any]], list[st
         ("Stern", STERN, parse_stern), ("Spooky", SPOOKY, parse_spooky),
         ("Barrels of Fun", BOF_LAB, parse_bof_labyrinth), ("Barrels of Fun", BOF_ALL, parse_bof_all)]
     jobs.append(("Pedretti", TOTAN, parse_totan))
+    jobs.append(("American Pinball", AMERICAN, parse_american))
     jobs += [("Dutch Pinball " + DUTCH_GAMES[s], DUTCH.format(s), lambda p, s=s: parse_dutch(p, s)) for s in DUTCH_GAMES]
     jobs += [("Pinball Brothers " + PB_GAMES[f], PB.format(f), lambda p, f=f: parse_pb(p, f)) for f in PB_GAMES]
     entries: list[dict[str, Any]] = []

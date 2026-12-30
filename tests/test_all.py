@@ -1086,5 +1086,15 @@ class UpdatePlan(unittest.TestCase):
             self.assertEqual((got["set"], got["download"], got["problems"]), ("godzilla_117h", "https://example.com/g.zip", []))
             self.assertIn("Change the table's script to use godzilla_117h", " ".join(got["steps"]))
 
+class American(unittest.TestCase):
+    def test_versions_and_downloads_by_file_name(self):
+        link = '<a href="https://x.b-cdn.net/{}-gamecode_{}.pkg">Download</a>'
+        page = "".join(link.format(*g) for g in (("tank", "26.07.27B"), ("houdini", "21.10.25"), ("tank", "25.08.28"), ("new", "1.0")))
+        rows = catalog.build(SUPPORTED, makers.parse_american(page))
+        tank = row(rows, "Galactic Tank Force")
+        self.assertEqual((tank["maker_version"], tank["support"]), ("26.07.27B", True))
+        self.assertTrue(tank["url"].endswith("tank-gamecode_26.07.27B.pkg"))
+        self.assertEqual(row(rows, "Houdini")["maker_version"], "21.10.25")
+
 if __name__ == "__main__":
     unittest.main()

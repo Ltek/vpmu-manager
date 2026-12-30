@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.30.37
+
+- American Pinball: the latest version and direct download of each game are read from the maker's updates page.
+
 ## v2026.12.29.36
 
 - **What's new** tab: what changed for your tables, what VPMU added or dropped, and tables that stopped being Ready,
