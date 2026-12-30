@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.30.42
+
+- Choosing an **Existing Table Folder** fills in **Table File** with the `.vpx` in it.
+
 ## v2026.12.30.41
 
 - When a table is refused because of its script, the message says which ROM set the script asks for and which set the

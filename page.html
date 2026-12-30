@@ -297,6 +297,16 @@ function wizardView(){
  <ol class="plan">${p.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'<p class="muted">Choose the game or point to something you have, and the steps are listed here.</p>'}
  <p><button class="primary" data-start="1" ${p&&p.ok&&started&&!W.reading?'':'disabled'}>Start</button> <button data-closew="1">Close</button></p></div>`;
 }
+// an Existing Table Folder fills Table File with its .vpx; a Table File you chose yourself is left alone
+function dropFolderVpx(){if(W.fromFolder&&W.path.vpx===W.fromFolder){delete W.have.vpx;delete W.path.vpx;W.inner='';W.dif='';W.picks=[];W.useNew=[]}W.fromFolder=''}
+async function fillFromFolder(){
+ const w=W,folder=W.path.folder||'';dropFolderVpx();
+ if(folder&&!W.path.vpx){const r=await api('/api/browse',{path:folder,kinds:['.vpx']});if(w!==W||folder!==W.path.folder)return;
+  const name=folder.split(/[\\/]/).filter(Boolean).pop()||'',files=r.error?[]:r.files.filter(f=>/\.vpx$/i.test(f.name));
+  const hit=files.find(f=>f.name.toLowerCase()===name.toLowerCase()+'.vpx')||files[0];
+  if(hit){W.have.vpx=true;W.path.vpx=W.fromFolder=hit.path;delete W.auto.vpx}}
+ render(true);replan();
+}
 async function browseTo(path){const kinds=F.kinds;
  $('#fs').innerHTML=`<h3>${esc(F.title)}</h3><p>Opening ${esc(path||'This computer')}...</p><button data-fsclose="1">Cancel</button>`;
  const seq=F.seq=(F.seq||0)+1,r=await api('/api/browse',{path,kinds});if(seq!==F.seq||!F)return;
@@ -320,7 +330,7 @@ function chosen(path){
  delete W.auto[F.field];W.have[F.field]=true;
  if(F.field==='vpx'||F.field==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[]}
  remember(F.field,path);W.path[F.field]=F.field==='software'&&W.plan?.multi&&W.path.software&&!W.path.software.split(';').includes(path)?W.path.software+';'+path:path;  // several files only for the games built from several
- W.plan=null;render(true);replan();
+ W.plan=null;render(true);if(F.field==='folder')fillFromFolder();else replan();
 }
 
 function detail(x){
@@ -471,12 +481,12 @@ document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
  else if(d.pickfile){W.picks=t.checked?[...W.picks,d.pickfile]:W.picks.filter(x=>x!==d.pickfile);t.blur();replan()}
  else if(d.clash){W.useNew=W.useNew.filter(x=>x!==d.clash).concat(t.value?[d.clash]:[]);t.blur();replan()}
  else if(d.found){if(t.value){W.have[d.found]=true;W.path[d.found]=t.value;delete W.auto[d.found];if(d.found==='vpx'){W.inner='';W.dif='';W.picks=[];W.useNew=[]}}t.blur();render(true);replan()}
- else if(d.have){delete W.auto[d.have];W.have[d.have]=t.checked;W.plan=null;render(true);replan()}
+ else if(d.have){delete W.auto[d.have];W.have[d.have]=t.checked;W.plan=null;if(d.have==='folder'&&!t.checked)dropFolderVpx();render(true);if(d.have==='folder'&&t.checked)fillFromFolder();else replan()}
  else if(d.anyway){W.anyway=t.checked;t.blur();replan()}
  else if(d.parts){t.blur();await api('/api/setting',{what:'fetch_parts',value:t.checked?'yes':''});await refresh();replan()}
  else if(d.wpopper){W.popper=t.checked;store.setItem('vpmu-popper',JSON.stringify(t.checked));replan()}
  else if(d.w){delete W.auto[d.w];if(d.w==='lookin'){W.lookin=t.value.trim();store.setItem('vpmu-lookin',JSON.stringify(W.lookin));t.blur();if(W.lookin)lookIn();else{W.found=null;render(true)}}
-  else{if(d.w==='target')W.target=t.value.trim();else if(d.w==='key')W.key=t.value;else if(d.w==='key2')W.key2=t.value;else{W.path[d.w]=t.value;remember(d.w,t.value);if(d.w==='vpx'||d.w==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[]}}t.blur();replan()}}
+  else{if(d.w==='target')W.target=t.value.trim();else if(d.w==='key')W.key=t.value;else if(d.w==='key2')W.key2=t.value;else{W.path[d.w]=t.value;remember(d.w,t.value);if(d.w==='vpx'||d.w==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[]}}t.blur();if(d.w==='folder')fillFromFolder();else replan()}}
  else if(d.flag){await api('/api/setting',{what:d.flag,value:t.checked?'yes':''});refresh(true)}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&['workspace','download_folder','tables_root','popper_db','table_folders','vpx_dirs'].includes(e.target.id))e.target.blur()});
