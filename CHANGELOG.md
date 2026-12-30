@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.30.40
+
+- A table that is set up shows **Installed**. **Ready** now means an update whose files the app has.
+- **Setup & Maintenance** moved to the right of the header, with a grey border while nothing needs attention.
+  **What's new** has a green border while something is new.
+
 ## v2026.12.30.39
 
 - **Workspace folder** on What's new: every table file, maker download and ROM file in it is matched to its game and

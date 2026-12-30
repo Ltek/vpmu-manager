@@ -24,7 +24,7 @@ def owned(x: dict[str, Any]) -> bool:
 def snapshot(rows: list[dict[str, Any]], supported: list[dict[str, Any]], vpmu: str) -> dict[str, Any]:
     return {"vpmu": vpmu, "sets": {s["set"]: s["title"] for s in supported},
             "games": {x["mark_id"]: {"vpmu": x.get("vpmu_version", ""), "maker": x.get("maker_version", ""),
-                                     "ready": "ready" in x.get("flags", [])} for x in flat(rows)}}
+                                     "ready": "installed" in x.get("flags", [])} for x in flat(rows)}}
 
 
 def news(seen: dict[str, Any], rows: list[dict[str, Any]], supported: list[dict[str, Any]], vpmu: str,
@@ -46,7 +46,7 @@ def news(seen: dict[str, Any], rows: list[dict[str, Any]], supported: list[dict[
         if was["maker"] and made and common.version_key(made) > common.version_key(was["maker"]):
             waiting = "; VPMU does not support it yet" if "maker_newer" in x["flags"] else ""
             mine.append({"text": f"{x['label']}: the maker released {made}{waiting}", "id": x["mark_id"]})
-        if was["ready"] and "ready" not in x["flags"] and x.get("issues"):
+        if was["ready"] and "installed" not in x["flags"] and x.get("issues"):
             stopped.append({"text": f"{x['label']}: {x['issues'][0]}", "id": x["mark_id"]})
 
     by_set = {s["set"]: x for x in items for s in x.get("sets", [])}
@@ -67,7 +67,7 @@ def news(seen: dict[str, Any], rows: list[dict[str, Any]], supported: list[dict[
         version += [{"text": line.strip(" -*#"), "id": ""} for line in (notes or "").splitlines()
                     if any(n in line.lower() for n in names)][:12]
 
-    out = [{"title": "Stopped being Ready", "items": stopped}, {"title": "Your tables", "items": mine},
+    out = [{"title": "Stopped working", "items": stopped}, {"title": "Your tables", "items": mine},
            {"title": "New in VPMU", "items": list(added.values())}, {"title": "No longer supported", "items": gone},
            {"title": "VPMU", "items": version}]
     return [s for s in out if s["items"]]

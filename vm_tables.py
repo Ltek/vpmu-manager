@@ -127,8 +127,8 @@ def audit(rows: list[dict[str, Any]], tables: list[dict[str, Any]], sets: dict[s
             if popper is not None and mine and not any(Path(t["path"]).name.lower() in popper for t in mine):
                 flags.append("not_popper")
                 issues.append("The table is not in PinUP Popper.")
-            if mine and have and not {"problem", "update"} & set(flags):
-                flags.append("ready")
+            if mine and have and "problem" not in flags:
+                flags.append("installed")
         for key in ("needs_nix", "needs_ini"):
             why = next((t[key] for t in mine if t.get(key)), "")
             if why and not mark.get("dnt"):

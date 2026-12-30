@@ -7,6 +7,7 @@ Files are only read.
 from __future__ import annotations
 
 import os
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -109,6 +110,25 @@ def _games(f: dict[str, Any], items: list[tuple[dict[str, Any], dict[str, Any]]]
               for x, r in items]
     top = max((n for n, _, _ in scored), default=0)
     return [(x, r) for n, x, r in scored if top and n == top]
+
+
+def can_update(x: dict[str, Any], files: list[dict[str, Any]], rows: list[dict[str, Any]]) -> bool:
+    """Whether what the newest set needs is at hand: the maker's direct download of that version, or in the user's
+    folders its ROM file or a maker file of this game that names the version."""
+    newest = x["sets"][-1]
+    if x.get("url") and x.get("maker_version") == newest["version"]:
+        return True
+    items = [(y, r) for r in rows for y in [r, *r.get("mods", [])] if y.get("sets")]
+    wanted = re.findall(r"\d+", newest["version"])
+    while len(wanted) > 2 and wanted[-1] == "0":
+        wanted.pop()
+    for f in files:
+        if f["kind"] == "rom" and newest["set"] in f["sets"]:
+            return True
+        if f["kind"] == "software" and f" {' '.join(wanted)} " in f" {' '.join(re.findall(r'[0-9]+', f['name']))} " \
+                and any(y["mark_id"] == x["mark_id"] for y, _ in _games(f, items)):
+            return True
+    return False
 
 
 def view(files: list[dict[str, Any]], rows: list[dict[str, Any]], tables: list[str], have: set[str]) -> list[dict[str, Any]]:

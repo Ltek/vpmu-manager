@@ -358,8 +358,12 @@ def tables_folder(install: dict[str, Any], data: dict[str, Any]) -> str:
 def audited(st: State) -> list[dict[str, Any]]:
     d = st.data
     games = d.get("popper_games")
-    return tables.audit(d.get("rows", []), d.get("tables", []), d.get("sets", {}),
+    rows = tables.audit(d.get("rows", []), d.get("tables", []), d.get("sets", {}),
                         None if games is None else set(games), common.load_json("marks.json", {}))
+    for x in [y for r in rows for y in [r, *r.get("mods", [])]]:  # Ready: an update whose files are at hand
+        if "update" in x["flags"] and "problem" not in x["flags"] and workspace.can_update(x, d.get("files", []), rows):
+            x["flags"] = sorted([*x["flags"], "ready"])
+    return rows
 
 
 def find_row(st: State, mark_id: str) -> dict[str, Any]:

@@ -37,7 +37,7 @@ A companion to [VPMU](https://github.com/VPMUnleashed/vpmu), the
 - 🖥️ **Screen files** (`.nix`, `.ini`) written so the game's screen shows on the DMD screen
 - 🕹️ **PinUP Popper**: the VPX 10.9 emulator added or repaired, and new tables added to it
 - 🔧 **Fix script** for a table that still starts VPMU the old way, with Undo
-- ▶️ **Play** any ready table in VPX 10.9 from the page
+- ▶️ **Play** any installed table in VPX 10.9 from the page
 - 🛡️ **Safe**: your files are copied, never moved or written over, and what is replaced is backed up first
 - 💾 **Remembers** your filters, choices and folders
 - 🔄 **One-press update** from the page
@@ -108,7 +108,7 @@ drives takes a few minutes. An old copy of VPX 10.9 with its own settings folder
 
 After **Check again**, this tab lists what changed since you last pressed **Mark as seen**:
 
-- tables that stopped being **Ready**, for example after a VPMU update
+- tables that stopped working, for example after a VPMU update
 - your games with a newer version in VPMU, or newer software from the maker
 - games and versions VPMU added or dropped, and the new release's notes that mention your games
 
@@ -135,7 +135,9 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
 - **Filters**: by maker (Stern split into SPIKE 1, 2 and 3) and by status, plus a search box. Stern SPIKE 1 games are
   listed too: PinMAME plays them, and VPMU's app builds their sets.
 - **Open a row** to see what the table needs and the buttons for it.
-- **Play** starts a ready table in VPX 10.9.
+- **Installed** marks a table that is set up. **Ready** appears beside **Update available** when the app has what the
+  update needs: the maker's download, or the file in your workspace.
+- **Play** starts an installed table in VPX 10.9.
 - **NIX** / **INI** mark a table that has those files. **Needs NIX** / **Needs INI** show when the game's screen would
   not appear on the DMD screen without one.
 - **Do Not Track**, **Hide** and your own notes.

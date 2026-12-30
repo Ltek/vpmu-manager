@@ -356,13 +356,13 @@ class Tables(unittest.TestCase):
 
         self.assertEqual(flags({}), ["needs_rom", "not_popper"])
         have = {"godzilla_116h": {"status": "Ready", "where": "roms folder"}}
-        self.assertEqual(flags(have, {"godzilla.vpx"}), ["update"])
+        self.assertEqual(flags(have, {"godzilla.vpx"}), ["installed", "update"])
         newest = {"godzilla_117h": {"status": "Ready", "where": ""}, **have}
-        self.assertEqual(flags(newest, None), ["ready"])
+        self.assertEqual(flags(newest, None), ["installed"])
         self.assertEqual(flags({"godzilla_117h": {"status": "3 ROMs wrong", "where": ""}}, None), ["problem"])
         rid = row(rows, "Godzilla", "LE")["id"]
         self.assertEqual(flags(have, marks={rid: {"dnt": True, "hidden": True}}), ["dnt", "hidden"])
-        self.assertEqual(flags(have, {"godzilla.vpx"}, {rid: {"hidden": True}}), ["hidden", "update"])
+        self.assertEqual(flags(have, {"godzilla.vpx"}, {rid: {"hidden": True}}), ["hidden", "installed", "update"])
         bare = tables.audit(rows, [], {}, None, {})
         self.assertEqual(row(bare, "Godzilla", "LE")["flags"], ["not_installed"])
         self.assertEqual(row(bare, "Godzilla", "Premium")["flags"], ["nosupport"])
@@ -957,7 +957,7 @@ class Install(unittest.TestCase):
         self.assertEqual(item["misplaced"][0]["set"], "godzilla_117h")
         (folder / "pinmame" / "roms" / "godzilla_117h.zip").write_bytes(b"x")
         found = tables.find_tables([self.root], {s["set"] for s in SUPPORTED})
-        self.assertEqual(row(tables.audit(self.rows, found, {}, None, {}), "Godzilla", "LE")["flags"], ["ready"])
+        self.assertEqual(row(tables.audit(self.rows, found, {}, None, {}), "Godzilla", "LE")["flags"], ["installed"])
 
     def test_browse(self):
         self.table(self.root / "A")
@@ -979,7 +979,7 @@ class SharedRoms(unittest.TestCase):
         for where, flagged in (("A", True), ("A, roms folder", False)):
             row = tables.audit(rows, tables_, {"g_100": {"status": "Ready", "where": where}}, None, {})[0]
             self.assertEqual(flagged, [m["table"] for m in row["misplaced"]] == ["/T/B/B.vpx"], where)
-            self.assertEqual(flagged, "ready" not in row["flags"], where)
+            self.assertEqual(flagged, "installed" not in row["flags"], where)
 
     def test_saved_scores_follow_the_table_and_a_second_copy_takes_no_space(self):
         with tempfile.TemporaryDirectory() as td:
@@ -1004,7 +1004,7 @@ class News(unittest.TestCase):
             return {"mark_id": mid, "name": name, "edition": "LE", "vpmu_version": vpmu_v, "maker_version": maker_v,
                     "your_version": "1.00" if mine else "", "tables": ["/T/x.vpx"] if mine else [], "flags": flags,
                     "issues": ["The table needs the ROM set."], "sets": [{"set": mid + "_" + vpmu_v, "version": vpmu_v}], "mods": []}
-        before = [game("a", "Alpha", "1.00", "1.00", ["ready"]), game("b", "Beta", "1.00", "1.00", ["ready"])]
+        before = [game("a", "Alpha", "1.00", "1.00", ["installed"]), game("b", "Beta", "1.00", "1.00", ["installed"])]
         supported = [{"set": "a_1.00", "title": "Alpha 1.00"}, {"set": "b_1.00", "title": "Beta 1.00"}]
         seen = whatsnew.snapshot(before, supported, "1.4.0")
         self.assertEqual(whatsnew.news(seen, before, supported, "1.4.0", ""), [])
@@ -1015,7 +1015,7 @@ class News(unittest.TestCase):
         said = {s["title"]: [i["text"] for i in s["items"]] for s in got}
         self.assertEqual(said["Your tables"], ["Alpha LE: VPMU now supports 1.10 (you have 1.00)",
                                                "Alpha LE: the maker released 1.20; VPMU does not support it yet"])
-        self.assertEqual(said["Stopped being Ready"], ["Alpha LE: The table needs the ROM set."])
+        self.assertEqual(said["Stopped working"], ["Alpha LE: The table needs the ROM set."])
         self.assertEqual(said["New in VPMU"], ["Alpha 1.10 (you have this game)", "Gamma 1.00"])
         self.assertEqual(said["No longer supported"], ["Beta 1.00"])
         self.assertEqual(said["VPMU"], ["VPMU 1.4.0 is now 1.4.1", "Alpha: sound fixed"])
@@ -1120,6 +1120,18 @@ class Workspace(unittest.TestCase):
             self.assertEqual(got["houdini-gamecode_21.10.25.pkg"]["state"], "installed")
             self.assertEqual(got["godzilla_100.zip"]["state"], "have")
             self.assertEqual([n for n, f in got.items() if f["new"]], ["later.bin"])
+
+class ReadyToUpdate(unittest.TestCase):
+    def test_ready_only_with_the_newest_files_at_hand(self):
+        x = {"mark_id": "g", "name": "Godzilla", "edition": "LE", "url": "https://x/gz.zip", "maker_version": "1.16.0", "mods": [],
+             "sets": [{"set": "godzilla_116h", "version": "1.16.0"}, {"set": "godzilla_117h", "version": "1.17.0"}]}
+        def file(name, kind, sets=()):
+            return {"name": name, "path": "/w/" + name, "kind": kind, "sets": list(sets)}
+        self.assertFalse(workspace.can_update(x, [], [x]))
+        self.assertFalse(workspace.can_update(x, [file("godzilla_le-1_16_0.raw.zip", "software"), file("godzilla_116h.zip", "rom", ["godzilla_116h"])], [x]))
+        self.assertTrue(workspace.can_update(x, [file("godzilla_le-1_17_0.raw.zip", "software")], [x]))
+        self.assertTrue(workspace.can_update(x, [file("godzilla_117h.zip", "rom", ["godzilla_117h"])], [x]))
+        self.assertTrue(workspace.can_update({**x, "maker_version": "1.17.0"}, [], [x]))
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,7 +20,7 @@ select,input[type=text],input[type=password]{background:var(--card2);color:var(-
 input.wide{width:min(620px,100%)}
 #bar{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 6px}
 .stepbtn{flex:0 0 260px;text-align:left;padding:7px 9px;border-radius:10px;background:var(--card);border:2px solid var(--border);display:flex;flex-direction:column;gap:4px}
-.stepbtn.isdone{border-color:var(--ok)}.stepbtn.ischanged{border-color:var(--warn)}
+.stepbtn.isdone{border-color:var(--ok)}.stepbtn.atend{margin-left:auto}.stepbtn.ischanged{border-color:var(--warn)}
 .stepbtn[aria-current=page]{background:#1d2a3f;box-shadow:0 0 0 2px var(--accent)}
 .stepbtn .r1{display:flex;justify-content:space-between;align-items:center;gap:6px}.stepbtn .t{font-weight:600;font-size:14px}
 .stepbtn .n{color:var(--muted);font-size:12px}
@@ -67,7 +67,7 @@ dialog{background:var(--card);color:var(--text);border:1px solid var(--border);b
 <main id="view"></main><dialog id="fs"></dialog>
 <script>
 const TOKEN='__TOKEN__';
-const CHIPS=[['ready','Ready',1],['update','Update available',1],['problem','Problem',1],['needs_rom','Needs ROM',1],['needs_table','Needs table',1],
+const CHIPS=[['installed','Installed',1],['ready','Ready',1],['update','Update available',1],['problem','Problem',1],['needs_rom','Needs ROM',1],['needs_table','Needs table',1],
  ['not_popper','Not in Popper',1],['old_script','Table script outdated',1],['maker_newer','Maker has newer code',1],['not_installed','Not installed',1],
  ['needs_nix','Needs NIX',1],['needs_ini','Needs INI',1],['nosupport','No VPMU support',0],['dnt','Do Not Track',0],['hidden','Hidden',0]];
 const SPECIAL=['nosupport','dnt','hidden'];
@@ -91,7 +91,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Token':TOKEN},body:JSON.stringify(body||{})});
  const j=await r.json();if(!r.ok){alert(j.error||'Failed');throw new Error(j.error)}return j}
-const KIND={ready:'st-done',problem:'st-bad',update:'st-todo',needs_rom:'st-todo',needs_table:'st-todo',not_popper:'st-todo',old_script:'st-todo',maker_newer:'st-todo',needs_nix:'st-todo',needs_ini:'st-todo'};
+const KIND={installed:'st-done',ready:'st-done',problem:'st-bad',update:'st-todo',needs_rom:'st-todo',needs_table:'st-todo',not_popper:'st-todo',old_script:'st-todo',maker_newer:'st-todo',needs_nix:'st-todo',needs_ini:'st-todo'};
 const chip=f=>`<span class="stchip ${KIND[f]||'st-idle'}">${esc(CHIPS.find(c=>c[0]===f)?.[1]||f)}</span>`;
 function shown(r){
  if(mk[r.maker]===false)return false;const all=[r,...r.mods];
@@ -328,7 +328,7 @@ function detail(x){
  return `<tr class="detail"><td colspan="6">${x.issues.map(i=>`<div>&bull; ${esc(i)}</div>`).join('')}
  ${x.note?`<div class="muted">${esc(x.note)}</div>`:''}${x.keys?`<div class="warn-t">${esc(KEYTIP(x.keys))}</div>`:''}${sets?`<div>ROM sets: ${sets}</div>`:''}
  ${x.tables.length>1?`<div class="warn-t">This game has ${x.tables.length} copies. Check which one you are changing or playing.</div>`:''}
- ${x.tables.map(t=>`<div class="muted">Table: ${esc(t)}${mark((x.files||[]).find(f=>f.path===t))}${x.flags.includes('ready')&&x.tables.length>1?` <button class="small-btn" data-play="${esc(t)}">&#9654; Play</button>`:''}${scriptButton((x.files||[]).find(f=>f.path===t))}</div>`).join('')}${(x.where||[]).map(w=>`<div class="muted">ROM in: ${esc(w)}</div>`).join('')}
+ ${x.tables.map(t=>`<div class="muted">Table: ${esc(t)}${mark((x.files||[]).find(f=>f.path===t))}${x.flags.includes('installed')&&x.tables.length>1?` <button class="small-btn" data-play="${esc(t)}">&#9654; Play</button>`:''}${scriptButton((x.files||[]).find(f=>f.path===t))}</div>`).join('')}${(x.where||[]).map(w=>`<div class="muted">ROM in: ${esc(w)}</div>`).join('')}
  <p>${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">Download the maker's software</a> (${esc(x.maker_version||'version not stated')}) &middot; `:''}${x.page?`<a href="${esc(x.page)}" target="_blank" rel="noopener">Maker's page</a>`:''}</p>
  <p>${x.sets&&x.sets.length?installButton(x):''}
  ${x.flags.includes('not_popper')?`<button data-popper="${esc(x.mark_id)}">Add to Popper</button> `:''}
@@ -349,11 +349,11 @@ function installButton(x){
  return `<button class="${label?'primary':''}" data-install="${esc(x.mark_id)}">${label||'Reinstall'}</button> `;
 }
 const KEYTIP=n=>`The maker's update is encrypted: building its ROM needs ${n===2?'two keys':'a key'} that you get yourself. Not needed with a ready ROM file.`;
-const keyMark=x=>x.keys&&!x.flags.includes('ready')?` <span class="stchip st-todo" title="${esc(KEYTIP(x.keys))}">${x.keys===2?'Needs 2 keys':'Needs key'}</span>`:'';
+const keyMark=x=>x.keys&&(!x.flags.includes('installed')||x.flags.includes('update'))?` <span class="stchip st-todo" title="${esc(KEYTIP(x.keys))}">${x.keys===2?'Needs 2 keys':'Needs key'}</span>`:'';
 const mark=x=>!x?'':(x.nix?' <span class="stchip st-idle" title="Has a .nix screen layout">NIX</span>':'')+(x.ini?' <span class="stchip st-idle" title="Has its own .ini settings">INI</span>':'');
 function rowHtml(x,label,mod){
  return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}${x.tables.length>1?` <span class="stchip st-todo" title="Open the row to see each copy">${x.tables.length} copies</span>`:mark(x)}${keyMark(x)}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
- <td>${esc(x.vpmu_version||'-')}</td><td>${esc(x.maker_version||'-')}</td><td>${x.flags.map(chip).join(' ')}${x.flags.includes('ready')&&x.tables.length?` <button class="small-btn primary" data-play="${esc(x.tables[0])}" title="Start this table in VPX 10.9">&#9654; Play</button>`:''}</td></tr>${open===x.mark_id?detail(x):''}`;
+ <td>${esc(x.vpmu_version||'-')}</td><td>${esc(x.maker_version||'-')}</td><td>${x.flags.map(chip).join(' ')}${x.flags.includes('installed')&&x.tables.length?` <button class="small-btn primary" data-play="${esc(x.tables[0])}" title="Start this table in VPX 10.9">&#9654; Play</button>`:''}</td></tr>${open===x.mark_id?detail(x):''}`;
 }
 function tablesView(){
  const count=f=>S.rows.reduce((n,r)=>n+[r,...r.mods].filter(x=>x.flags.includes(f)).length,0);
@@ -379,9 +379,9 @@ function tabsHtml(){
  const todo=n('problem')+n('update');
  const card=(id,title,cls,badge,line)=>`<button class="stepbtn ${cls}" data-tab="${id}" ${tab===id?'aria-current="page"':''}><span class="r1"><span class="t">${title}</span>${badge}</span><span class="n">${line}</span></button>`;
  const found=(S.files||[]).filter(f=>f.new).length,fresh=(S.news||[]).reduce((k,s)=>k+s.items.length,0)+found;
- return card('news','What\'s new',fresh?'ischanged':'',fresh?`<span class="stchip st-todo">${fresh}</span>`:'',found?plural(found,'new file')+' in your workspace':fresh?'since you last looked':'nothing new')
-  +card('setup','Setup &amp; Maintenance',attention?'ischanged':'isdone',attention?'<span class="stchip st-todo">Check</span>':'<span class="stchip st-done">Done</span>',attention?plural(attention,'section')+' to look at':'Nothing needs attention')
-  +card('tables','Tables',todo?'ischanged':'',todo?`<span class="stchip st-todo">${todo}</span>`:'',`${n('ready')} ready &middot; ${n('needs_rom')+n('needs_table')} incomplete &middot; ${todo} to fix or update`);
+ return card('news','What\'s new',fresh?'isdone':'',fresh?`<span class="stchip st-done">${fresh}</span>`:'',found?plural(found,'new file')+' in your workspace':fresh?'since you last looked':'nothing new')
+  +card('tables','Tables',todo?'ischanged':'',todo?`<span class="stchip st-todo">${todo}</span>`:'',[`${n('installed')} installed`,n('ready')&&`${n('ready')} ready to update`,n('needs_rom')+n('needs_table')&&`${n('needs_rom')+n('needs_table')} incomplete`,n('problem')&&`${n('problem')} to fix`].filter(Boolean).join(' &middot; '))
+  +card('setup','Setup &amp; Maintenance',attention?'atend ischanged':'atend',attention?'<span class="stchip st-todo">Check</span>':'<span class="stchip st-idle">Done</span>',attention?plural(attention,'section')+' to look at':'Nothing needs attention');
 }
 function render(force){
  if(!S)return;
