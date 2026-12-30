@@ -51,6 +51,7 @@ PARTS = {
 MULTI_FILE = ("fh2_", "whirltc_", "evildead_", "scooby_", "halloween_", "ultraman_", "acnc_", "rickmorty_", "beetlejuice_", "tcm_",
               "looney_", "houdini_", "hotwheels_", "tank_", "tbl_", "bop2_", "labyrinth_")
 ANYWAY = "Install even if the version differs"
+BUILD_ANYWAY = "Build the ROM even though this table does not use it"
 SECOND_FILE = {"tbl_": "The Big Lebowski also needs a ZIP of the machine's game folder: choose both files."}
 SET_FILES = (".zip", ".7z")
 
@@ -256,6 +257,7 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     items = [(x, r) for r in rows for x in [r, *r.get("mods", [])] if x.get("sets")]
     known = {s["set"] for x, _ in items for s in x["sets"]}
     script_sets: list[str] = []
+    foreign = ""  # the table asks for no set VPMU supports: the ROM can still be built, if wanted
     if vpx is not None:
         try:
             text = script_file.read_text(encoding="utf-8", errors="replace") if script_file else vpxs.read_script(table)
@@ -266,10 +268,16 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         if not script_sets:
             asks = ", ".join(f'"{n}"' for n in vpxs.game_names(text))
             meant = next((x for x, _ in items if x["id"] == clean["game"]), None)
-            need = f" The set for this game is {', '.join(s['set'] for s in meant['sets'])}." if meant else ""
-            problems.append((f"This table's script asks for {asks}, which VPMU does not support: it is not a VPMU "
-                             "table." if asks else "This table's script names no ROM set, so it is not a VPMU table.") + need)
-            return out
+            why = (f"This table's script asks for {asks}, which VPMU does not support." if asks
+                   else "This table's script names no ROM set.")
+            if meant is None:
+                problems.append(why + " It is not a VPMU table. To build a ROM all the same, choose the game above.")
+                return out
+            need = ", ".join(s["set"] for s in meant["sets"])
+            foreign = f"{why} The table will not use {need} until its script runs VPMU: get a VPMU version of the table."
+            out["foreign"] = True
+            if not anyway:
+                problems.append(f"{foreign} Tick \"{BUILD_ANYWAY}\" to build the ROM set all the same.")
     chosen = next(((x, r) for x, r in items if x["id"] == clean["game"]), None)
     switched = ""
     if script_sets and (chosen is None or not {s["set"] for s in chosen[0]["sets"]} & set(script_sets)):
@@ -321,6 +329,8 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         rom_set = wanted
         if software:
             build = software
+            if not wanted and len(versions) == 1:  # one set for this game: that is what the file builds
+                rom_set = next(iter(versions))
             if want.get("newest"):  # an update: the file is for the newest set, whatever the script asks for now
                 rom_set = max(versions, key=lambda s: common.version_key(versions[s]))
         else:
@@ -360,6 +370,8 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     # the steps, in words
     if switched:
         steps.append(switched)
+    if foreign and anyway:
+        steps.append("Warning: " + foreign)
     if anyway and wanted and rom_set and rom_set != wanted:
         steps.append(f"Change the table's script to use {rom_set} instead of {wanted} (a .vbs beside the table; the .vpx is not changed)")
     if folder is None and rom is not None:
@@ -403,7 +415,7 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
             steps.append("Add the table to PinUP Popper")
     steps.append("Have VPMU check the set")
     out.update(ok=not problems, game_id=item["id"], popper=add_to_popper, game=name, set=rom_set, wanted=wanted, folder=str(folder or ""), vpx=str(vpx or ""),
-               table=str(table or ""), base=str(base or ""), root=str(root or ""), files=files,
+               table=str(table or ""), foreign=bool(foreign), base=str(base or ""), root=str(root or ""), files=files,
                rom=str(rom or ""), software=[str(p) for p in build], download=download, sets=sorted(versions))
     return out
 
@@ -502,7 +514,7 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
                 said.append(scriptfix.point_at(table, p["wanted"], p["set"]))
             except (common.Blocked, OSError) as exc:
                 said.append(f"THE TABLE STILL ASKS FOR {p['wanted']}: its script could not be changed ({exc})")
-        if table is not None and screens is not None:
+        if table is not None and screens is not None and not p.get("foreign"):
             progress("Checking what the game's screen needs", -1)
             try:
                 said += screens(str(table), p["set"])

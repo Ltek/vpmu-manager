@@ -1,3 +1,3 @@
 """VPMU Manager version. Ltek's scheme: ``YYYY.MM.DD.BUILD`` (UTC build date, running build number)."""
 
-VERSION = "2026.12.30.43"
+VERSION = "2026.12.30.44"

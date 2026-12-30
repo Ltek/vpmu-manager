@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.30.44
+
+- A table whose script asks for no VPMU set no longer stops the ROM from being built: with the game chosen, tick
+  **Build the ROM even though this table does not use it**.
+
 ## v2026.12.30.43
 
 - **Folder to look in** starts as your workspace folder, and the files for the chosen game are filled in from it.

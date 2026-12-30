@@ -1144,6 +1144,15 @@ class WrongSet(unittest.TestCase):
                     got = installer.plan({"game": "t", "vpx": str(vpx_file)}, rows, td, "")["problems"][0]
                 self.assertIn(said, got)
                 self.assertIn("tank_260727b", got)
+                maker = Path(td) / "tank-gamecode.pkg"
+                maker.write_bytes(b"x")
+                with mock.patch.object(installer.vpxs, "read_script", return_value=script), \
+                        mock.patch.object(common, "settings", return_value={"fetch_parts": "yes"}):
+                    got = installer.plan({"game": "t", "vpx": str(vpx_file), "software": str(maker), "key": "k", "anyway": "yes"},
+                                         rows, td, "")
+                self.assertEqual((got["ok"], got["set"], got["foreign"]), (True, "tank_260727b", True), got["problems"])
+                self.assertIn("Build the ROM set tank_260727b with VPMU", got["steps"])
+                self.assertNotIn("Change the table's script", " ".join(got["steps"]))
 
 class MakerNames(unittest.TestCase):
     def test_the_chosen_game_finds_a_file_that_does_not_name_it(self):
