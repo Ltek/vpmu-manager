@@ -1275,6 +1275,21 @@ class American(unittest.TestCase):
         self.assertTrue(tank["url"].endswith("tank-gamecode_26.07.27B.pkg"))
         self.assertEqual(row(rows, "Houdini")["maker_version"], "21.10.25")
 
+    def test_real_page(self):
+        """A saved copy of americanpinball.com/support/updates/ (the live page could not be read when this was
+        written: see vm_common.https_context)."""
+        page = (Path(__file__).parent / "fixtures" / "american.html").read_text(encoding="utf-8", errors="replace")
+        found = makers.parse_american(page)
+        rows = catalog.build(SUPPORTED, found)
+        self.assertEqual(row(rows, "Hot Wheels")["maker_version"], "21.10.24")
+        self.assertTrue(row(rows, "Hot Wheels")["url"].endswith("hotwheels-gamecode_21.10.24.pkg"))
+        tank = row(rows, "Galactic Tank Force")
+        self.assertEqual(tank["maker_version"], "26.07.27B")  # the newer of the two versions on the page
+        for name, version in (("Legends of Valhalla", "25.08.27"), ("Oktoberfest", "22.09.19"),
+                              ("Barry O's BBQ Challenge", "24.07.04"), ("Houdini", "21.10.25")):
+            self.assertEqual(row(rows, name)["maker_version"], version, name)
+
+
 class Keys(unittest.TestCase):
     def test_which_games_need_keys(self):
         for name, keys in (("dune_261117", 2), ("winchester_261112", 2), ("tank_260727b", 1), ("houdini_211025", 1),

@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.31.58
+
+- A saved copy of American Pinball's update page is kept as a test, so the Maker File picker's reading of it stays
+  checked even when the live page cannot be reached.
+
 ## v2026.12.31.57
 
 - **A maker's page or download that failed with "self-signed certificate in certificate chain"** (security software
