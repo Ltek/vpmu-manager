@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.31.60
+
+- **A page or download that fails with a certificate error now says more**: whether the connection and handshake
+  themselves work, and that the site most likely is not sending the certificate(s) between its own and a trusted
+  root (something a browser can sometimes paper over and this app cannot), instead of only the raw SSL error.
+
 ## v2026.12.31.59
 
 - **Fixed the certificate fix itself** (2026.12.31.57 did not work): every certificate in Windows' own CA and ROOT

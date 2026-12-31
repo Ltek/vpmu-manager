@@ -441,6 +441,59 @@ class Popper(unittest.TestCase):
                 popper.add_game(db, "D:\\Other\\Jaws.vpx", "jaws_102", str(root))
 
 
+class Https(unittest.TestCase):
+    """fetch() and tls_diagnosis() against a real local TLS server whose certificate the client does not trust: the
+    only way to genuinely exercise the SSL error path, since mocking urlopen never raises a real ssl.SSLError."""
+
+    @classmethod
+    def setUpClass(cls):
+        import http.server
+        import ssl as ssl_mod
+        import threading
+        cert = Path(__file__).parent / "fixtures" / "local-https-test-cert.pem"
+        key = Path(__file__).parent / "fixtures" / "local-https-test-key.pem"
+        if not cert.is_file() or not key.is_file():
+            raise unittest.SkipTest("no local test certificate in tests/fixtures")
+        ctx = ssl_mod.SSLContext(ssl_mod.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(str(cert), str(key))
+        handler = http.server.BaseHTTPRequestHandler
+
+        class Quiet(handler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):  # noqa: N802 - http.server's own naming
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.end_headers()
+                self.wfile.write(b"hello")
+
+        cls.server = http.server.HTTPServer(("127.0.0.1", 0), Quiet)
+        cls.server.socket = ctx.wrap_socket(cls.server.socket, server_side=True)
+        cls.port = cls.server.server_address[1]
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        if hasattr(cls, "server"):
+            cls.server.shutdown()
+
+    def test_fetch_names_the_host_and_adds_a_diagnosis(self):
+        with self.assertRaises(OSError) as ctx:
+            common.fetch(f"https://127.0.0.1:{self.port}/")
+        self.assertIn("127.0.0.1", str(ctx.exception))
+        self.assertTrue("certificate" in str(ctx.exception).lower())
+
+    def test_tls_diagnosis_reaches_the_server(self):
+        said = common.tls_diagnosis("127.0.0.1", self.port)
+        self.assertIn("connection and the handshake itself work", said)
+
+    def test_tls_diagnosis_on_a_closed_port(self):
+        said = common.tls_diagnosis("127.0.0.1", 1)  # nothing listens there
+        self.assertIn("could not even connect", said)
+
+
 class NotInPopper(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(dir=TMP))

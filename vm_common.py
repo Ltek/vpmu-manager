@@ -9,7 +9,9 @@ import shutil
 import subprocess
 import threading
 import time
+import socket
 import ssl
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -125,10 +127,39 @@ def https_context() -> ssl.SSLContext:
     return ctx
 
 
+def tls_diagnosis(host: str, port: int = 443, timeout: int = 10) -> str:
+    """Why a site's own certificate does not verify, once the certificate itself is not the reason (this app's own
+    trust, Windows' store included, already has enough roots): most often the site is not sending the intermediate
+    certificate(s) between its own and the trusted root, which a browser's own, separate certificate store or its
+    own fetching of missing intermediates can paper over and this app cannot. Used to add detail to a failed fetch's
+    message; not a full TLS diagnosis (the standard library alone cannot parse a certificate's issuer without the
+    optional ``cryptography`` package, which this app does not require)."""
+    try:
+        probe = ssl.create_default_context()
+        probe.check_hostname = False
+        probe.verify_mode = ssl.CERT_NONE
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            with probe.wrap_socket(sock, server_hostname=host) as ssock:
+                der = ssock.getpeercert(binary_form=True)
+        if not der:
+            return "the site sent no certificate to look at"
+        return (f"the connection and the handshake itself work ({len(der)} bytes of certificate received from "
+                f"{host}:{port}); the site most likely does not send the certificate(s) between its own and a "
+                "trusted root, which a browser can sometimes still complete and this app cannot")
+    except (OSError, ssl.SSLError) as exc:
+        return f"could not even connect without checking the certificate ({exc}); the network, not just trust, may be the problem"
+
+
 def fetch(url: str, timeout: int = 30) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": AGENT})
-    with urllib.request.urlopen(req, timeout=timeout, context=https_context()) as r:  # noqa: S310 - fixed https addresses
-        return r.read().decode("utf-8", errors="replace")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=https_context()) as r:  # noqa: S310 - fixed https addresses
+            return r.read().decode("utf-8", errors="replace")
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, ssl.SSLCertVerificationError) or "CERTIFICATE_VERIFY_FAILED" in str(exc):
+            host = urllib.parse.urlparse(url).hostname or url
+            raise OSError(f"{exc} -- {host}: {tls_diagnosis(host)}") from exc
+        raise
 
 
 def file_name(url: str) -> str:
