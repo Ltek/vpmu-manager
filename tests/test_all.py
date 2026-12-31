@@ -326,6 +326,18 @@ class Catalog(unittest.TestCase):
         head.__enter__.return_value.headers = {"Content-Disposition": 'attachment; filename="Lyman_Sheats_1.1.7.zip"'}
         with mock.patch("urllib.request.urlopen", return_value=head):
             self.assertEqual(common.final_name(got["Cactus Canyon"]["url"]), "CactusCanyon_Lyman_Sheats_1.1.7.zip")
+        # fetch, download and final_name all pass an SSL context (Windows' own store on top of the defaults,
+        # for when security software adds a root certificate there that Python's embeddable build does not see)
+        seen = {}
+        reply = mock.MagicMock()
+        reply.__enter__.return_value.read.return_value = b"hi"
+        reply.__enter__.return_value.headers = {}
+        def spy(req, timeout=30, context=None):
+            seen["context"] = context
+            return reply
+        with mock.patch.object(common.urllib.request, "urlopen", spy):
+            common.fetch("https://example.test/")
+        self.assertIsInstance(seen["context"], __import__("ssl").SSLContext)
         bof = makers.parse_bof('<p>Version: 2026.11.10</p><a href="https://www.dropbox.com/scl/x/BOF_WMH_20261112.zip?a=1&#038;dl=0">',
                                "winchester")[0]
         self.assertTrue(bof["url"].endswith("a=1&dl=1"))

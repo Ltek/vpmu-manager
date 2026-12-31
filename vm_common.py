@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import threading
 import time
+import ssl
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -94,9 +95,29 @@ def log(text: str) -> None:
 
 # ---------------------------------------------------------------- web
 
+def https_context() -> ssl.SSLContext:
+    """The default trust store, plus Windows' own certificate store on top: some security software (antivirus TLS
+    inspection, a corporate proxy) adds its root there but not where Python's embeddable build looks by default,
+    which shows up as "self-signed certificate in certificate chain" for a page a browser opens fine."""
+    ctx = ssl.create_default_context()
+    if os.name == "nt":
+        try:
+            ctx.load_default_certs()
+            for store in ("CA", "ROOT"):
+                for cert, encoding, trusted in ssl.enum_certificates(store):
+                    if encoding == "x509_asn1" and trusted:
+                        try:
+                            ctx.load_verify_locations(cadata=cert)
+                        except ssl.SSLError:
+                            pass
+        except (OSError, AttributeError):
+            pass
+    return ctx
+
+
 def fetch(url: str, timeout: int = 30) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - fixed https addresses
+    with urllib.request.urlopen(req, timeout=timeout, context=https_context()) as r:  # noqa: S310 - fixed https addresses
         return r.read().decode("utf-8", errors="replace")
 
 
@@ -110,7 +131,7 @@ def final_name(url: str) -> str:
     """The file's name after redirects (Chicago Gaming's links all end in /latest), or as the server names it
     (Google Drive's links end in /download)."""
     req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": AGENT})
-    with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 - https, checked again by download()
+    with urllib.request.urlopen(req, timeout=30, context=https_context()) as r:  # noqa: S310 - https, checked again by download()
         said = re.search(r'filename="([^"]+)"', str(r.headers.get("Content-Disposition") or ""))
         name = file_name(said.group(1).replace("\\", "/")) if said else file_name(r.geturl())
     # VPMU's builder knows a Cactus Canyon file by its name
@@ -130,7 +151,7 @@ def download(url: str, dest: Path, progress: Callable[[str, float], None] | None
     headers = {"User-Agent": AGENT}
     if have:
         headers["Range"] = f"bytes={have}-"
-    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:  # noqa: S310
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60, context=https_context()) as r:  # noqa: S310
         if not r.geturl().startswith("https://"):
             raise OSError("The download was redirected to an address that is not https.")
         if "text/html" in str(r.headers.get("Content-Type") or "").lower():  # a "try again later" page, not the file

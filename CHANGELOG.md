@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.31.57
+
+- **A maker's page or download that failed with "self-signed certificate in certificate chain"** (security software
+  that inspects HTTPS, with its own root certificate only in Windows' own store) is now read with that store's
+  certificates added, not only the defaults. Affects reading the makers' pages and every maker download.
+
 ## v2026.12.31.56
 
 - **Not in Popper** on PinUP Popper (Setup & Maintenance): every table in the VPX 10.9 emulator's games folder that
