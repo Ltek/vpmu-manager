@@ -216,8 +216,8 @@ Each section shows its state while closed.
 - **Report and history**, for troubleshooting.
 
 **Updates**: later starts do not go online. **Refresh All** installs a newer VPMU and reads the makers' versions.
-**Check for app update** installs a newer VPMU Manager and restarts it. To do both at every start, tick "Check for
-updates when the app starts" (off by default).
+**Check for app update** installs a newer VPMU Manager and restarts it, running a **Refresh All** by itself once it
+is back. To do both at every start, tick "Check for updates when the app starts" (off by default).
 
 ---
 

@@ -464,7 +464,7 @@ async function refresh(force){
   if(r.status===403){location.reload();return}S=await r.json();
   if(retry&&!S.job.running){const w=retry;retry=null;if(S.job.error&&!W){W=w;W.reading=false;tab='tables';render(true);replan();return}}
   freshen();render(force)}
- catch(e){if(S&&/restarts by itself/.test(S.job.done)){gone=true;const wait=setInterval(async()=>{try{await fetch('/',{cache:'no-store'});clearInterval(wait);location.reload()}catch(x){}},2000)}}
+ catch(e){if(S&&/restarts by itself/.test(S.job.done)){gone=true;const wait=setInterval(async()=>{try{await fetch('/',{cache:'no-store'});clearInterval(wait);location.href=location.pathname+'?just-updated=1'}catch(x){}},2000)}}
 }
 document.addEventListener('click',async e=>{
  const t=e.target.closest('button,[data-chip],[data-open],[data-go],[data-file]');if(!t)return;const d=t.dataset;
@@ -550,4 +550,5 @@ document.addEventListener('input',e=>{if(e.target.dataset?.needed)e.target.class
 document.addEventListener('toggle',e=>{const id=e.target.dataset?.fold;if(!id)return;const attn=e.target.classList.contains('attn');
  if(e.target.open===attn)delete folds[id];else folds[id]=e.target.open;store.setItem('vpmu-folds',JSON.stringify(folds))},true);
 setInterval(()=>{if(S)refresh()},1500);refresh(true);
+if(new URLSearchParams(location.search).get('just-updated')){history.replaceState(null,'',location.pathname);setTimeout(async()=>{try{await api('/api/check');await refresh(true)}catch(e){}},1500)}
 </script></body></html>

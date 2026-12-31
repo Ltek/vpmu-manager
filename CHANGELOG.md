@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.31.63
+
+- **Check for app update** now runs **Refresh All** by itself once it restarts into the newer version, instead of
+  showing whatever was last checked before the update.
+
 ## v2026.12.31.62
 
 - **A chain missing more than one certificate is now completed fully**, not just the first link (confirmed:
