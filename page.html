@@ -412,7 +412,7 @@ function render(force){
  if(!S)return;
  const j=S.job;
  $('#jobbar').innerHTML=j.running?`<span class="spin"></span><span>${esc(j.text)}</span><progress ${j.fraction>=0?`value="${j.fraction}"`:''}></progress><button class="small-btn" data-act="cancel">Cancel</button>`:'';
- $('#banner').innerHTML=j.running?'':j.error?`<div class="err">${esc(j.error)}</div>`:j.done?`<div class="ok">${esc(j.done)}</div>`:'';
+ $('#banner').innerHTML=j.running?'':j.error?`<div class="err">${esc(j.error)}<p><button class="small-btn" data-report="save">Save report</button> <button class="small-btn" data-report="copy">Copy report</button></p></div>`:j.done?`<div class="ok">${esc(j.done)}</div>`:'';
  const busy=()=>document.querySelectorAll('[data-act=self-update],[data-act=check],[data-act=repair],[data-act=scan],[data-start],[data-popper],[data-copyrom],[data-screens],[data-fixscript],[data-emu],[data-fix],[data-set],[data-flag],[data-updrun],[data-updload],[data-diskfix],[data-scoresave],[data-scoresall],[data-restore],[data-refiles],[data-wsreset]').forEach(b=>{if(j.running)b.disabled=true});
  document.querySelectorAll('[data-act=check],[data-act=self-update]').forEach(b=>b.disabled=j.running);
  const sig=JSON.stringify([tab,open,S.data,S.rows,S.history,S.settings,S.news,S.files,UPD,DISK,BK,on,mk,search,j.running,[...expanded],W]);

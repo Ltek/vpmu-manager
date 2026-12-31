@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.31.53
+
+- **Save report** and **Copy report** are now on a failed job's own error message too, not only on Setup & Maintenance.
+
 ## v2026.12.31.52
 
 - An eye button beside a key or passphrase box shows what you typed, so you can check it before pressing Start.
