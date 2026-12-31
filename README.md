@@ -205,6 +205,8 @@ Each section shows its state while closed.
 - **VPMU**: version, release notes and repair.
 - **Visual Pinball X 10.9**: every install found, with its settings folders and files.
 - **PinUP Popper**: adds or repairs the "Visual Pinball X 10.9" emulator and launch scripts, after a database backup.
+  **Not in Popper** lists every table in that emulator's games folder that Popper does not have yet (one under another
+  emulator, or with a name already used, is shown but not offered); tick which ones to add.
 - **VPMU's checks**, with fixes.
 - **Disk space**: each VPMU ROM set with its size. A second copy of a set on the same drive can share one copy, and an
   old version that no table asks for can be deleted.

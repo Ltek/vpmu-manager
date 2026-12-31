@@ -208,6 +208,125 @@ def check_folder(db: Path, table: str, vpx_dir: str) -> None:
         raise common.Blocked(f"Popper's database could not be read ({exc}).") from exc
 
 
+# ---------------------------------------------------------------- Not in Popper
+
+def table_files(folder: str) -> list[tuple[str, str, str]]:
+    """``(subfolder, file name, relative path)`` of every ``.vpx`` one level down in a games folder."""
+    out: list[tuple[str, str, str]] = []
+    try:
+        subs = sorted((e for e in os.scandir(folder) if e.is_dir(follow_symlinks=False)), key=lambda e: e.name.casefold())
+    except OSError:
+        return out
+    for d in subs:
+        try:
+            names = sorted(n for n in os.listdir(d.path) if n.casefold().endswith(".vpx"))
+        except OSError:
+            continue
+        out += [(d.name, n, f"{d.name}\\{n}") for n in names]
+    return out
+
+
+def not_in_popper(db: Path, vpx_dir: str, roms: dict[str, str] | None = None) -> dict[str, Any]:
+    """Every ``.vpx`` in the VPX 10.9 emulator's games folder, against Popper's ``Games``: each table's status is
+    ``in_popper`` (a game of this emulator has it already), ``other_emulator`` (another emulator has it: do not add
+    twice), ``name_taken`` (this emulator already has another game with this name: do not add), or ``missing`` (can
+    be added). Reads only. ``roms``: ``{table stem: rom}`` from the tables' own scripts, for the ROM column.
+    """
+    roms = roms or {}
+    out: dict[str, Any] = {"ok": False, "reason": "", "emu_id": None, "folder": "", "tables": [], "counts": {}}
+    try:
+        con = _open(db)
+    except sqlite3.Error as exc:
+        out["reason"] = f"Popper's database could not be read ({exc})."
+        return out
+    try:
+        rows = emulators(con)
+        vpx_words = [e for e in rows if "vpinball" in str(e.get("EmuName") or "").lower().replace(" ", "")
+                     or "visual pinball" in str(e.get("EmuName") or "").lower()]
+        mine = next((e for e in rows if _norm(str(e.get("EmuLaunchDir") or "")) == _norm(vpx_dir)), None)             or next((e for e in vpx_words if "10.9" in str(e.get("EmuName") or "")), None)
+        if mine is None:
+            out["reason"] = "Popper has no Visual Pinball X 10.9 emulator yet: add it above first."
+            return out
+        folder = str(mine.get("DirGames") or "")
+        if not folder:
+            out["reason"] = f"'{mine.get('EmuName')}' has no Games Folder set in Popper."
+            return out
+        out["emu_id"], out["folder"] = mine["EMUID"], folder
+        games = con.execute("SELECT GameID, EMUID, GameName, GameFileName FROM Games").fetchall()
+    except sqlite3.Error as exc:
+        out["reason"] = f"Popper's database could not be read ({exc})."
+        return out
+    finally:
+        con.close()
+    have = {_norm(str(fn or "")) for _g, emu, _n, fn in games if emu == out["emu_id"]}
+    names = {str(n or "").casefold() for _g, emu, n, _fn in games if emu == out["emu_id"]}
+    elsewhere = {_norm(str(fn or "")).rsplit("\\", 1)[-1][:-4].casefold() for _g, emu, _n, fn in games
+                if emu != out["emu_id"] and str(fn or "").casefold().endswith(".vpx")}
+    rows_out: list[dict[str, Any]] = []
+    for sub, name, rel in table_files(folder):
+        stem = name[:-4]
+        row = {"stem": stem, "folder": sub, "file": rel, "rom": roms.get(stem) or "", "status": "missing", "ticked": True, "why": ""}
+        if _norm(rel) in have:
+            row["status"], row["ticked"], row["why"] = "in_popper", False, "In Popper already."
+        elif stem.casefold() in elsewhere:
+            row["status"], row["ticked"], row["why"] = "other_emulator", False, "Popper has it under another emulator: not added."
+        elif stem.casefold() in names:
+            row["status"], row["ticked"], row["why"] = "name_taken", False, "Popper already has another game with this name: not added."
+        else:
+            row["why"] = "Not in Popper: can be added."
+        rows_out.append(row)
+    out["tables"] = rows_out
+    out["counts"] = {s: sum(1 for r in rows_out if r["status"] == s) for s in ("missing", "in_popper", "other_emulator", "name_taken")}
+    out["ok"] = True
+    return out
+
+
+def add_missing(db: Path, vpx_dir: str, stems: list[str], roms: dict[str, str] | None = None) -> str:
+    """Add the named ``missing`` tables from :func:`not_in_popper` as games of the VPX 10.9 emulator, one transaction
+    after a backup; the backup is put back if the check afterwards fails."""
+    if common.popper_running():
+        raise common.Blocked("Close PinUP Popper first.")
+    plan = not_in_popper(db, vpx_dir, roms)
+    if not plan["ok"]:
+        raise common.Blocked(plan["reason"])
+    want = {str(s).casefold() for s in stems}
+    todo = [r for r in plan["tables"] if r["status"] == "missing" and r["stem"].casefold() in want]
+    if not todo:
+        raise common.Blocked("Nothing to add: tick at least one table that is not in Popper.")
+    con = _open(db)
+    try:
+        cols = _cols(con, "Games")
+    finally:
+        con.close()
+    now = time.strftime("%Y-%m-%d %H:%M:%S")
+    saved = wizard.backup_database(db)
+    con = _open(db, write=True)
+    try:
+        with con:
+            for r in todo:
+                values = {"EMUID": plan["emu_id"], "GameName": r["stem"], "GameDisplay": r["stem"], "GameFileName": r["file"],
+                          "ROM": r["rom"], "Visible": 1, "DateAdded": now, "DateUpdated": now}
+                values = {k: v for k, v in values.items() if k in cols}
+                for c, (kind, notnull, default) in cols.items():
+                    if notnull and default is None and c not in values and c != "GameID":
+                        values[c] = 0 if "INT" in str(kind).upper() else ""
+                con.execute(f"INSERT INTO Games ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})",
+                            list(values.values()))
+        sound = con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        if sound:
+            for r in todo:
+                if con.execute("SELECT 1 FROM Games WHERE EMUID = ? AND GameFileName = ?",
+                               (plan["emu_id"], r["file"])).fetchone() is None:
+                    sound = False
+                    break
+    finally:
+        con.close()
+    if not sound:
+        os.replace(saved, db)
+        raise common.Blocked("Popper's database failed its check after the change; the backup was put back.")
+    return f"Added {len(todo)} table(s) to Popper. Backup: {saved.name}"
+
+
 def add_game(db: Path, table: str, rom: str, vpx_dir: str, name: str = "") -> str:
     if common.popper_running():
         raise common.Blocked("Close PinUP Popper first.")

@@ -27,6 +27,7 @@ import vm_lookin as lookin
 import vm_makers as makers
 import vm_news as news
 import vm_popper as popper
+import vm_vpx_script as vpxs
 import vm_scores as scores
 import vm_scriptfix as scriptfix
 import vm_selfupdate as selfupdate
@@ -509,6 +510,38 @@ def add_popper(st: State, mark_id: str) -> str:
     return " ".join(done) or "Already in Popper."
 
 
+def not_in_popper(st: State) -> dict[str, Any]:
+    """The Setup & Maintenance "Not in Popper" list, for the main install's VPX 10.9."""
+    db = popper.find_database(st.data.get("popper_dbs", []))
+    if db is None:
+        return {"ok": False, "reason": "Popper's database was not found.", "tables": [], "counts": {}}
+    vpx_dir = next((e["install"] for e in st.data.get("emulators", [])), "")
+    plan = popper.not_in_popper(db, vpx_dir)
+    known = {s["set"] for s in st.data.get("supported", [])}
+    for r in plan.get("tables", []):
+        if r["status"] != "missing":
+            continue
+        try:
+            sets = vpxs.analyse(vpxs.read_script(Path(plan["folder"]) / r["file"]), known,
+                                vpxs.aliases(Path(plan["folder"]) / r["folder"]))["sets"]
+            r["rom"] = sets[0] if sets else ""
+        except Exception:  # noqa: BLE001 - a table that cannot be read: offered with no ROM guessed
+            pass
+    return plan
+
+
+def add_popper_missing(st: State, stems: list[str]) -> str:
+    db = popper.find_database(st.data.get("popper_dbs", []))
+    if db is None:
+        raise common.Blocked("Popper's database was not found.")
+    vpx_dir = next((e["install"] for e in st.data.get("emulators", [])), "")
+    plan = not_in_popper(st)
+    roms = {r["stem"]: r["rom"] for r in plan.get("tables", [])}
+    message = popper.add_missing(db, vpx_dir, stems, roms)
+    check(st, install=False)
+    return message
+
+
 def roms_folders(st: State) -> list[Path]:
     """Every roms folder known: the shared ones and each table's own."""
     home = installer.shared_folders((primary(st) or {}).get("inis", []))[0]
@@ -603,6 +636,8 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         return {"updates": [{k: v for k, v in u.items() if k != "want"} for u in update_wants(st)]}
     if path == "/api/disk":
         return disk_report(st)
+    if path == "/api/not-in-popper":
+        return not_in_popper(st)
     if path == "/api/scores":
         return {"backups": scores.listing(str(body.get("id") or ""))}
     if path == "/api/report":
@@ -666,6 +701,9 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         started = st.start("Undoing the script fix" if undo else "Fixing the table's script", lambda: fix_script(st, table, undo))
     elif path == "/api/copy-rom":
         started = st.start("Copying the ROM set", lambda: copy_rom(st, text["id"]))
+    elif path == "/api/add-popper-missing":
+        stems = [str(s) for s in body.get("stems") or []]
+        started = st.start("Adding to Popper", lambda: add_popper_missing(st, stems))
     elif path == "/api/update-all":
         chosen = [str(c) for c in body.get("chosen") or []]
         started = st.start("Updating", lambda: update_all(st, chosen))

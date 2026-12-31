@@ -83,7 +83,7 @@ const store = {getItem: k => PREFS[k] ?? null, setItem: (k, v) => { PREFS[k] = S
 const pref=(k,d)=>{try{return JSON.parse(store.getItem(k))??d}catch(e){return d}};
 let mk=pref('vpmu-makers',{});
 let S=null,tab='news',open=null,search=pref('vpmu-search',''),last='',expanded=new Set(pref('vpmu-mods',[])),W=null,F=null;
-let UPD=null,DISK=null,BK={};  // loaded when asked for: updates, disk space, score backups
+let UPD=null,DISK=null,BK={},NIP=null,NIPticks={};  // loaded when asked for: updates, disk space, score backups, Not in Popper
 let wdirs=pref('vpmu-install-dirs',{});  // the folder each of the installer's Browse buttons last picked from
 let on=Object.assign(Object.fromEntries(CHIPS.map(c=>[c[0],!!c[2]])),pref('vpmu-chips',{}));
 let folds=pref('vpmu-folds',{});
@@ -140,7 +140,8 @@ function setupView(d){
   <p><button class="primary" data-emu="${esc(e.install)}">${e.name?'Repair the emulator':'Add the VPX 10.9 emulator'}</button></p>`:''}`).join('');
  const s3=section('popper','PinUP Popper',!d.popper?'':emuBad?'todo':'done',
   !d.popper?'not found':emuBad?'the VPX 10.9 emulator needs attention':`${emus.map(e=>esc(e.name)).filter(Boolean).join(', ')||'database found'}`,
-  `<p>${d.popper?`Database: ${esc(d.popper)} <span class="muted small">(found automatically)</span>`:'No PUPDatabase.db was found on the drives. If Popper is on a network drive, point to it:'}</p>${emu}${d.popper?'':`<p><input type="text" class="wide" id="popper_db" placeholder="Full path to PUPDatabase.db" value="${esc(S.settings.popper_db||'')}"> <button data-set="popper_db">Save</button></p>`}`);
+  `<p>${d.popper?`Database: ${esc(d.popper)} <span class="muted small">(found automatically)</span>`:'No PUPDatabase.db was found on the drives. If Popper is on a network drive, point to it:'}</p>${emu}${d.popper?'':`<p><input type="text" class="wide" id="popper_db" placeholder="Full path to PUPDatabase.db" value="${esc(S.settings.popper_db||'')}"> <button data-set="popper_db">Save</button></p>`}
+  <h3>Not in Popper</h3>${nipView()}`);
  // VPMU's checks
  const fixes=['enable','pinmame','roms'];
  const s4=section('checks',"VPMU's checks",bad.length?'todo':(d.checks||[]).length?'done':'',
@@ -381,6 +382,18 @@ function rowHtml(x,label,mod){
  return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}${x.tables.length>1?` <span class="stchip st-todo" title="Open the row to see each copy">${x.tables.length} copies</span>`:mark(x)}${keyMark(x)}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
  <td>${esc(x.vpmu_version||'-')}</td><td>${esc(x.maker_version||'-')}</td><td>${x.flags.map(chip).join(' ')}${x.flags.includes('installed')&&x.tables.length?` <button class="small-btn primary" data-play="${esc(x.tables[0])}" title="Start this table in VPX 10.9">&#9654; Play</button>`:''}</td></tr>${open===x.mark_id?detail(x):''}`;
 }
+function nipView(){
+ if(NIP===null)return '<p><button data-nip="1">Look</button></p>';
+ if(!NIP.ok)return `<p class="warn-t">${esc(NIP.reason)}</p><p><button data-nip="1">Look again</button></p>`;
+ const missing=NIP.tables.filter(r=>r.status==='missing');
+ const rest=NIP.tables.filter(r=>r.status!=='missing');
+ const row=(r,withTick)=>`<tr><td>${withTick?`<label><input type="checkbox" class="nip" data-stem="${esc(r.stem)}" ${NIPticks[r.stem]!==false?'checked':''}> ${esc(r.stem)}</label>`:esc(r.stem)}</td><td class="muted small">${esc(r.why)}</td></tr>`;
+ return `<p class="muted small">${esc(NIP.folder)}</p>
+ ${missing.length?`<table>${missing.map(r=>row(r,true)).join('')}</table><p><button class="primary" data-nipadd="1">Add to Popper</button></p>`
+   :'<p class="ok-t">Every table there is in Popper, under this emulator or another one.</p>'}
+ ${rest.length?`<details class="fold"><summary>${plural(rest.length,'other table')} (already in Popper, or not added)</summary><table>${rest.map(r=>row(r,false)).join('')}</table></details>`:''}
+ <p><button data-nip="1">Look again</button></p>`;
+}
 function tablesView(){
  const count=f=>S.rows.reduce((n,r)=>n+[r,...r.mods].filter(x=>x.flags.includes(f)).length,0);
  const q=search.toLowerCase();
@@ -502,6 +515,8 @@ document.addEventListener('click',async e=>{
   if(!chosen.length||!confirm(`Update ${plural(chosen.length,'table')}? A table whose script asks for the old version is changed to use the new one (a .vbs beside it; Undo script fix takes it back), and may not work right with it. Scores and settings are backed up first.`))return;
   await api('/api/update-all',{chosen});UPD=null;refresh(true)}
  else if(d.disk){DISK=await api('/api/disk');render(true)}
+ else if(d.nip){t.disabled=true;NIP=await api('/api/not-in-popper');NIPticks={};render(true)}
+ else if(d.nipadd){const stems=NIP.tables.filter(r=>r.status==='missing'&&NIPticks[r.stem]!==false).map(r=>r.stem);if(!stems.length)return;await api('/api/add-popper-missing',{stems});NIP=null;refresh(true)}
  else if(d.diskfix){if(d.diskfix==='delete'&&!confirm(`Delete this ROM set for good?\n\n${d.path}\n\nNo table asks for it, and you have a newer version.`))return;
   await api('/api/disk-change',{what:d.diskfix,path:d.path});DISK=null;refresh(true)}
  else if(d.scoresave){await api('/api/scores-backup',{id:d.scoresave});delete BK[d.scoresave];refresh(true)}
@@ -511,6 +526,7 @@ document.addEventListener('click',async e=>{
  else if(d.open){open=open===d.open?null:d.open;render(true)}
 });
 document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
+ if(t.classList?.contains('nip')){NIPticks[d.stem]=t.checked;return}
  if(d.fsall!==undefined){F.all=t.checked;browseTo($('#fspath').value);return}
  if(['workspace','workspace_now','download_folder','tables_root','popper_db','table_folders','vpx_dirs'].includes(t.id)){try{await api('/api/setting',{what:t.id,value:t.value})}finally{refresh(true)}}
  else if(d.inner){W.inner=t.value;W.name='';W.picks=[];W.useNew=[];t.blur();replan()}

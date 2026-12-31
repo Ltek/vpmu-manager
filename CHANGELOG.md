@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.31.56
+
+- **Not in Popper** on PinUP Popper (Setup & Maintenance): every table in the VPX 10.9 emulator's games folder that
+  Popper does not have, ticked by default, with **Add to Popper** to add them (the ROM from the table's own script,
+  when it finds one). A table already in Popper, under another emulator, or with a name already taken, is shown but
+  not offered. Adding is one backed-up transaction; the backup is put back if the check afterwards fails.
+
 ## v2026.12.31.55
 
 - **A table folder outside every Tables folder VPX uses is blocked**: Start stays off, with the Tables folders it

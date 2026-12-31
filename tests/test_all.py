@@ -413,6 +413,71 @@ class Popper(unittest.TestCase):
                 popper.add_game(db, "D:\\Other\\Jaws.vpx", "jaws_102", str(root))
 
 
+class NotInPopper(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(dir=TMP))
+        self.tables = self.root / "Tables"
+        self.tables.mkdir(parents=True, exist_ok=True)
+        for stem, rom in (("Have (X 2020)", ""), ("New One (Z 2021)", "newone_1"), ("No Rom (Y 2019)", "")):
+            d = self.tables / stem
+            d.mkdir()
+            (d / f"{stem}.vpx").write_bytes(b"V")
+            if rom:
+                (d / f"{stem}.vbs").write_text(f'cGameName = "{rom}"')
+        self.db = self.root / "PUPDatabase.db"
+        con = sqlite3.connect(self.db)
+        con.execute("CREATE TABLE Emulators (EMUID INTEGER PRIMARY KEY, EmuName TEXT, EmuLaunchDir TEXT, DirGames TEXT, Extra TEXT NOT NULL)")
+        con.execute("CREATE TABLE Games (GameID INTEGER PRIMARY KEY, EMUID INTEGER, GameName TEXT, GameDisplay TEXT, GameFileName TEXT, ROM TEXT, "
+                    "Visible INTEGER, DateAdded TEXT, DateUpdated TEXT, Extra TEXT NOT NULL)")
+        con.execute("INSERT INTO Emulators VALUES (7, 'Visual Pinball X 10.9', ?, ?, '')", (str(self.root), str(self.tables)))
+        con.execute("INSERT INTO Emulators VALUES (1, 'Visual Pinball X (10.8)', 'C:\\VP108', 'C:\\VP108\\Tables', '')")
+        con.executemany("INSERT INTO Games VALUES (?, ?, ?, ?, ?, ?, 1, '', '', '')", [
+            (10, 7, "Have (X 2020)", "Have (X 2020)", r"Have (X 2020)\Have (X 2020).vpx", ""),
+            (11, 1, "No Rom", "No Rom", "No Rom (Y 2019).vpx", ""),
+            (12, 7, "New One (Z 2021)", "x", r"Elsewhere\x.vpx", "")])
+        con.commit()
+        con.close()
+
+    def test_scan_statuses(self):
+        p = popper.not_in_popper(self.db, str(self.root))
+        self.assertTrue(p["ok"], p.get("reason"))
+        st = {r["stem"]: r["status"] for r in p["tables"]}
+        self.assertEqual(st, {"Have (X 2020)": "in_popper", "No Rom (Y 2019)": "other_emulator", "New One (Z 2021)": "name_taken"})
+        self.assertEqual(p["counts"]["missing"], 0)
+
+    def test_add_missing(self):
+        # drop the name clash so "New One (Z 2021)" is really missing, and give it a ROM from its own script
+        con = sqlite3.connect(self.db)
+        con.execute("DELETE FROM Games WHERE GameID = 12")
+        con.commit()
+        con.close()
+        p = popper.not_in_popper(self.db, str(self.root))
+        self.assertEqual({r["stem"]: r["status"] for r in p["tables"] if r["status"] == "missing"}, {"New One (Z 2021)": "missing"})
+        with mock.patch.object(common, "popper_running", return_value=False):
+            with self.assertRaises(common.Blocked):
+                popper.add_missing(self.db, str(self.root), ["Have (X 2020)"])  # already in Popper: nothing to add
+            msg = popper.add_missing(self.db, str(self.root), ["New One (Z 2021)"], {"New One (Z 2021)": "newone_1"})
+            self.assertIn("Added 1 table", msg)
+            con = sqlite3.connect(self.db)
+            row = con.execute("SELECT EMUID, GameFileName, ROM FROM Games WHERE GameName = 'New One (Z 2021)'").fetchone()
+            con.close()
+            self.assertEqual(row, (7, r"New One (Z 2021)\New One (Z 2021).vpx", "newone_1"))
+        with mock.patch.object(common, "popper_running", return_value=True):
+            with self.assertRaises(common.Blocked):
+                popper.add_missing(self.db, str(self.root), ["No Rom (Y 2019)"])
+
+    def test_no_emulator(self):
+        empty = TMP / "noemu.db"
+        con = sqlite3.connect(empty)
+        con.execute("CREATE TABLE Emulators (EMUID INTEGER PRIMARY KEY, EmuName TEXT, EmuLaunchDir TEXT, DirGames TEXT, Extra TEXT NOT NULL)")
+        con.execute("CREATE TABLE Games (GameID INTEGER PRIMARY KEY, EMUID INTEGER, GameName TEXT, GameFileName TEXT, Extra TEXT NOT NULL)")
+        con.commit()
+        con.close()
+        p = popper.not_in_popper(empty, "C:\\NoSuchVPX")
+        self.assertFalse(p["ok"])
+        self.assertIn("no Visual Pinball X 10.9 emulator", p["reason"])
+
+
 class Spike1(unittest.TestCase):
     def test_rows_and_makers(self):
         stern = makers.parse_stern('<a data-url="https://x/KISS_LE-1_41_0.iso.zip" href="#">KISS LE \u2013 v1.41.0</a>'
