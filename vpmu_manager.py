@@ -212,22 +212,24 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
 
     cached_vpu = common.load_json("vpuniverse.json", {})
     vpu_entries = cached_vpu.get("entries", [])
-    if online or "entries" not in cached_vpu:  # an empty read (no tables there) is not the same as never read
-        st.progress("Reading VPUniverse's vpmu tag")
-        try:
-            page = common.fetch(vpuniverse.TAG_PAGE)
-            vpu_entries = vpuniverse.parse_tag_page(page)
-            common.save_json("vpuniverse.json", {"entries": vpu_entries, "when": data["when"]})
-            common.log(f"VPUniverse's vpmu tag read: {len(vpu_entries)} table(s) ({data['when']})")
-            if not vpu_entries and "ipsStreamItem" in page:
-                # the fetch succeeded and the page is real, but nothing was recognised in it: VPUniverse changed
-                # its markup again (confirmed once: a guest fetch used different quoting and attribute case than
-                # the logged-in page this was built against). Say so loudly instead of every row silently
-                # falling back to "no match", which is what happened the first time this went unnoticed.
-                data["problems"].append(f"VPUniverse: the page was read but no tables were recognised in it "
-                                         f"({data['when']}) -- its markup may have changed again")
-        except OSError as exc:
-            data["problems"].append(f"VPUniverse: could not be read ({exc}) ({data['when']})")
+    vpu_problems = cached_vpu.get("problems", [])
+    vpu_when = cached_vpu.get("when", "")
+    # read again when online, and also offline when the cache is missing or was written by an older parser (an
+    # older one kept "zero tables" from the guest page and every start after it used that); a read by this parser
+    # that found nothing is kept, so a start without Refresh All stays off the internet
+    if online or cached_vpu.get("parser") != vpuniverse.PARSER:
+        st.progress("Reading VPUniverse (tables tagged vpmu)")
+        vpu_entries, vpu_problems = vpuniverse.read_all(common.fetch)
+        vpu_when = data["when"]
+        if vpu_entries or not cached_vpu.get("entries"):  # a failed read never wipes a good earlier one
+            common.save_json("vpuniverse.json", {"entries": vpu_entries, "problems": vpu_problems,
+                                                 "when": vpu_when, "parser": vpuniverse.PARSER})
+        else:
+            vpu_entries, vpu_when = cached_vpu["entries"], cached_vpu.get("when", "")
+        common.log(f"VPUniverse read: {len(vpu_entries)} table(s) ({data['when']})"
+                   + (f"; {'; '.join(vpu_problems)}" if vpu_problems else ""))
+    data["problems"] += [f"VPUniverse: {p} ({data['when']})" for p in vpu_problems]
+    data["vpuniverse"] = {"count": len(vpu_entries), "when": vpu_when, "problems": vpu_problems}
     vpuniverse.match_rows(vpu_entries, data["rows"])
 
     st.data = data

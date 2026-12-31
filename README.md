@@ -149,7 +149,7 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
 - **Installed** marks a table that is set up. **Ready** appears beside **Update available** when the app has what the
   update needs: the maker's download, or the file in your workspace.
 - **Play** starts an installed table in VPX 10.9.
-- **NIX** / **INI** mark a table that has those files. **Needs NIX** / **Needs INI** show when the game's screen would
+- **NIX** / **INI** in the **Features** column mark a table that has those files. **Needs NIX** / **Needs INI** show when the game's screen would
   not appear on the DMD screen without one.
 - **Do Not Track**, **Hide** and your own notes.
 - **Fix script**: a table that loads `spike2.vbs` or `cgc.vbs` itself still runs, but VPMU will drop that way of
@@ -157,9 +157,9 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
   in the `.vpx`, which stays as it is. **Undo script fix** removes it. Play a game afterwards to check the table, and
   undo the fix before you replace the table with a newer version.
 - **The table on VPUniverse**: its real file page, read from VPUniverse's own `vpmu`-tagged list (its VPX - Pinball
-  Tables category) and matched to the game by name; a **VPUniverse** link shows right on the table's own row when one is
-  matched, and its own title, version and the date it was last posted there are in the link's tooltip and beside it
-  when the row is open, so you can check it is really the right one. **What's new** says when that file's version or
+  Tables category) and matched to the game by name; the **VPUniverse** column links each matched table to its own file
+  page there, with that file's version and the day it was last updated (its title is in the link's tooltip, so you
+  can check it is really the right one). The line above the table says how many tables were read and when. **What's new** says when that file's version or
   post date changes since you last looked, whether you have the table yet or not. Open the
   row for a search instead (not a guaranteed find, and it may show another result alongside the real one) when no
   table there is matched to the game.

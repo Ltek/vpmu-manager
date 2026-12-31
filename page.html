@@ -368,7 +368,7 @@ function chosen(path){
 
 function detail(x){
  const sets=(x.sets||[]).map(s=>`<code>${esc(s.set)}</code> ${esc(s.version)}`).join(', ');
- return `<tr class="detail"><td colspan="6">${x.issues.map(i=>`<div>&bull; ${esc(i)}</div>`).join('')}
+ return `<tr class="detail"><td colspan="8">${x.issues.map(i=>`<div>&bull; ${esc(i)}</div>`).join('')}
  ${x.note?`<div class="muted">${esc(x.note)}</div>`:''}${x.keys?`<div class="warn-t">${esc(KEYTIP(x.keys))}</div>`:''}${sets?`<div>ROM sets: ${sets}</div>`:''}
  ${x.tables.length>1?`<div class="warn-t">This game has ${x.tables.length} copies. Check which one you are changing or playing.</div>`:''}
  ${x.tables.map(t=>`<div class="muted">Table: ${esc(t)}${mark((x.files||[]).find(f=>f.path===t))}${x.flags.includes('installed')&&x.tables.length>1?` <button class="small-btn" data-play="${esc(t)}">&#9654; Play</button>`:''}${scriptButton((x.files||[]).find(f=>f.path===t))}</div>`).join('')}${(x.where||[]).map(w=>`<div class="muted">ROM in: ${esc(w)}</div>`).join('')}
@@ -394,10 +394,11 @@ function installButton(x){
 const KEYTIP=n=>`The maker's update is encrypted: building its ROM needs ${n===2?'two keys':'a key'} that you get yourself. Not needed with a ready ROM file.`;
 const keyMark=x=>x.keys&&(!x.flags.includes('installed')||x.flags.includes('update'))?` <span class="stchip st-todo" title="${esc(KEYTIP(x.keys))}">${x.keys===2?'Needs 2 keys':'Needs key'}</span>`:'';
 const mark=x=>!x?'':(x.nix?' <span class="stchip st-idle" title="Has a .nix screen layout">NIX</span>':'')+(x.ini?' <span class="stchip st-idle" title="Has its own .ini settings">INI</span>':'');
-const vpuMark=x=>x.vpuniverse_url?` <a href="${esc(x.vpuniverse_url)}" target="_blank" rel="noopener" class="small" title="On VPUniverse as &quot;${esc(x.vpuniverse_title||'')}&quot;: check this is really the right table" onclick="event.stopPropagation()">VPUniverse</a>`:'';
+// the VPUniverse column: the table file's own page there, its version and the day it was last updated
+const vpuCell=x=>x.vpuniverse_url?`<a href="${esc(x.vpuniverse_url)}" target="_blank" rel="noopener" title="On VPUniverse as &quot;${esc(x.vpuniverse_title||'')}&quot;: check this is really the right table" onclick="event.stopPropagation()">${esc(x.vpuniverse_version?'v'+x.vpuniverse_version:'Open')}</a>${x.vpuniverse_posted?`<div class="muted small">updated ${esc(x.vpuniverse_posted.slice(0,10))}</div>`:''}`:'<span class="muted">-</span>';
 function rowHtml(x,label,mod){
- return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}${x.tables.length>1?` <span class="stchip st-todo" title="Open the row to see each copy">${x.tables.length} copies</span>`:mark(x)}${vpuMark(x)}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
- <td>${esc(x.vpmu_version||'-')}</td><td>${esc(x.maker_version||'-')}</td><td>${x.flags.map(chip).join(' ')}${keyMark(x)}${x.flags.includes('installed')&&x.tables.length?` <button class="small-btn primary" data-play="${esc(x.tables[0])}" title="Start this table in VPX 10.9">&#9654; Play</button>`:''}</td></tr>${open===x.mark_id?detail(x):''}`;
+ return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}${x.tables.length>1?` <span class="stchip st-todo" title="Open the row to see each copy">${x.tables.length} copies</span>`:''}</td><td>${x.tables.length>1?'':mark(x)}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
+ <td>${esc(x.vpmu_version||'-')}</td><td>${esc(x.maker_version||'-')}</td><td>${vpuCell(x)}</td><td>${x.flags.map(chip).join(' ')}${keyMark(x)}${x.flags.includes('installed')&&x.tables.length?` <button class="small-btn primary" data-play="${esc(x.tables[0])}" title="Start this table in VPX 10.9">&#9654; Play</button>`:''}</td></tr>${open===x.mark_id?detail(x):''}`;
 }
 function nipView(){
  if(NIP===null)return '<p><button data-nip="1">Look</button></p>';
@@ -411,6 +412,8 @@ function nipView(){
  ${rest.length?`<details class="fold"><summary>${plural(rest.length,'other table')} (already in Popper, or not added)</summary><table>${rest.map(r=>row(r,false)).join('')}</table></details>`:''}
  <p><button data-nip="1">Look again</button></p>`;
 }
+function vpuLine(){const v=S.data.vpuniverse;if(!v)return '<span class="muted small">VPUniverse: not read yet. Press Refresh All.</span>';
+ const bad=(v.problems||[]).length;return `<span class="small ${bad&&!v.count?'warn-t':'muted'}">VPUniverse: ${v.count} table${v.count===1?'':'s'} tagged vpmu${v.when?', read '+esc(v.when):''}${bad?` &middot; <span class="warn-t" title="${esc(v.problems.join(' | '))}">${bad} page${bad===1?'':'s'} not read (see Setup &amp; Maintenance)</span>`:''}</span>`}
 function tablesView(){
  const count=f=>S.rows.reduce((n,r)=>n+[r,...r.mods].filter(x=>x.flags.includes(f)).length,0);
  const qcount=test=>S.rows.filter(r=>[r,...r.mods].some(test)).length;
@@ -422,8 +425,8 @@ function tablesView(){
  <button class="small-btn" data-makers="all">All</button> <button class="small-btn" data-makers="none">None</button></div><h3>Status${quick?' <span class="muted small">(not applied while a quick filter is picked)</span>':''}</h3><div class="${quick?'dim':''}">${CHIPS.map(c=>`<button class="pill ${!quick&&on[c[0]]?'active':''}" data-chip="${c[0]}">${esc(c[1])} (${count(c[0])})</button>`).join('')}
  <button class="small-btn" data-chips="all">All</button> <button class="small-btn" data-chips="none">None</button></div>
  <p><input type="text" id="search" class="wide" placeholder="Search by name or maker" value="${esc(search)}"> <span class="muted">${rows.length} of ${S.rows.length}</span></p>
- <p><button class="primary" data-install="">Install a new table</button></p>
- <table><tr><th>Table</th><th>Maker</th><th>Yours</th><th>VPMU</th><th>Maker's latest</th><th>Status</th></tr>
+ <p><button class="primary" data-install="">Install a new table</button> ${vpuLine()}</p>
+ <table><tr><th>Table</th><th>Features</th><th>Maker</th><th>Yours</th><th>VPMU</th><th>Maker's latest</th><th>VPUniverse</th><th>Status</th></tr>
  ${rows.map(r=>{const openMods=expanded.has(r.mark_id)||(q&&r.mods.some(hit));
   const toggle=r.mods.length?` <button class="small-btn" data-mods="${esc(r.mark_id)}">${openMods?'&#9662;':'&#9656;'} ${r.mods.length} MOD</button>`:'';
   return rowHtml(r,`<b>${esc(r.name)}</b> ${esc(r.edition)}${toggle}`,false)+(openMods?r.mods.map(m=>rowHtml(m,'&#8627; '+esc(m.name),true)).join(''):'')}).join('')}</table></div>`;

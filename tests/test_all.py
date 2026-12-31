@@ -1073,12 +1073,33 @@ class Start(unittest.TestCase):
     def test_local_check_stays_off_the_internet(self):
         st = app.State()
         common.save_json("makers.json", {"entries": makers.parse_stern(STERN)})
-        common.save_json("vpuniverse.json", {"entries": []})  # a real, empty read: must not re-fetch offline
+        common.save_json("vpuniverse.json", {"entries": [], "parser": vpuniverse.PARSER})  # this parser's empty read: kept offline
         empty = {"installs": [], "loose_inis": [], "popper": []}
         with mock.patch.object(vpx, "cached_scan", return_value=empty), mock.patch.object(common, "fetch", side_effect=AssertionError("online")), \
                 mock.patch.object(vpmu, "latest_release", side_effect=AssertionError("online")), mock.patch.object(popper, "find_database", return_value=None):
             app.check(st, install=False)
         self.assertEqual(row(st.data["rows"], "Godzilla", "LE")["maker_version"], "1.17.0")
+
+    def test_a_stale_empty_vpuniverse_cache_is_read_again_and_links_reach_the_grid(self):
+        """What the user's cabinet had: vpuniverse.json holding zero tables, written by the older parser that could
+        not read the guest page, and every start (no Refresh All) used it, so no row ever got a link however the
+        parser was fixed. A cache from an older parser is read again, and the links and the file's version and
+        date reach the rows the page is sent, for installed games too."""
+        st = app.State()
+        common.save_json("makers.json", {"entries": makers.parse_stern(STERN)})
+        common.save_json("vpuniverse.json", {"entries": [], "when": "2026-12-31 10:00"})  # the old, stale one
+        guest = (Path(__file__).parent / "fixtures" / "vpuniverse-vpmu-tag-guest.html").read_text(encoding="utf-8", errors="replace")
+        empty = {"installs": [], "loose_inis": [], "popper": []}
+        with mock.patch.object(vpx, "cached_scan", return_value=empty), mock.patch.object(common, "fetch", return_value=guest) as fetch, \
+                mock.patch.object(vpmu, "latest_release", return_value={}), mock.patch.object(popper, "find_database", return_value=None):
+            app.check(st, install=False)
+        self.assertTrue(fetch.called)
+        elvira = row(app.audited(st), "Elvira's House of Horrors", "LE")
+        self.assertTrue(elvira["vpuniverse_url"].startswith("https://vpuniverse.com/files/file/33940-"), elvira.get("vpuniverse_url"))
+        self.assertTrue(elvira["vpuniverse_version"])
+        self.assertTrue(elvira["vpuniverse_posted"])
+        self.assertEqual(st.data["vpuniverse"]["count"], 14)
+        self.assertEqual(common.load_json("vpuniverse.json", {})["parser"], vpuniverse.PARSER)
 
     def test_vpuniverse_page_read_ok_but_unrecognised_is_a_problem_not_silence(self):
         """The real bug found live: VPUniverse's tag page fetched fine (real HTML, no exception) but
@@ -1093,7 +1114,7 @@ class Start(unittest.TestCase):
         with mock.patch.object(vpx, "cached_scan", return_value=empty), mock.patch.object(common, "fetch", return_value=unrecognised_page), \
                 mock.patch.object(vpmu, "latest_release", return_value={}), mock.patch.object(popper, "find_database", return_value=None):
             app.check(st, install=False)
-        self.assertTrue(any("VPUniverse" in p and "markup" in p for p in st.data["problems"]), st.data["problems"])
+        self.assertTrue(any("VPUniverse" in p and "no tables were recognised" in p for p in st.data["problems"]), st.data["problems"])
 
 
 class Play(unittest.TestCase):
@@ -1956,8 +1977,9 @@ class PageHtml(unittest.TestCase):
         box, invisible, because that font has no emoji glyph -- confirmed from a real screenshot. It must be
         ordinary text so it always renders, in a browser with no emoji font at all."""
         self.assertNotIn("128279", self.page)  # the old decimal entity, in &#...; or any other escaping
-        self.assertIn("vpuMark=x=>x.vpuniverse_url?", self.page)
-        self.assertIn(">VPUniverse</a>", self.page)
+        self.assertIn("vpuCell=x=>x.vpuniverse_url?", self.page)
+        self.assertIn("<th>VPUniverse</th>", self.page)  # its own column in the grid, not hidden in the open row
+        self.assertIn("<th>Table</th><th>Features</th>", self.page)  # NIX / INI chips in their own column
 
     def test_no_leftover_vpuniverse_search_fallback(self):
         """The word-guessing search link (vpuniverse_search) was removed: it is not scoped to a real table, and a

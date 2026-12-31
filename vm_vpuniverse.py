@@ -16,7 +16,15 @@ from typing import Any
 import vm_catalog as catalog
 
 TAG_PAGE = "https://vpuniverse.com/tags/vpmu/"
+# every file tagged vpmu in VPX - Pinball Tables (category 82) on one page, newest first: no search text, only the
+# tag and the category (confirmed live: 15 tables, the same set as the tag page's tables plus ones it had paged off)
+SEARCH_PAGE = ("https://vpuniverse.com/search/?tags=vpmu&type=downloads_file&nodes=82"
+               "&updated_after=any&sortby=newest")
+PAGES = (SEARCH_PAGE, TAG_PAGE)
 TABLE_CATEGORY = "files/category/82-vpx-pinball-tables/"
+# bumped whenever parse_tag_page changes: a cache written by an older parser is read again, not trusted (an older
+# one read the guest page as zero tables, and that empty result was kept and used on every start after it)
+PARSER = 2
 
 
 def parse_tag_page(page: str) -> list[dict[str, str]]:
@@ -47,6 +55,25 @@ def parse_tag_page(page: str) -> list[dict[str, str]]:
         out.append({"id": m.group(2), "url": m.group(1), "title": html.unescape(m.group(3)).strip(),
                     "version": html.unescape(v.group(1)).strip() if v else "", "posted": t.group(1) if t else ""})
     return out
+
+
+def read_all(fetch) -> tuple[list[dict[str, str]], list[str]]:
+    """Every table from both pages, merged by file id: ``(entries, problems)``. A page that cannot be read, or is
+    read but holds no table this parser recognises, is a problem, never a silent empty list."""
+    entries: dict[str, dict[str, str]] = {}
+    problems: list[str] = []
+    for url in PAGES:
+        try:
+            page = fetch(url)
+        except OSError as exc:
+            problems.append(f"{url}: could not be read ({exc})")
+            continue
+        found = parse_tag_page(page)
+        if not found:
+            problems.append(f"{url}: read, but no tables were recognised in it (VPUniverse may have changed the page)")
+        for e in found:
+            entries.setdefault(e["id"], e)
+    return sorted(entries.values(), key=lambda e: e.get("posted", ""), reverse=True), problems
 
 
 def _score(title: str, name: str, edition: str) -> int:

@@ -1,5 +1,16 @@
 # Changelog
 
+## v2026.12.31.75
+
+- **VPUniverse links now reach your cabinet.** The app kept its first VPUniverse read, which the older parser had
+  read as zero tables, and used it on every start without Refresh All, so no row ever got a link. A read made by
+  an older parser is now done again, and a failed read never replaces a good one.
+- **One page with every table**: VPUniverse's own search for files tagged vpmu in VPX - Pinball Tables (node 82),
+  with no search text, read together with the tag page.
+- **VPUniverse column** in the table list: the link to the table file's own page, its version and the day it was
+  last updated. The line above the table says how many tables were read and when, or why not.
+- **Features column**: the NIX and INI chips are in their own column.
+
 ## v2026.12.31.74
 
 - **Fixed VPUniverse matching failing silently for real games**, including Elvira's House of Horrors linking to
