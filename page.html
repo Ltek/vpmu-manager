@@ -55,6 +55,7 @@ dialog{background:var(--card);color:var(--text);border:1px solid var(--border);b
 .picklist{position:absolute;left:0;right:0;top:100%;z-index:20;max-height:320px;overflow:auto;background:var(--card2);border:1px solid var(--border);border-radius:6px;margin-top:2px;box-shadow:0 8px 24px rgba(0,0,0,.5);text-align:left}
 .pickitem{padding:5px 9px;cursor:pointer;font-size:14px}.pickitem:hover{background:#1d2a3f}
 .fslist{max-height:50vh;overflow:auto;border:1px solid var(--border);border-radius:6px;margin:8px 0}.fsitem{padding:5px 9px;cursor:pointer;font-size:14px}.fsitem:hover{background:#1d2a3f}span.fsitem{display:inline-block;margin:0 4px 4px 0;font-size:12px}tr.detail td{background:var(--card2)}
+.needkey,input[type=password].needkey{border:2px solid var(--warn);box-shadow:0 0 0 3px rgba(240,193,75,.3)}
 .err-t{color:var(--err)}.ok-t{color:var(--ok)}.warn-t{color:var(--warn)}
 </style></head><body>
 <header id="wiz-top">
@@ -282,6 +283,8 @@ function planFiles(p){
 function wizardView(){
  const list=items().sort((a,b)=>(a.label||a.name+a.edition).localeCompare(b.label||b.name+b.edition));
  const p=W.plan,started=W.game||HAVE.some(h=>W.have[h[0]]&&W.path[h[0]]);
+ // keys this install asks for: the plan's; while the maker file is still missing, the chosen game's
+ const keys=p&&started?p.keys||(!p.ok&&!(W.have.rom&&W.path.rom)?Number(list.find(x=>x.mark_id===W.game)?.keys)||0:0):0;
  return `<div class="panel"><h3>Install a new table</h3>
  <p>Game <span class="pick"><input type="text" id="wgame" placeholder="${W.have.vpx||W.have.folder?'From the table file (or type to search)':'Choose the game: type to search, or click to list'}"></span></p>
  <p>Folder to look in<br><input type="text" class="wide" id="wlookin" data-w="lookin" placeholder="A folder holding the files: the app finds the table, the maker file and the ROM" value="${esc(W.lookin)}"> <button data-browse="lookin">Browse...</button></p>
@@ -289,8 +292,8 @@ function wizardView(){
  <p>What do you already have? Tick it and point to it.</p>
  ${HAVE.map(([id,label,hint])=>`<div class="opt ${W.have[id]?'sel':''}"><label><input type="checkbox" data-have="${id}" ${W.have[id]?'checked':''}> ${esc(label)}</label> <span class="muted small">${esc(hint)}</span>
   ${W.have[id]?`<div class="row"><input type="text" data-w="${id}" id="w-${id}" value="${esc(W.path[id]||'')}" placeholder="${id==='software'?'Path, local or \\\\nas\\...; several files separated by ;':'Path, local or \\\\nas\\...'}"><button data-browse="${id}">Browse...</button></div>`:''}${others(id)}</div>`).join('')}
- <p><input type="password" class="wide" id="wkey" data-w="key" autocomplete="off" placeholder="Key, only for encrypted updates (used once, not saved)" value="${esc(W.key)}"></p>
- ${p&&p.keys===2?`<p><input type="password" class="wide" id="wkey2" data-w="key2" autocomplete="off" placeholder="Second key (used once, not saved)" value="${esc(W.key2||'')}"></p>`:''}
+ <p><input type="password" class="wide${keys&&!W.key?' needkey':''}" id="wkey" data-w="key" data-needed="${keys?1:''}" autocomplete="off" placeholder="${keys?'This game needs a key: enter it here (used once, not saved)':'Key, only for encrypted updates (used once, not saved)'}" value="${esc(W.key)}"></p>
+ ${keys===2?`<p><input type="password" class="wide${W.key2?'':' needkey'}" id="wkey2" data-w="key2" data-needed="1" autocomplete="off" placeholder="This game needs a second key (used once, not saved)" value="${esc(W.key2||'')}"></p>`:''}
  ${W.reading?'<p><span class="spin"></span> Reading the table file...</p>':''}
  ${p&&started?`<h3>Steps${p.game?': '+esc(p.game):''}</h3>${p.problems.length?`<ul class="plan warn-t">${p.problems.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
  ${p.name||W.name?`<p>Table name<br><input type="text" class="wide" id="wname" data-w="name" value="${esc(W.name||p.name||'')}">${W.name?' <button data-resetname="1">Use the suggested one</button>':''}<br><span class="muted small">Used for the table's folder, its files and PinUP Popper. A table already in its folder keeps its file names.</span></p>`:''}
@@ -501,7 +504,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&['workspace','worksp
 // a Save button keeps the box's focus, so the folder is saved once, by the button
 document.addEventListener('mousedown',e=>{if(e.target.closest('[data-set]'))e.preventDefault()});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fspath'){e.preventDefault();browseTo(e.target.value)}});
-document.addEventListener('input',e=>{if(e.target.id==='search'){search=e.target.value;store.setItem('vpmu-search',JSON.stringify(search));render(true)}});
+document.addEventListener('input',e=>{if(e.target.dataset?.needed)e.target.classList.toggle('needkey',!e.target.value);if(e.target.id==='search'){search=e.target.value;store.setItem('vpmu-search',JSON.stringify(search));render(true)}});
 document.addEventListener('toggle',e=>{const id=e.target.dataset?.fold;if(!id)return;const attn=e.target.classList.contains('attn');
  if(e.target.open===attn)delete folds[id];else folds[id]=e.target.open;store.setItem('vpmu-folds',JSON.stringify(folds))},true);
 setInterval(()=>{if(S)refresh()},1500);refresh(true);

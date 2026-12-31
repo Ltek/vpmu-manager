@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.31.49
+
+- A key box has a colored border while it is empty and the game you are installing needs it.
+
 ## v2026.12.31.48
 
 - **Barrels of Fun**: Dune and Winchester Mystery House software is now downloaded for you, as Labyrinth's already was.
