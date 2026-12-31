@@ -29,6 +29,7 @@ import vm_install as installer  # noqa: E402
 import vm_layouts as layouts  # noqa: E402
 import vm_lookin as lookin  # noqa: E402
 import vm_makers as makers  # noqa: E402
+import vm_vpuniverse as vpuniverse  # noqa: E402
 import vm_news as whatsnew  # noqa: E402
 import vm_popper as popper  # noqa: E402
 import vm_scores as scores  # noqa: E402
@@ -850,6 +851,49 @@ class Https(unittest.TestCase):
             inter1_srv.shutdown()
 
 
+class VPUniverse(unittest.TestCase):
+    def test_parses_the_real_tag_page(self):
+        """A saved copy of vpuniverse.com/tags/vpmu/ (the live page returns a Cloudflare challenge, not the page
+        itself, when this was written: see vm_common.https_context for the unrelated certificate problem that
+        blocked makers' pages). Confirms real titles and links are read, and non-table VPMU-tagged items (PuP-Packs,
+        colourisations, ...) are left out."""
+        page = (Path(__file__).parent / "fixtures" / "vpuniverse-vpmu-tag.html").read_text(encoding="utf-8", errors="replace")
+        found = vpuniverse.parse_tag_page(page)
+        self.assertEqual(len(found), 14, [f["title"] for f in found])
+        by_id = {f["id"]: f for f in found}
+        self.assertEqual(by_id["34157"]["title"], "Black Knight Sword of Rage LE (Stern 2019) VR TFC MOD VPMU")
+        self.assertTrue(by_id["34157"]["url"].startswith("https://vpuniverse.com/files/file/34157-"))
+        self.assertEqual(by_id["34177"]["title"], "HotWheels (American Pinball 2021)")
+        self.assertEqual(by_id["34052"]["title"], "Galactic Tank Force")
+        # decoded, not left as HTML entities
+        self.assertIn("&", by_id["34110"]["title"])
+        self.assertNotIn("&amp;", by_id["34110"]["title"])
+
+    def test_match_rows_against_the_real_page(self):
+        page = (Path(__file__).parent / "fixtures" / "vpuniverse-vpmu-tag.html").read_text(encoding="utf-8", errors="replace")
+        found = vpuniverse.parse_tag_page(page)
+        rows = catalog.build(SUPPORTED, [])
+        vpuniverse.match_rows(found, rows)
+        self.assertEqual(row(rows, "Hot Wheels")["vpuniverse_title"], "HotWheels (American Pinball 2021)")
+        self.assertEqual(row(rows, "Galactic Tank Force")["vpuniverse_title"], "Galactic Tank Force")
+        bk = row(rows, "Black Knight: Sword of Rage", "LE")
+        self.assertEqual(bk["vpuniverse_title"], "Black Knight Sword of Rage LE (Stern 2019) VR TFC MOD VPMU")
+        unsupported = {"name": "Nightmare Before Pinball", "edition": "", "support": False, "mods": []}
+        vpuniverse.match_rows(found, [unsupported])
+        self.assertNotIn("vpuniverse_url", unsupported)  # not supported: never matched, even if a title were close
+
+    def test_score_does_not_confuse_a_substring_for_a_word(self):
+        """The real bug found: "dead" is a substring of "deadpool", so a plain substring check (the one
+        vm_lookin._score uses for a squashed-together file name, which has no spaces to tell words apart) wrongly
+        matched Evil Dead to someone else's Deadpool listing. Whole words are compared instead; a title that runs
+        the game's own name together with no space ("HotWheels" for "Hot Wheels") is still found, by squashing the
+        game's own name the same way rather than checking each of its words alone against the squashed title."""
+        self.assertEqual(vpuniverse._score("Deadpool (Stern 2018) (VPMU) JP's Deadpool", "Evil Dead", ""), 0)
+        self.assertGreater(vpuniverse._score("HotWheels (American Pinball 2021)", "Hot Wheels", ""), 0)
+        self.assertGreater(vpuniverse._score("Galactic Tank Force", "Galactic Tank Force", ""), 0)
+        self.assertEqual(vpuniverse._score("Some Unrelated Table", "Hot Wheels", ""), 0)
+
+
 class NotInPopper(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(dir=TMP))
@@ -1014,6 +1058,7 @@ class Start(unittest.TestCase):
     def test_local_check_stays_off_the_internet(self):
         st = app.State()
         common.save_json("makers.json", {"entries": makers.parse_stern(STERN)})
+        common.save_json("vpuniverse.json", {"entries": []})  # a real, empty read: must not re-fetch offline
         empty = {"installs": [], "loose_inis": [], "popper": []}
         with mock.patch.object(vpx, "cached_scan", return_value=empty), mock.patch.object(common, "fetch", side_effect=AssertionError("online")), \
                 mock.patch.object(vpmu, "latest_release", side_effect=AssertionError("online")), mock.patch.object(popper, "find_database", return_value=None):

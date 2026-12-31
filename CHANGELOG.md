@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.31.70
+
+- **The table's real VPUniverse page, not just a search**: VPUniverse's own "vpmu" tag list (its VPX - Pinball
+  Tables) is read and matched to each game by name; its own title is shown, so you can check it is really the right
+  one. Falls back to the earlier search only when no table there is matched. Fixed along the way: a plain word
+  match wrongly matched Evil Dead to someone else's Deadpool listing ("dead" is inside "deadpool").
+- **A quick filter now also clears the search box**, not only Makers and Status.
+
 ## v2026.12.31.69
 
 - **Quick filters** on Tables, above Makers: **Available to Install**, **Ready now (nothing to fetch)**, **Needs

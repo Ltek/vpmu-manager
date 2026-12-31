@@ -34,6 +34,7 @@ import vm_selfupdate as selfupdate
 import vm_tables as tables
 import vm_vpmu as vpmu
 import vm_vpx as vpx
+import vm_vpuniverse as vpuniverse
 import vm_workspace as workspace
 from vm_version import VERSION
 
@@ -208,6 +209,19 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
         for inst in found["installs"]:
             data["emulators"].append(popper.emulator_status(db, popper.layout_for(inst, tables_folder(inst, data))))
     data["rows"] = catalog.build(supported, entries, makers.PAGES, data["makers_unread"])
+
+    cached_vpu = common.load_json("vpuniverse.json", {})
+    vpu_entries = cached_vpu.get("entries", [])
+    if online or "entries" not in cached_vpu:  # an empty read (no tables there) is not the same as never read
+        st.progress("Reading VPUniverse's vpmu tag")
+        try:
+            vpu_entries = vpuniverse.parse_tag_page(common.fetch(vpuniverse.TAG_PAGE))
+            common.save_json("vpuniverse.json", {"entries": vpu_entries, "when": data["when"]})
+            common.log(f"VPUniverse's vpmu tag read: {len(vpu_entries)} table(s) ({data['when']})")
+        except OSError as exc:
+            data["problems"].append(f"VPUniverse: could not be read ({exc}) ({data['when']})")
+    vpuniverse.match_rows(vpu_entries, data["rows"])
+
     st.data = data
     rows = audited(st)
     st.progress("Looking in your workspace folder")

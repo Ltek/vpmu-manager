@@ -85,7 +85,7 @@ let mk=pref('vpmu-makers',{});
 let S=null,tab='news',open=null,search=pref('vpmu-search',''),last='',expanded=new Set(pref('vpmu-mods',[])),W=null,F=null;
 let quick=pref('vpmu-quick','');  // Tables page: one quick filter at a time, on top of Makers and Status
 const QUICK=[
- ['available',"Available to Install",x=>!x.flags.includes('installed')&&x.support&&x.url&&x.vpuniverse_search],
+ ['available',"Available to Install",x=>!x.flags.includes('installed')&&x.support&&x.url&&(x.vpuniverse_url||x.vpuniverse_search)],
  ['ready_now',"Ready now (nothing to fetch)",x=>!x.flags.includes('installed')&&x.flags.includes('ready')],
  ['needs_attention',"Needs attention",x=>x.flags.includes('problem')||x.flags.includes('old_script')||x.flags.includes('maker_newer')],
  ['no_key',"No key needed",x=>!x.flags.includes('installed')&&x.support&&!x.keys],
@@ -370,7 +370,7 @@ function detail(x){
  ${x.note?`<div class="muted">${esc(x.note)}</div>`:''}${x.keys?`<div class="warn-t">${esc(KEYTIP(x.keys))}</div>`:''}${sets?`<div>ROM sets: ${sets}</div>`:''}
  ${x.tables.length>1?`<div class="warn-t">This game has ${x.tables.length} copies. Check which one you are changing or playing.</div>`:''}
  ${x.tables.map(t=>`<div class="muted">Table: ${esc(t)}${mark((x.files||[]).find(f=>f.path===t))}${x.flags.includes('installed')&&x.tables.length>1?` <button class="small-btn" data-play="${esc(t)}">&#9654; Play</button>`:''}${scriptButton((x.files||[]).find(f=>f.path===t))}</div>`).join('')}${(x.where||[]).map(w=>`<div class="muted">ROM in: ${esc(w)}</div>`).join('')}
- <p>${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">Download the maker's software</a> (${esc(x.maker_version||'version not stated')}) &middot; `:''}${x.page?`<a href="${esc(x.page)}" target="_blank" rel="noopener">Maker's page</a>`:''}${x.vpuniverse_search?` &middot; <a href="${esc(x.vpuniverse_search)}" target="_blank" rel="noopener" title="A search for this table on VPUniverse, tagged VPMU: not a guaranteed find, and other results may show too">Search VPUniverse for the table</a>`:''}</p>
+ <p>${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">Download the maker's software</a> (${esc(x.maker_version||'version not stated')}) &middot; `:''}${x.page?`<a href="${esc(x.page)}" target="_blank" rel="noopener">Maker's page</a>`:''}${x.vpuniverse_url?` &middot; <a href="${esc(x.vpuniverse_url)}" target="_blank" rel="noopener" title="On VPUniverse as &quot;${esc(x.vpuniverse_title||'')}&quot;: check this is really the right table">${esc(x.vpuniverse_title||'VPUniverse')}</a>`:x.vpuniverse_search?` &middot; <a href="${esc(x.vpuniverse_search)}" target="_blank" rel="noopener" title="No table there was matched to this game by name; a search instead, which is not a guaranteed find and may show another result too">Search VPUniverse for the table</a>`:''}</p>
  <p>${x.sets&&x.sets.length?installButton(x):''}
  ${x.flags.includes('not_popper')?`<button data-popper="${esc(x.mark_id)}">Add to Popper</button> `:''}
  ${x.flags.includes('needs_nix')||x.flags.includes('needs_ini')?`<button data-screens="${esc(x.mark_id)}" title="Existing files are backed up first">Write the screen files (NIX / INI)</button> `:''}
@@ -507,7 +507,8 @@ document.addEventListener('click',async e=>{
  else if(d.mods){expanded.has(d.mods)?expanded.delete(d.mods):expanded.add(d.mods);store.setItem('vpmu-mods',JSON.stringify([...expanded]));render(true)}
  else if(d.tab){tab=d.tab;store.setItem('vpmu-tab',JSON.stringify(tab));W=null;render(true)}
  else if(d.maker){mk[d.maker]=mk[d.maker]===false;store.setItem('vpmu-makers',JSON.stringify(mk));render(true)}
- else if(d.quick){quick=quick===d.quick?'':d.quick;store.setItem('vpmu-quick',JSON.stringify(quick));render(true)}
+ else if(d.quick){quick=quick===d.quick?'':d.quick;store.setItem('vpmu-quick',JSON.stringify(quick));
+  if(quick){search='';store.setItem('vpmu-search',JSON.stringify(search))}render(true)}
  else if(d.makers){mk=d.makers==='all'?{}:Object.fromEntries(MAKERS.map(m=>[m,false]));store.setItem('vpmu-makers',JSON.stringify(mk));render(true)}
  else if(d.chips){on=Object.fromEntries(CHIPS.map(c=>[c[0],d.chips==='all']));store.setItem('vpmu-chips',JSON.stringify(on));render(true)}
  else if(d.chip){on[d.chip]=!on[d.chip];store.setItem('vpmu-chips',JSON.stringify(on));render(true)}
@@ -566,5 +567,7 @@ document.addEventListener('input',e=>{if(e.target.dataset?.needed)e.target.class
 document.addEventListener('toggle',e=>{const id=e.target.dataset?.fold;if(!id)return;const attn=e.target.classList.contains('attn');
  if(e.target.open===attn)delete folds[id];else folds[id]=e.target.open;store.setItem('vpmu-folds',JSON.stringify(folds))},true);
 setInterval(()=>{if(S)refresh()},1500);refresh(true);
-if(new URLSearchParams(location.search).get('just-updated')){history.replaceState(null,'',location.pathname);setTimeout(async()=>{try{await api('/api/check');await refresh(true)}catch(e){}},1500)}
+if(new URLSearchParams(location.search).get('just-updated')){history.replaceState(null,'',location.pathname);
+ (async()=>{for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,1000));if(S&&!S.job.running)break}
+  try{await fetch('/api/check',{method:'POST',headers:{'Content-Type':'application/json','X-Token':TOKEN},body:'{}'});await refresh(true)}catch(e){}})()}
 </script></body></html>

@@ -138,9 +138,10 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
 - **Filters**: by maker (Stern split into SPIKE 1, 2 and 3) and by status, plus a search box. Stern SPIKE 1 games are
   listed too: PinMAME plays them, and VPMU's app builds their sets.
 - **Quick filters**, above Makers: **Available to Install** (not installed, VPMU supports it, the maker's download
-  and a VPUniverse search are both there), **Ready now** (nothing left to fetch), **Needs attention** (a problem, an
-  outdated script, or the maker has newer code than VPMU's set), **No key needed** (not installed and its update is
-  not encrypted). Picking one replaces Makers and Status for as long as it is on; click it again to go back to them.
+  is there, and there is a table on VPUniverse, matched or a search), **Ready now** (nothing left to fetch), **Needs
+  attention** (a problem, an outdated script, or the maker has newer code than VPMU's set), **No key needed** (not
+  installed and its update is not encrypted). Picking one clears the search box and replaces Makers and Status for
+  as long as it is on; click it again to go back to them.
 - **Open a row** to see what the table needs and the buttons for it.
 - **Installed** marks a table that is set up. **Ready** appears beside **Update available** when the app has what the
   update needs: the maker's download, or the file in your workspace.
@@ -152,8 +153,10 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
   starting. The app writes `<table>.vbs` beside the table with that one line replaced; VPX runs it instead of the script
   in the `.vpx`, which stays as it is. **Undo script fix** removes it. Play a game afterwards to check the table, and
   undo the fix before you replace the table with a newer version.
-- **Search VPUniverse for the table**: a search for the table file itself (VPUniverse's VPX - Pinball Tables
-  category, tagged `vpmu`). Not a guaranteed find, and it may show another result alongside the real one.
+- **The table on VPUniverse**: its real file page, read from VPUniverse's own `vpmu`-tagged list (its VPX - Pinball
+  Tables category) and matched to the game by name; its own title there is shown, so you can check it is really the
+  right one. Falls back to a search (not a guaranteed find, and it may show another result alongside the real one)
+  when no table there is matched to the game.
 
 ---
 
