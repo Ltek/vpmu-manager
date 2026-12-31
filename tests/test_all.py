@@ -849,10 +849,9 @@ class Https(unittest.TestCase):
 
 class VPUniverse(unittest.TestCase):
     def test_parses_the_real_tag_page(self):
-        """A saved copy of vpuniverse.com/tags/vpmu/ (the live page returns a Cloudflare challenge, not the page
-        itself, when this was written: see vm_common.https_context for the unrelated certificate problem that
-        blocked makers' pages). Confirms real titles and links are read, and non-table VPMU-tagged items (PuP-Packs,
-        colourisations, ...) are left out."""
+        """A saved copy of vpuniverse.com/tags/vpmu/, as rendered for a logged-in member (double-quoted
+        attributes, lower-case data-linktype). Confirms real titles and links are read, and non-table
+        VPMU-tagged items (PuP-Packs, colourisations, ...) are left out."""
         page = (Path(__file__).parent / "fixtures" / "vpuniverse-vpmu-tag.html").read_text(encoding="utf-8", errors="replace")
         found = vpuniverse.parse_tag_page(page)
         self.assertEqual(len(found), 14, [f["title"] for f in found])
@@ -864,6 +863,24 @@ class VPUniverse(unittest.TestCase):
         # decoded, not left as HTML entities
         self.assertIn("&", by_id["34110"]["title"])
         self.assertNotIn("&amp;", by_id["34110"]["title"])
+
+    def test_parses_the_real_tag_page_as_rendered_for_a_guest(self):
+        """The real bug found live: VPMU Manager fetches with no VPUniverse login, so it gets the guest rendering
+        of the tag page, not the member one above -- single-quoted attributes, ``data-linkType`` (capital T)
+        instead of ``data-linktype``, and a bare ``data-searchable`` with no ``=""``. The fetch itself succeeds
+        (real HTML, correct title, no exception), so nothing failed loudly: parse_tag_page used to find zero
+        entries in it, and every row silently fell back to "no match", which is what the user saw: a missing
+        VPUniverse link on real installed games, and Elvira's link pointing at the bare tag page instead of her
+        own file. Confirmed by fetching the live page directly and comparing its markup to the saved member copy."""
+        page = (Path(__file__).parent / "fixtures" / "vpuniverse-vpmu-tag-guest.html").read_text(encoding="utf-8", errors="replace")
+        found = vpuniverse.parse_tag_page(page)
+        self.assertEqual(len(found), 14, [f["title"] for f in found])
+        by_id = {f["id"]: f for f in found}
+        self.assertIn("33940", by_id)  # Elvira's House of Horrors: the exact game the user reported as wrong
+        self.assertIn("Elvira", by_id["33940"]["title"])
+        self.assertTrue(by_id["33940"]["url"].startswith("https://vpuniverse.com/files/file/33940-"))
+        self.assertTrue(by_id["33940"]["version"])
+        self.assertTrue(by_id["33940"]["posted"])
 
     def test_match_rows_against_the_real_page(self):
         page = (Path(__file__).parent / "fixtures" / "vpuniverse-vpmu-tag.html").read_text(encoding="utf-8", errors="replace")
@@ -1062,6 +1079,21 @@ class Start(unittest.TestCase):
                 mock.patch.object(vpmu, "latest_release", side_effect=AssertionError("online")), mock.patch.object(popper, "find_database", return_value=None):
             app.check(st, install=False)
         self.assertEqual(row(st.data["rows"], "Godzilla", "LE")["maker_version"], "1.17.0")
+
+    def test_vpuniverse_page_read_ok_but_unrecognised_is_a_problem_not_silence(self):
+        """The real bug found live: VPUniverse's tag page fetched fine (real HTML, no exception) but
+        parse_tag_page recognised nothing in it, because the page was rendered for a guest, not a member, with
+        different markup. Nothing failed loudly: every row silently fell back to "no match". check() must say so
+        when a real-looking page yields zero entries, not stay silent the way a genuinely empty tag list would."""
+        st = app.State()
+        common.save_json("makers.json", {"entries": makers.parse_stern(STERN)})
+        common.save_json("vpuniverse.json", {})  # never read yet: install=False still fetches once for this
+        empty = {"installs": [], "loose_inis": [], "popper": []}
+        unrecognised_page = "<html><body><div class='ipsStreamItem_container'>nothing this parser knows</div></body></html>"
+        with mock.patch.object(vpx, "cached_scan", return_value=empty), mock.patch.object(common, "fetch", return_value=unrecognised_page), \
+                mock.patch.object(vpmu, "latest_release", return_value={}), mock.patch.object(popper, "find_database", return_value=None):
+            app.check(st, install=False)
+        self.assertTrue(any("VPUniverse" in p and "markup" in p for p in st.data["problems"]), st.data["problems"])
 
 
 class Play(unittest.TestCase):

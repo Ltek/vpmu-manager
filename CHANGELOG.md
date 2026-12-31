@@ -1,5 +1,14 @@
 # Changelog
 
+## v2026.12.31.74
+
+- **Fixed VPUniverse matching failing silently for real games**, including Elvira's House of Horrors linking to
+  the bare tag page instead of her own file. The app fetches VPUniverse's tag page with no login, which renders
+  different, differently-quoted markup than the logged-in copy this was built and tested against; the fetch
+  succeeded with no error, so nothing was reported, and every row fell back to "no match". The page is now read
+  the same way regardless of quoting or attribute case, confirmed against the real live page. A page that is read
+  successfully but still recognises nothing now shows as a problem on Setup & Maintenance, instead of staying silent.
+
 ## v2026.12.31.73
 
 - **Catches when a table's VPUniverse file is updated.** The tag page already carries each file's own version

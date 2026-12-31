@@ -25,19 +25,25 @@ def parse_tag_page(page: str) -> list[dict[str, str]]:
     semver: "0.98", "1.0.0", "2.5", ...); ``posted`` is the page's own ISO timestamp for the post, which moves
     when the file is edited or a new version is uploaded, not only when it is first published -- exactly the
     signal needed to say "this changed since you last looked". The page lists only the items on it (VPUniverse
-    pages its own tag listing); reading more than the first page is not done here."""
+    pages its own tag listing); reading more than the first page is not done here.
+
+    VPUniverse renders this page differently for a logged-in member (double-quoted attributes, lower-case
+    ``data-linktype="link" data-searchable=""``) and a guest (single-quoted, ``data-linkType="link"
+    data-searchable`` with no value) -- confirmed live: a guest fetch of the real page parsed to zero entries
+    with the double-quote-only, lower-case-only patterns this used to have, even though the fetch itself
+    succeeded with no error. Every pattern below accepts either quote style and either attribute case."""
     out: list[dict[str, str]] = []
     seen: set[str] = set()
-    for block in re.split(r'ipsStreamItem_container ipsClearfix"', page)[1:]:
+    for block in re.split(r"""ipsStreamItem_container ipsClearfix['"]""", page)[1:]:
         if TABLE_CATEGORY not in block:
             continue
-        m = re.search(r'href="(https://vpuniverse\.com/files/file/(\d+)-[^"]+)"\s+data-linktype="link"'
-                      r'\s+data-searchable="">\s*([^<]+)</a>', block)
+        m = re.search(r"""href=['"](https://vpuniverse\.com/files/file/(\d+)-[^'"]+)['"]\s+"""
+                      r"""data-link[Tt]ype=['"]?link['"]?\s+data-searchable[^>]*>\s*([^<]+)</a>""", block)
         if not m or m.group(2) in seen:
             continue
         seen.add(m.group(2))
-        v = re.search(r'ipsType_normal">Version ([^<]+)</p>', block)
-        t = re.search(r'<time datetime="([^"]+)"', block)
+        v = re.search(r"""ipsType_normal['"]?>Version ([^<]+)</p>""", block)
+        t = re.search(r"""<time datetime=['"]([^'"]+)['"]""", block)
         out.append({"id": m.group(2), "url": m.group(1), "title": html.unescape(m.group(3)).strip(),
                     "version": html.unescape(v.group(1)).strip() if v else "", "posted": t.group(1) if t else ""})
     return out

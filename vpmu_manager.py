@@ -215,9 +215,17 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     if online or "entries" not in cached_vpu:  # an empty read (no tables there) is not the same as never read
         st.progress("Reading VPUniverse's vpmu tag")
         try:
-            vpu_entries = vpuniverse.parse_tag_page(common.fetch(vpuniverse.TAG_PAGE))
+            page = common.fetch(vpuniverse.TAG_PAGE)
+            vpu_entries = vpuniverse.parse_tag_page(page)
             common.save_json("vpuniverse.json", {"entries": vpu_entries, "when": data["when"]})
             common.log(f"VPUniverse's vpmu tag read: {len(vpu_entries)} table(s) ({data['when']})")
+            if not vpu_entries and "ipsStreamItem" in page:
+                # the fetch succeeded and the page is real, but nothing was recognised in it: VPUniverse changed
+                # its markup again (confirmed once: a guest fetch used different quoting and attribute case than
+                # the logged-in page this was built against). Say so loudly instead of every row silently
+                # falling back to "no match", which is what happened the first time this went unnoticed.
+                data["problems"].append(f"VPUniverse: the page was read but no tables were recognised in it "
+                                         f"({data['when']}) -- its markup may have changed again")
         except OSError as exc:
             data["problems"].append(f"VPUniverse: could not be read ({exc}) ({data['when']})")
     vpuniverse.match_rows(vpu_entries, data["rows"])
