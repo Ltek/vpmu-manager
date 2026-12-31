@@ -163,7 +163,14 @@ def _key(p: str | Path) -> str:
 
 
 def under(child: str | Path, parent: str | Path) -> bool:
-    return _key(child) == _key(parent) or _key(child).startswith(_key(parent) + "/")
+    """Whether ``child`` is ``parent`` or inside it, whichever way either is written (a mapped drive, the same
+    machine's own share over the network, or plain case/separator differences): the same place can arrive at this
+    app under more than one name (an install found locally, a table installed by its network path, ...), and
+    comparing only the literal strings missed that, counting one folder as two and installing outside the Tables
+    folder it really is inside."""
+    child_forms = [f.replace("\\", "/") for f in common.path_forms(str(child))]
+    parent_forms = [f.replace("\\", "/") for f in common.path_forms(str(parent))]
+    return any(c == p or c.startswith(p + "/") for c in child_forms for p in parent_forms)
 
 
 def appdata_folder() -> Path | None:

@@ -151,6 +151,7 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
                     "published": release.get("published", old.get("published", ""))}
     data.update(installs=found["installs"], loose_inis=found["loose_inis"], targets=states,
                 folders=vpx.folders(all_targets), popper_dbs=found["popper"])
+    prune_redundant_table_folders(data["folders"])
 
     checks: list[dict[str, str]] = []
     sets: dict[str, Any] = {}
@@ -453,10 +454,22 @@ def screens(st: State, mark_id: str) -> str:
     return "; ".join(said) or "Nothing needed writing."
 
 
+def prune_redundant_table_folders(folders: list[dict[str, Any]]) -> list[str]:
+    """A folder saved under Folders and options that is really inside one VPX uses already (the same place under
+    another name: a table installed by its network path, say) is dropped, not kept forever as its own entry.
+    Returns what is kept (also saved as the new setting, only when something changed)."""
+    auto_tables = [f["path"] for f in folders if f["kind"] == "Tables"]
+    saved = common.settings().get("table_folders", [])
+    kept = [p for p in saved if not any(vpx.under(p, k) for k in auto_tables)]
+    if kept != saved:
+        common.set_setting("table_folders", kept)
+    return kept
+
+
 def known_tables_folders(st: State) -> list[str]:
     """Every Tables folder VPX uses: the ones found plus any the user added under Folders and options."""
     known = [f["path"] for f in st.data.get("folders", []) if f["kind"] == "Tables"]
-    return known + [p for p in common.settings().get("table_folders", []) if p not in known]
+    return known + [p for p in common.settings().get("table_folders", []) if not any(vpx.under(p, k) for k in known)]
 
 
 def make_plan(st: State, want: dict[str, Any]) -> dict[str, Any]:

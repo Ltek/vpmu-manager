@@ -1,5 +1,13 @@
 # Changelog
 
+## v2026.12.31.66
+
+- **Fixed at the real source this time**: `vpx.under()`, which decides whether an installed table's folder is
+  already inside a known Tables folder, now recognises the same network-path and mapped-drive spellings 2026.12.31.65
+  only taught `find_tables` about. A folder saved under Folders and options that turns out to be a known one under
+  another name (confirmed: Galactic Tank Force's network-path entry) is now also removed automatically on the next
+  check, not kept forever as a second, separate folder.
+
 ## v2026.12.31.65
 
 - **A table is no longer counted twice** when two configured Tables folders are really the same place (a local path

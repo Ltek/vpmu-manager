@@ -399,6 +399,56 @@ class Tables(unittest.TestCase):
             found = tables.find_tables([local, remote], {"tank_260727b"})
         self.assertEqual(len(found), 1, found)  # not 2: the same table seen twice, under two folder names
 
+    def test_under_recognises_the_same_place_by_two_names(self):
+        """vpx.under(), used to decide whether an installed table's folder is already inside a known Tables folder
+        (and so whether to remember it as a new, separate one under Folders and options): the same bug as above,
+        at its root. A table installed by its network path must be recognised as already inside the local Tables
+        folder VPX uses, not treated as somewhere new."""
+        local = r"C:\vPinball\VPinballX\Tables"
+        remote = r"\\ARCADE-PIN\vPinball\VPinballX\Tables"
+        table = remote + r"\Galactic Tank Force"
+
+        def fake_forms(path):
+            low = common.norm_path(path)
+            out = [low]
+            local_n, remote_n = common.norm_path(local), common.norm_path(remote)
+            if low.startswith(local_n):
+                out.append(common.norm_path(remote + low[len(local_n):]))
+            elif low.startswith(remote_n):
+                out.append(common.norm_path(local + low[len(remote_n):]))
+            return out
+
+        with mock.patch.object(common, "path_forms", side_effect=fake_forms):
+            self.assertTrue(vpx.under(table, local))  # the network path's table is inside the local Tables folder
+            self.assertTrue(vpx.under(local, local))
+            self.assertFalse(vpx.under(r"D:\Elsewhere\Tables\Other", local))
+
+    def test_prune_removes_a_table_folder_that_is_really_already_known(self):
+        """A stale table_folders entry saved before vpx.under() recognised the network spelling (the exact bad
+        state a real cabinet was in: a game's network-path folder saved as its own entry, duplicating the table
+        already found under its local Tables folder) is removed once the fix sees it is redundant."""
+        local = r"C:\vPinball\VPinballX\Tables"
+        remote = r"\\ARCADE-PIN\vPinball\VPinballX\Tables"
+        stale = remote + r"\Galactic Tank Force"
+        genuinely_other = r"D:\SeparateGames\Tables"
+
+        def fake_forms(path):
+            low = common.norm_path(path)
+            out = [low]
+            local_n, remote_n = common.norm_path(local), common.norm_path(remote)
+            if low.startswith(local_n):
+                out.append(common.norm_path(remote + low[len(local_n):]))
+            elif low.startswith(remote_n):
+                out.append(common.norm_path(local + low[len(remote_n):]))
+            return out
+
+        common.set_setting("table_folders", [stale, genuinely_other])
+        self.addCleanup(common.set_setting, "table_folders", [])
+        with mock.patch.object(common, "path_forms", side_effect=fake_forms):
+            kept = app.prune_redundant_table_folders([{"kind": "Tables", "path": local}])
+        self.assertEqual(kept, [genuinely_other])  # the redundant network-path entry is gone, the real extra kept
+        self.assertEqual(common.settings()["table_folders"], [genuinely_other])
+
     def test_find_and_audit(self):
         folder = TMP / "Tables" / "Godzilla"
         folder.mkdir(parents=True, exist_ok=True)
