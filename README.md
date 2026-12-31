@@ -148,6 +148,8 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
   starting. The app writes `<table>.vbs` beside the table with that one line replaced; VPX runs it instead of the script
   in the `.vpx`, which stays as it is. **Undo script fix** removes it. Play a game afterwards to check the table, and
   undo the fix before you replace the table with a newer version.
+- **Search VPUniverse for the table**: a search for the table file itself (VPUniverse's VPX - Pinball Tables
+  category, tagged `vpmu`). Not a guaranteed find, and it may show another result alongside the real one.
 
 ---
 

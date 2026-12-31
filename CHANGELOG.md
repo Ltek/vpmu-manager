@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.31.68
+
+- **Search VPUniverse for the table**: on a VPMU-supported game's row, a link to a search for the table file on
+  VPUniverse (its VPX - Pinball Tables category, tagged `vpmu`). Confirmed against the live site: a full name finds
+  nothing there; the one word most likely to (the longest) is used instead, which can bring in another result too.
+
 ## v2026.12.31.67
 
 - **The real cause of the duplicate table**: a table reached by this same cabinet's own network name

@@ -7,6 +7,7 @@ a MOD with a name of its own (Beastie Boys) is its own row.
 from __future__ import annotations
 
 import re
+import urllib.parse
 from typing import Any
 
 EDITIONS = (  # as written -> as shown; longest first
@@ -84,6 +85,27 @@ def _row_id(name: str, edition: str) -> str:
     return key(name) + ("|" + edition.lower() if edition else "")
 
 
+def vpuniverse_query_word(name: str) -> str:
+    """The word of a game's name most likely to find it on VPUniverse: the search there does not match a query of
+    several words against a title reliably (confirmed: "Galactic Tank Force" finds nothing, "Galactic" finds the
+    table), so one word is used, the longest (ties go to the first): a short, common word like "Hot" finds the
+    table too but mixed in with unrelated hits, more than a longer, more particular one like "Wheels" does."""
+    words = [w for w in re.findall(r"[A-Za-z0-9']+", name) if len(w) > 2]
+    if not words:
+        return name.strip()
+    return max(words, key=len)
+
+
+def vpuniverse_search_url(name: str) -> str:
+    """A search for a VPMU-tagged VPX table on VPUniverse: scoped by category (Visual Pinball, node 82, from
+    VPMU's own repository) and the ``vpmu`` tag, matching both the query word and the tag (confirmed against the
+    live site). Not a guaranteed find: VPUniverse's own title for a game does not always spell it the way VPMU
+    does, and the single-word query can bring in an unrelated result or two."""
+    q = urllib.parse.quote_plus(vpuniverse_query_word(name))
+    return (f"https://vpuniverse.com/search/?q={q}&type=downloads_file&downloads_file_node=82&tags=vpmu"
+            "&eitherTermsOrTags=and&updated_after=any&sortby=relevancy")
+
+
 def build(supported: list[dict[str, Any]], makers: list[dict[str, Any]],
           pages: dict[str, str] | None = None, unread: list[str] = ()) -> list[dict[str, Any]]:
     """Rows for the Tables tab. ``makers``: [{maker, name, edition, version, url, page}] from vm_makers. ``unread``:
@@ -132,6 +154,7 @@ def build(supported: list[dict[str, Any]], makers: list[dict[str, Any]],
         if r["edition"] == "Premium" and le and le["support"] and r["url"] and r["url"] == le["url"]:
             r["note"] = f"Same software as {le['name']} LE"
         r["page"] = r["page"] or (pages or {}).get(r["maker"], "")
+        r["vpuniverse_search"] = vpuniverse_search_url(r["name"]) if r["support"] else ""
         # a maker's "1.0.0" is VPMU's "1.0": spelled VPMU's way, so the download is offered for that set
         same = [s["version"] for s in r["sets"] if r["maker_version"] and _same(s["version"], r["maker_version"])]
         if same:

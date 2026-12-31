@@ -285,6 +285,26 @@ class Catalog(unittest.TestCase):
     def test_supported_snapshot(self):
         self.assertEqual(len(SUPPORTED), 106)
 
+    def test_vpuniverse_search_links(self):
+        """Confirmed live against vpuniverse.com: a full name ("Galactic Tank Force") finds nothing there, one
+        word does; the longest word ("Wheels" over "Hot", "Galactic" over "Tank" or "Force") gives the cleanest
+        result. A game VPMU does not support (no row's own search; the maker alone gives no VPMU-tagged page)
+        gets no link."""
+        self.assertEqual(catalog.vpuniverse_query_word("Hot Wheels"), "Wheels")
+        self.assertEqual(catalog.vpuniverse_query_word("Galactic Tank Force"), "Galactic")
+        self.assertEqual(catalog.vpuniverse_query_word("Oktoberfest"), "Oktoberfest")
+        url = catalog.vpuniverse_search_url("Hot Wheels")
+        self.assertIn("q=Wheels", url)
+        self.assertIn("type=downloads_file", url)
+        self.assertIn("downloads_file_node=82", url)
+        self.assertIn("tags=vpmu", url)
+        self.assertIn("eitherTermsOrTags=and", url)
+        rows = catalog.build(SUPPORTED, makers.parse_stern(STERN))
+        hw = row(rows, "Hot Wheels")
+        self.assertTrue(hw["support"])
+        self.assertIn("q=Wheels", hw["vpuniverse_search"])
+        self.assertFalse(row(rows, "Pok\u00e9mon", "Pro")["vpuniverse_search"])  # not supported: no search offered
+
     def test_rows(self):
         rows = catalog.build(SUPPORTED, makers.parse_stern(STERN))
         gz = row(rows, "Godzilla", "LE")
