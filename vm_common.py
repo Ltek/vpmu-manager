@@ -96,22 +96,32 @@ def log(text: str) -> None:
 # ---------------------------------------------------------------- web
 
 def https_context() -> ssl.SSLContext:
-    """The default trust store, plus Windows' own certificate store on top: some security software (antivirus TLS
-    inspection, a corporate proxy) adds its root there but not where Python's embeddable build looks by default,
-    which shows up as "self-signed certificate in certificate chain" for a page a browser opens fine."""
+    """The default trust store, plus every certificate in Windows' own CA and ROOT stores: some security software
+    (antivirus HTTPS inspection, a corporate proxy) puts its own root there, trusted by Windows and so by a browser,
+    but not read by ``ssl.create_default_context()`` on the embeddable Python this app ships with — that shows up as
+    "self-signed certificate in certificate chain" for a page a browser opens fine. ``ssl.enum_certificates`` is
+    Windows-only, so this is untested off Windows; it is written defensively (every store, every cert tried on its
+    own, each failure to parse one ignored) so a store this has not seen does as little harm as possible."""
     ctx = ssl.create_default_context()
-    if os.name == "nt":
+    if os.name != "nt" or not hasattr(ssl, "enum_certificates"):
+        return ctx
+    added = 0
+    for store in ("CA", "ROOT", "MY"):
         try:
-            ctx.load_default_certs()
-            for store in ("CA", "ROOT"):
-                for cert, encoding, trusted in ssl.enum_certificates(store):
-                    if encoding == "x509_asn1" and trusted:
-                        try:
-                            ctx.load_verify_locations(cadata=cert)
-                        except ssl.SSLError:
-                            pass
-        except (OSError, AttributeError):
-            pass
+            certs = ssl.enum_certificates(store)
+        except OSError:
+            continue
+        for der, encoding, _trusted in certs:  # _trusted is True or a tuple of usage OIDs: a root is wanted either way
+            if encoding != "x509_asn1":
+                continue
+            try:
+                pem = ssl.DER_cert_to_PEM_cert(der)
+                ctx.load_verify_locations(cadata=pem)
+                added += 1
+            except (ssl.SSLError, ValueError):
+                pass
+    if added:
+        log(f"Loaded {added} certificate(s) from Windows' own store for HTTPS")
     return ctx
 
 

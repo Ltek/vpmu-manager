@@ -338,6 +338,22 @@ class Catalog(unittest.TestCase):
         with mock.patch.object(common.urllib.request, "urlopen", spy):
             common.fetch("https://example.test/")
         self.assertIsInstance(seen["context"], __import__("ssl").SSLContext)
+        # the Windows-only certificate store path (ssl.enum_certificates does not exist off Windows: mocked)
+        import ssl as ssl_mod
+        with mock.patch.object(common.os, "name", "nt"), mock.patch.object(common, "log") as logged:
+            enum = mock.MagicMock(return_value=[(b"not a real cert", "x509_asn1", True)])
+            with mock.patch.object(common.ssl, "enum_certificates", enum, create=True):
+                ctx = common.https_context()
+            self.assertIsInstance(ctx, ssl_mod.SSLContext)  # a store full of junk certs: no crash, still a context
+            logged.assert_not_called()  # none of them could be loaded, so nothing to report as added
+        # a real certificate (a throwaway self-signed one, made for this test) is loaded and counted
+        real_der = (Path(__file__).parent / "fixtures" / "test-cert.der").read_bytes()
+        with mock.patch.object(common.os, "name", "nt"), mock.patch.object(common, "log") as logged:
+            enum = mock.MagicMock(side_effect=lambda store: [(real_der, "x509_asn1", True)] if store == "ROOT" else [])
+            with mock.patch.object(common.ssl, "enum_certificates", enum, create=True):
+                common.https_context()
+            logged.assert_called_once()
+            self.assertIn("Loaded 1 certificate", logged.call_args[0][0])
         bof = makers.parse_bof('<p>Version: 2026.11.10</p><a href="https://www.dropbox.com/scl/x/BOF_WMH_20261112.zip?a=1&#038;dl=0">',
                                "winchester")[0]
         self.assertTrue(bof["url"].endswith("a=1&dl=1"))

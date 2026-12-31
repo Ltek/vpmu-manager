@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.31.59
+
+- **Fixed the certificate fix itself** (2026.12.31.57 did not work): every certificate in Windows' own CA and ROOT
+  stores is now tried, converted the way the rest of Python expects, instead of only the ones the previous build
+  wrongly filtered out. Confirmed against a cabinet's own "self-signed certificate in certificate chain" error.
+
 ## v2026.12.31.58
 
 - A saved copy of American Pinball's update page is kept as a test, so the Maker File picker's reading of it stays
