@@ -20,9 +20,12 @@ TABLE_CATEGORY = "files/category/82-vpx-pinball-tables/"
 
 
 def parse_tag_page(page: str) -> list[dict[str, str]]:
-    """``[{id, title, url}]`` of every VPX - Pinball Tables entry on the page; others (PuP-Packs, ROM colour,
-    media, ...) are left out. The page lists only the items on it (VPUniverse pages its own tag listing); reading
-    more than the first page is not done here."""
+    """``[{id, title, url, version, posted}]`` of every VPX - Pinball Tables entry on the page; others (PuP-Packs,
+    ROM colour, media, ...) are left out. ``version`` is the file's own version string (free text, not always
+    semver: "0.98", "1.0.0", "2.5", ...); ``posted`` is the page's own ISO timestamp for the post, which moves
+    when the file is edited or a new version is uploaded, not only when it is first published -- exactly the
+    signal needed to say "this changed since you last looked". The page lists only the items on it (VPUniverse
+    pages its own tag listing); reading more than the first page is not done here."""
     out: list[dict[str, str]] = []
     seen: set[str] = set()
     for block in re.split(r'ipsStreamItem_container ipsClearfix"', page)[1:]:
@@ -33,7 +36,10 @@ def parse_tag_page(page: str) -> list[dict[str, str]]:
         if not m or m.group(2) in seen:
             continue
         seen.add(m.group(2))
-        out.append({"id": m.group(2), "url": m.group(1), "title": html.unescape(m.group(3)).strip()})
+        v = re.search(r'ipsType_normal">Version ([^<]+)</p>', block)
+        t = re.search(r'<time datetime="([^"]+)"', block)
+        out.append({"id": m.group(2), "url": m.group(1), "title": html.unescape(m.group(3)).strip(),
+                    "version": html.unescape(v.group(1)).strip() if v else "", "posted": t.group(1) if t else ""})
     return out
 
 
@@ -61,8 +67,9 @@ def _score(title: str, name: str, edition: str) -> int:
 
 
 def match_rows(entries: list[dict[str, str]], rows: list[dict[str, Any]]) -> None:
-    """Sets ``vpuniverse_url`` on each VPMU-supported row (and its mods) that one of ``entries`` names clearly;
-    the best-scoring entry wins when more than one is close. Rows this does not touch keep whatever they had."""
+    """Sets ``vpuniverse_url``/``vpuniverse_title``/``vpuniverse_version``/``vpuniverse_posted`` on each
+    VPMU-supported row (and its mods) that one of ``entries`` names clearly; the best-scoring entry wins when
+    more than one is close. Rows this does not touch keep whatever they had."""
     for r in rows:
         for x in [r, *r.get("mods", [])]:
             if not x.get("support", r.get("support")):
@@ -70,9 +77,11 @@ def match_rows(entries: list[dict[str, str]], rows: list[dict[str, Any]]) -> Non
             scored = [(_score(e["title"], r["name"], r.get("edition", "")), e) for e in entries]
             scored = [s for s in scored if s[0] > 0]
             if scored:
-                best = max(scored, key=lambda s: s[0])
-                x["vpuniverse_url"] = best[1]["url"]
-                x["vpuniverse_title"] = best[1]["title"]
+                best = max(scored, key=lambda s: s[0])[1]
+                x["vpuniverse_url"] = best["url"]
+                x["vpuniverse_title"] = best["title"]
+                x["vpuniverse_version"] = best.get("version", "")
+                x["vpuniverse_posted"] = best.get("posted", "")
 
 
 def self_test() -> None:
@@ -82,6 +91,8 @@ def self_test() -> None:
         '<span class="ipsContained ipsType_break">'
         '<a href="https://vpuniverse.com/files/file/34157-black-knight-sword-of-rage-le-stern-2019-vr-tfc-mod-vpmu/" '
         'data-linktype="link" data-searchable=""> Black Knight Sword of Rage LE (Stern 2019) VR TFC MOD VPMU</a></span>'
+        '<p class="ipsType_reset ipsType_normal">Version 0.98</p>'
+        '<time datetime="2026-12-30T00:32:32Z" title="12/29/26 05:32 PM">Tuesday at 05:32 PM</time>'
         '<div class="ipsStreamItem_container ipsClearfix">'  # a non-table item: no category 82 link: skipped
         'posted a file in  <a href="https://vpuniverse.com/files/category/120-pup-packs/">PuP-Packs</a>'
         '<span class="ipsContained ipsType_break">'
@@ -92,12 +103,16 @@ def self_test() -> None:
     assert len(found) == 1 and found[0]["id"] == "34157", found
     assert found[0]["title"] == "Black Knight Sword of Rage LE (Stern 2019) VR TFC MOD VPMU", found
     assert found[0]["url"].startswith("https://vpuniverse.com/files/file/34157-"), found
+    assert found[0]["version"] == "0.98", found
+    assert found[0]["posted"] == "2026-12-30T00:32:32Z", found
 
     rows = [{"name": "Black Knight: Sword of Rage", "edition": "LE", "support": True, "mods": []},
             {"name": "Godzilla", "edition": "LE", "support": True, "mods": []},
             {"name": "Nightmare Before Pinball", "edition": "", "support": False, "mods": []}]
     match_rows(found, rows)
     assert rows[0].get("vpuniverse_url") == found[0]["url"], rows[0]
+    assert rows[0].get("vpuniverse_version") == "0.98", rows[0]
+    assert rows[0].get("vpuniverse_posted") == "2026-12-30T00:32:32Z", rows[0]
     assert "vpuniverse_url" not in rows[1], rows[1]  # no entry speaks for Godzilla: left alone
     assert "vpuniverse_url" not in rows[2], rows[2]  # not supported: never matched even if a title were close
     print("vm_vpuniverse self-test passed")

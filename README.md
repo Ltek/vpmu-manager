@@ -114,6 +114,7 @@ After **Refresh All**, this tab lists what changed since you last pressed **Mark
 - your games with a newer version in VPMU, or newer software from the maker
 - games and versions VPMU added or dropped, and the new release's notes that mention your games
 - a game you do not have yet, newly found on VPUniverse
+- the VPUniverse file for a table you already matched was updated, whether you have it or not
 
 **Update all** lists every installed table with a newer set in VPMU. Each uses a file from your workspace folder,
 else the maker's direct download; a game that has neither says why. A table whose script asks for the old version is
@@ -157,7 +158,9 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
   undo the fix before you replace the table with a newer version.
 - **The table on VPUniverse**: its real file page, read from VPUniverse's own `vpmu`-tagged list (its VPX - Pinball
   Tables category) and matched to the game by name; a **VPUniverse** link shows right on the table's own row when one is
-  matched, and its own title there is in the link's tooltip, so you can check it is really the right one. Open the
+  matched, and its own title, version and the date it was last posted there are in the link's tooltip and beside it
+  when the row is open, so you can check it is really the right one. **What's new** says when that file's version or
+  post date changes since you last looked, whether you have the table yet or not. Open the
   row for a search instead (not a guaranteed find, and it may show another result alongside the real one) when no
   table there is matched to the game.
 

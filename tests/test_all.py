@@ -874,6 +874,8 @@ class VPUniverse(unittest.TestCase):
         self.assertEqual(row(rows, "Galactic Tank Force")["vpuniverse_title"], "Galactic Tank Force")
         bk = row(rows, "Black Knight: Sword of Rage", "LE")
         self.assertEqual(bk["vpuniverse_title"], "Black Knight Sword of Rage LE (Stern 2019) VR TFC MOD VPMU")
+        self.assertEqual(bk["vpuniverse_version"], "0.98")
+        self.assertEqual(bk["vpuniverse_posted"], "2026-12-30T00:32:32Z")
         unsupported = {"name": "Nightmare Before Pinball", "edition": "", "support": False, "mods": []}
         vpuniverse.match_rows(found, [unsupported])
         self.assertNotIn("vpuniverse_url", unsupported)  # not supported: never matched, even if a title were close
@@ -1693,6 +1695,34 @@ class News(unittest.TestCase):
         self.assertEqual(got["On VPUniverse"], ["Alpha: now on VPUniverse (X Table)"])
         after_owned = [game("a", "Alpha", has_vpu=True, mine=True), before[1]]  # already have it: not news
         self.assertNotIn("On VPUniverse", {s["title"] for s in whatsnew.news(seen, after_owned, supported, "1.4.0", "")})
+
+    def test_a_vpuniverse_file_already_matched_gets_updated(self):
+        """The VPUniverse tag page carries each file's own version string and post timestamp (confirmed from a
+        real saved page); either one changing since last seen means the maker uploaded a new build or edited the
+        post, which is exactly what should be flagged -- for a game the user already has installed (most
+        actionable) and for one not yet installed (so they know before they ever fetch it)."""
+        def game(mid, name, version, posted, mine):
+            return {"mark_id": mid, "name": name, "edition": "", "vpmu_version": "1.00", "maker_version": "1.00",
+                    "your_version": "1.00" if mine else "", "tables": ["/T/x.vpx"] if mine else [], "flags": [],
+                    "issues": [], "sets": [{"set": mid + "_1.00", "version": "1.00"}], "mods": [],
+                    "vpuniverse_url": "https://vpuniverse.com/files/file/1-x/", "vpuniverse_title": "X Table",
+                    "vpuniverse_version": version, "vpuniverse_posted": posted}
+        supported = [{"set": "a_1.00", "title": "A 1.00"}, {"set": "b_1.00", "title": "B 1.00"}]
+        before = [game("a", "Alpha", "1.0", "2026-12-01T00:00:00Z", mine=True),
+                  game("b", "Beta", "2.0", "2026-12-01T00:00:00Z", mine=False)]
+        seen = whatsnew.snapshot(before, supported, "1.4.0")
+        self.assertEqual(seen["vpuniverse_files"]["a"], {"version": "1.0", "posted": "2026-12-01T00:00:00Z"})
+        self.assertEqual(whatsnew.news(seen, before, supported, "1.4.0", ""), [])  # nothing changed yet
+
+        after = [game("a", "Alpha", "1.1", "2026-12-05T00:00:00Z", mine=True),  # a new version posted
+                 game("b", "Beta", "2.0", "2026-12-09T00:00:00Z", mine=False)]  # same version, edited/reposted
+        got = {s["title"]: [i["text"] for i in s["items"]] for s in whatsnew.news(seen, after, supported, "1.4.0", "")}
+        self.assertEqual(got["VPUniverse file updated"],
+                          ["Alpha: the VPUniverse file was updated to 1.1 (you have this game)",
+                           "Beta: the VPUniverse file was updated"])
+
+        unchanged = [game("a", "Alpha", "1.0", "2026-12-01T00:00:00Z", mine=True), before[1]]
+        self.assertNotIn("VPUniverse file updated", {s["title"] for s in whatsnew.news(seen, unchanged, supported, "1.4.0", "")})
 
 
 class DiskAndScores(unittest.TestCase):

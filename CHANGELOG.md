@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.31.73
+
+- **Catches when a table's VPUniverse file is updated.** The tag page already carries each file's own version
+  string and its last-posted date; both are now read and compared to what was seen last time. A matched table's
+  row shows them beside its VPUniverse link, and **What's new** gets a new "VPUniverse file updated" section,
+  whether you already have the table installed or not.
+
 ## v2026.12.31.72
 
 - **Fixed the VPUniverse link not showing**: it used to be a bare link emoji, which rendered as an empty box on a

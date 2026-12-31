@@ -25,7 +25,10 @@ def snapshot(rows: list[dict[str, Any]], supported: list[dict[str, Any]], vpmu: 
     return {"vpmu": vpmu, "sets": {s["set"]: s["title"] for s in supported},
             "games": {x["mark_id"]: {"vpmu": x.get("vpmu_version", ""), "maker": x.get("maker_version", ""),
                                      "ready": "installed" in x.get("flags", [])} for x in flat(rows)},
-            "vpuniverse": sorted(x["mark_id"] for x in flat(rows) if x.get("vpuniverse_url"))}
+            "vpuniverse": sorted(x["mark_id"] for x in flat(rows) if x.get("vpuniverse_url")),
+            "vpuniverse_files": {x["mark_id"]: {"version": x.get("vpuniverse_version", ""),
+                                                "posted": x.get("vpuniverse_posted", "")}
+                                 for x in flat(rows) if x.get("vpuniverse_url")}}
 
 
 def news(seen: dict[str, Any], rows: list[dict[str, Any]], supported: list[dict[str, Any]], vpmu: str,
@@ -34,9 +37,16 @@ def news(seen: dict[str, Any], rows: list[dict[str, Any]], supported: list[dict[
     if not seen:
         return []
     items = flat(rows)
-    mine, stopped = [], []
+    mine, stopped, vpu_updated = [], [], []
     for x in items:
         was = seen.get("games", {}).get(x["mark_id"])
+        was_vpu = seen.get("vpuniverse_files", {}).get(x["mark_id"])
+        if was_vpu and x.get("vpuniverse_url") and not {"dnt", "hidden"} & set(x["flags"]):
+            now_v, now_p = x.get("vpuniverse_version", ""), x.get("vpuniverse_posted", "")
+            if (was_vpu.get("version") or was_vpu.get("posted")) and (now_v, now_p) != (was_vpu.get("version", ""), was_vpu.get("posted", "")):
+                note = f" to {now_v}" if now_v and now_v != was_vpu.get("version") else ""
+                have = " (you have this game)" if owned(x) else ""
+                vpu_updated.append({"text": f"{x['label']}: the VPUniverse file was updated{note}{have}", "id": x["mark_id"]})
         if was is None or not owned(x) or {"dnt", "hidden"} & set(x["flags"]):
             continue
         now = x.get("vpmu_version", "")
@@ -75,6 +85,7 @@ def news(seen: dict[str, Any], rows: list[dict[str, Any]], supported: list[dict[
 
     out = [{"title": "Stopped working", "items": stopped}, {"title": "Your tables", "items": mine},
            {"title": "New in VPMU", "items": list(added.values())}, {"title": "On VPUniverse", "items": vpu_new},
+           {"title": "VPUniverse file updated", "items": vpu_updated},
            {"title": "No longer supported", "items": gone},
            {"title": "VPMU", "items": version}]
     return [s for s in out if s["items"]]
