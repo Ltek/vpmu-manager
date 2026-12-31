@@ -108,7 +108,7 @@ drives takes a few minutes. An old copy of VPX 10.9 with its own settings folder
 
 The app opens on this page.
 
-After **Check again**, this tab lists what changed since you last pressed **Mark as seen**:
+After **Refresh All**, this tab lists what changed since you last pressed **Mark as seen**:
 
 - tables that stopped working, for example after a VPMU update
 - your games with a newer version in VPMU, or newer software from the maker
@@ -210,7 +210,7 @@ Each section shows its state while closed.
 - **Folders and options**: where downloads go, where new table folders are made, and more folders to look for tables in.
 - **Report and history**, for troubleshooting.
 
-**Updates**: later starts do not go online. **Check again** installs a newer VPMU and reads the makers' versions.
+**Updates**: later starts do not go online. **Refresh All** installs a newer VPMU and reads the makers' versions.
 **Check for app update** installs a newer VPMU Manager and restarts it. To do both at every start, tick "Check for
 updates when the app starts" (off by default).
 

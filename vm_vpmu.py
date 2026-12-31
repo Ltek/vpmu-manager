@@ -112,14 +112,14 @@ def ensure(all_targets: list[dict[str, Any]], progress: Progress, force: bool = 
     state = {"latest": release["version"], "notes": release["notes"], "published": release["published"]}
     if not all_targets:
         raise common.Blocked("No Visual Pinball X 10.9 with a settings file was found. Install VPX 10.9, start it once "
-                             "and quit it, then press Check again. (Setup & Maintenance can point to a folder.)")
+                             "and quit it, then press Refresh All. (Setup & Maintenance can point to a folder.)")
     wanted = common.version_key(release["version"])
     todo = [t for t in map(target_state, all_targets)
             if force or t["off"] or common.version_key(t["version"]) < wanted]
     if not todo:
         return {**state, "done": f"VPMU {release['version']} is up to date in every VPX 10.9 found."}
     if common.vpx_running():
-        raise common.Blocked("Visual Pinball X is running. Close it, then press Check again.")
+        raise common.Blocked("Visual Pinball X is running. Close it, then press Refresh All.")
     setup = _verified(release, f"VPMU-{release['tag']}-windows-x64-setup.exe", progress)
     failed = []
     for n, t in enumerate(todo):

@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.31.50
+
+- **Check again** is now **Refresh All**, a small button beside **Tables**.
+- After a refresh or any other job, an open install works out its steps again, so it no longer shows the old ones.
+
 ## v2026.12.31.49
 
 - A key box has a colored border while it is empty and the game you are installing needs it.

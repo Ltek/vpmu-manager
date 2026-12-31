@@ -44,7 +44,7 @@ class State:
     def __init__(self) -> None:
         self.token = secrets.token_urlsafe(24)
         self.lock = threading.Lock()
-        self.job: dict[str, Any] = {"running": False, "name": "", "text": "", "fraction": -1, "error": "", "done": ""}
+        self.job: dict[str, Any] = {"running": False, "name": "", "text": "", "fraction": -1, "error": "", "done": "", "n": 0}
         self.cancel = threading.Event()
         self.stop = threading.Event()
         self.last_ping = time.time()
@@ -58,7 +58,8 @@ class State:
         with self.lock:
             if self.job["running"]:
                 return False
-            self.job = {"running": True, "name": name, "text": name, "fraction": -1, "error": "", "done": ""}
+            self.job = {"running": True, "name": name, "text": name, "fraction": -1, "error": "", "done": "",
+                        "n": self.job["n"] + 1}
             self.cancel = threading.Event()
 
         def body() -> None:
@@ -249,7 +250,7 @@ def whats_new(st: State, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def game_of(st: State, mark_id: str) -> dict[str, Any]:
     x = next((x for x in news.flat(audited(st)) if x["mark_id"] == mark_id), None)
     if x is None:
-        raise ValueError("That table is not in the list any more; press Check again.")
+        raise ValueError("That table is not in the list any more; press Refresh All.")
     return x
 
 
@@ -377,7 +378,7 @@ def find_row(st: State, mark_id: str) -> dict[str, Any]:
         for x in [r, *r["mods"]]:
             if x["mark_id"] == mark_id:
                 return x
-    raise ValueError("That table is not in the list any more; press Check again.")
+    raise ValueError("That table is not in the list any more; press Refresh All.")
 
 
 def title(row: dict[str, Any]) -> str:
@@ -537,7 +538,7 @@ def add_emulator(st: State, install_dir: str) -> str:
     db = popper.find_database(st.data.get("popper_dbs", []))
     inst = next((i for i in st.data.get("installs", []) if i["dir"] == install_dir), None)
     if db is None or inst is None:
-        raise common.Blocked("Press Check again first.")
+        raise common.Blocked("Press Refresh All first.")
     message = popper.add_emulator(db, popper.layout_for(inst, tables_folder(inst, st.data)))
     common.log(message)
     check(st, install=False)
@@ -547,7 +548,7 @@ def add_emulator(st: State, install_dir: str) -> str:
 def fix(st: State, what: str, user: str) -> str:
     target = next((t for t in st.data.get("targets", []) if t["user"] == user), None) or primary(st)
     if target is None:
-        raise common.Blocked("Press Check again first.")
+        raise common.Blocked("Press Refresh All first.")
     vpmu.fix(what, target)
     check(st, install=False)
     return "Fixed."
@@ -567,7 +568,7 @@ def report_text(st: State) -> str:
 
 def fix_script(st: State, table: str, undo: bool) -> str:
     if table not in [t["path"] for t in st.data.get("tables", [])]:  # only a table the app itself found is changed
-        raise common.Blocked("That table is not one the app found: press Check again.")
+        raise common.Blocked("That table is not one the app found: press Refresh All.")
     if common.vpx_running():
         raise common.Blocked("Close Visual Pinball X first.")
     said = scriptfix.undo(table) if undo else scriptfix.apply(table)
@@ -769,7 +770,7 @@ def launch_command(st: State, table: str) -> tuple[list[str], str]:
         or next((i for i in installs if main and Path(i["dir"]) == Path(main["app"])), None) \
         or (installs[0] if installs else None)
     if inst is None:
-        raise common.Blocked("No VPX 10.9 is known; press Check again.")
+        raise common.Blocked("No VPX 10.9 is known; press Refresh All.")
     pref = next((t["user"] for t in inst["targets"] if "PrefPath" in t["why"]), "")
     exe = str(Path(inst["dir"]) / inst["exe"])
     return [exe, *(["-PrefPath", pref] if pref else []), "-minimized", "-play", table], inst["dir"]
@@ -777,7 +778,7 @@ def launch_command(st: State, table: str) -> tuple[list[str], str]:
 
 def play(st: State, table: str) -> str:
     if table not in [t["path"] for t in st.data.get("tables", [])]:  # only a table the app itself found is started
-        raise ValueError("That table is not in the list any more; press Check again.")
+        raise ValueError("That table is not in the list any more; press Refresh All.")
     if not Path(table).is_file():
         raise ValueError(f"The table is not there: {table}")
     if common.vpx_running():
