@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.31.54
+
+- **The Maker File picker shows only the files that maker gives out.** For Barrels of Fun that is the `.fun` file or its `BOF_<game>_<date>.zip`; American Pinball `.pkg`; Stern `.spk`, `.img`, `.iso`, ZIP or 7z; Chicago Gaming `.img`, ZIP or 7z; Pedretti `.code` or ZIP; Spooky `.pkg`, ZIP, 7z or the game's own ending (`.ed`, `.scooby`, `.beetlejuice`); Dutch Pinball and HEXA `.zip`; Pinball Brothers, Heighway and Haggis `.iso`, `.upd`, `.img`, `.gz` or ZIP. A maker not on the list shows every file, and **Show all files** in the picker shows everything. Folders are always listed.
+- **A file of the wrong kind is caught in the plan.** A picture, a `.vpx` or a text file chosen as the maker's file is refused with the maker's name; another ending only adds a "Check:" line, since the builder says if it cannot use the file.
+- **The result of an install lists each item on its own line, starting with SUCCESS or FAILED.** A table that was copied and built but not added to Popper now shows the successes and the failure apart, and the box is yellow instead of green when something failed.
+- **Popper's games folder is found when the table is on a network drive.** A games folder written as a mapped drive (`Z:\...`) now matches the same table chosen as `\\nas\...`, and the other way round. When the table really is outside every games folder, the message names the games folders Popper has instead of saying one is missing.
+
 ## v2026.12.31.53
 
 - **Save report** and **Copy report** are now on a failed job's own error message too, not only on Setup & Maintenance.

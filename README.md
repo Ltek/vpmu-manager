@@ -161,9 +161,11 @@ several games in the folder, choose the game. Or tick what you have and point to
 | Choice | What it is |
 |---|---|
 | **Table File** | A `.vpx`, or a ZIP, 7z or RAR holding it. For one cut into parts, choose the `.001` |
-| **Maker File** | The game software you downloaded from the maker |
+| **Maker File** | The game software you downloaded from the maker. **Browse** lists only the kind of file that maker gives out (Barrels of Fun's `.fun` or its `BOF_<game>_<date>.zip`, American Pinball's `.pkg`, Stern's `.spk`, `.img`, `.iso` or ZIP, ...); tick **Show all files** in the picker to see everything |
 | **Premade ROM file** | A `<set>.zip` VPMU can already use |
 | **Existing Table Folder** | The table's folder under Tables |
+
+When it finishes, each step has its own line that starts with **SUCCESS** or **FAILED**, so a table that was copied but could not be added to Popper shows both.
 
 Paths can be on a network share: in the picker, type or paste `\\nas\share\folder`. The app lists the steps, and
 anything in the way, before you press **Start**. There you can change the **Table name**, the table folder and switch

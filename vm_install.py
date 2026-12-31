@@ -17,6 +17,7 @@ from typing import Any, Callable
 import vm_archive as archive
 import vm_common as common
 import vm_dif
+import vm_makers as makers
 import vm_popper as popper
 import vm_scriptfix as scriptfix
 import vm_vpmu as vpmu
@@ -54,6 +55,7 @@ ANYWAY = "Install even if the version differs"
 BUILD_ANYWAY = "Build the ROM even though this table does not name it"
 SECOND_FILE = {"tbl_": "The Big Lebowski also needs a ZIP of the machine's game folder: choose both files."}
 SET_FILES = (".zip", ".7z")
+NOT_SOFTWARE = {".vpx", ".directb2s", ".nix", ".ini", ".vbs", ".txt", ".pdf", ".jpg", ".jpeg", ".png", ".mp4", ".mp3", ".url", ".nfo", ".info", ".dif", ".exe", ".dll"}
 RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL", *(f"{d}{n}" for d in ("COM", "LPT") for n in range(1, 10))}
 
 
@@ -341,6 +343,16 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         problems.append(name_problem(chosen_name))
         chosen_name = ""
     table_name = chosen_name or (table.stem if table is not None else "")
+    # the maker file has to be the kind of file this maker gives out
+    expected = makers.maker_files(row.get("maker", ""))
+    for s_ in software:
+        if s_.is_dir() or makers.has_ending(s_.name, expected):
+            continue
+        shown = " or ".join(expected)
+        if s_.suffix.lower() in NOT_SOFTWARE:
+            problems.append(f"{s_.name} is not {row.get('maker', 'the maker')}'s software ({shown}). Choose the file you downloaded from the maker.")
+        else:
+            steps.append(f"Check: {s_.name} does not end like {row.get('maker', 'the maker')}'s files ({shown}); VPMU's builder says if it cannot use it")
     wanted = next((s for s in script_sets if s in versions), "")
 
     if folder is None and vpx is not None:
@@ -484,7 +496,14 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         screens: Callable[[str, str], list[str]] | None = None, others: list[Path] | None = None) -> str:
     if not p.get("ok"):
         raise common.Blocked(" ".join(p.get("problems") or ["There is nothing to do."]))
-    said: list[str] = []
+    said: list[str] = []  # one item each, "SUCCESS: ..." or "FAILED: ...": the page shows them on separate lines
+
+    def ok(text: str) -> None:
+        said.append("SUCCESS: " + text[:1].upper() + text[1:])
+
+    def bad(text: str) -> None:
+        said.append("FAILED: " + text[:1].upper() + text[1:])
+
     folder = Path(p["folder"]) if p["folder"] else None
     table_file = Path(p["table"]) if p.get("table") else None
     root = Path(p["root"]) if p.get("root") else None
@@ -497,7 +516,7 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         existed = downloaded.is_file()
         common.download(p["download"], downloaded, progress, cancel)
         software = [downloaded]
-        said.append("downloaded" if not existed else "used the download already there")
+        ok("downloaded the maker's file" if not existed else "used the maker's download already there")
 
     unpacked: list[Path] = []
     for i, source in enumerate(software):
@@ -531,7 +550,7 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
             expected = usable[-1]
         if not set(made) & set(p["sets"]):
             raise common.Blocked(f"The files gave {', '.join(made)}, which is not {p['game']}. The set is in {built}.")
-        said.append(f"built {', '.join(made)}")
+        ok(f"built the ROM set {', '.join(made)}")
         p = {**p, "set": expected or next(s for s in made if s in p["sets"])}
 
     if folder is None:
@@ -539,26 +558,27 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         shutil.rmtree(keep, ignore_errors=True)
         keep.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(built), str(keep))
-        said.append(f"no table yet: the set is kept in {keep}")
+        ok(f"no table yet: the ROM set is kept in {keep}")
     else:
         if table_file is not None:
             progress("Copying the table", -1)
             moved = table_file.parent != folder
             placed = (archive.place(base, folder, root, p["files"], patched, p.get("file", ""))
                       or ([f"copied the table to {folder}"] if moved else []))
-            said += ([f"applied {Path(p['dif']).name}"] if patched is not None else []) + placed
+            for text in ([f"applied {Path(p['dif']).name}"] if patched is not None else []) + placed:
+                ok(text)
         roms = folder / "pinmame" / "roms"
         progress("Putting the ROM set in the table's folder", -1)
         first = not roms.is_dir()  # until now this table used the shared folder, scores and settings included
         roms.mkdir(parents=True, exist_ok=True)
         source = Path(p["rom"]) if p["rom"] else None
         if source is not None:
-            said.append(put_set(source, roms / source.name, others or []) or f"{source.name} was already there and is kept")
+            ok(put_set(source, roms / source.name, others or []) or f"{source.name} was already there and is kept")
         elif built is not None:
             for f in list(built.iterdir()):
                 dest = roms / f.name
                 if dest.exists():
-                    said.append(f"{f.name} was already there and is kept")
+                    ok(f"{f.name} was already there and is kept")
                 else:
                     shutil.move(str(f), str(dest))
             shutil.rmtree(built, ignore_errors=True)
@@ -566,30 +586,34 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
             raise common.Blocked(f"{p['set']} is not in {roms} after the copy.")
         if first:
             try:
-                said += carry_saved(shared_folders((target or {}).get("inis", [])), roms.parent, p["sets"])
+                for text in carry_saved(shared_folders((target or {}).get("inis", [])), roms.parent, p["sets"]):
+                    ok(text)
             except OSError as exc:
-                said.append(f"the saved scores and settings could not be copied: {exc}")
+                bad(f"the saved scores and settings could not be copied: {exc}")
         table = folder / (p.get("file") or table_file.name) if table_file is not None else None
         if table is None or not table.is_file():
             table = next(iter(sorted(folder.glob("*.vpx"), key=lambda f: f.stat().st_mtime, reverse=True)), None)
         if table is not None and p.get("anyway") and p.get("wanted") and p["set"] != p["wanted"]:
             try:
-                said.append(scriptfix.point_at(table, p["wanted"], p["set"]))
+                ok(scriptfix.point_at(table, p["wanted"], p["set"]))
             except (common.Blocked, OSError) as exc:
-                said.append(f"THE TABLE STILL ASKS FOR {p['wanted']}: its script could not be changed ({exc})")
+                bad(f"the table still asks for {p['wanted']}: its script could not be changed ({exc})")
         if table is not None and screens is not None and not p.get("foreign"):
             progress("Checking what the game's screen needs", -1)
             try:
-                said += screens(str(table), p["set"])
+                for text in screens(str(table), p["set"]):
+                    (bad if "could not" in text or "not written" in text else ok)(text)
             except OSError as exc:
-                said.append(f"the screen files could not be written: {exc}")
+                bad(f"the screen files could not be written: {exc}")
         if table is None:
-            said.append("the folder has no .vpx yet")
-        elif p["popper"] and popper_db is not None and table.name.lower() not in have_popper:
+            bad("Popper: the folder has no .vpx yet, so there is nothing to add")
+        elif p["popper"] and popper_db is not None and table.name.lower() in have_popper:
+            ok(f"{table.name} is already in Popper")
+        elif p["popper"] and popper_db is not None:
             try:
-                said.append(popper.add_game(popper_db, str(table), p["set"], vpx_dir, p.get("name", "")))
+                ok(popper.add_game(popper_db, str(table), p["set"], vpx_dir, p.get("name", "")))
             except common.Blocked as exc:
-                said.append(f"not added to Popper: {exc}")
+                bad(f"not added to Popper: {exc}")
 
     # the unpacked copies and what this run downloaded are removed, and only after the set was built
     if built is not None:
@@ -598,13 +622,13 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
     if downloaded is not None and built is not None and not common.settings().get("keep_downloads"):
         for f in {downloaded, *(s for s in software if s not in unpacked)}:
             f.unlink(missing_ok=True)
-        said.append("removed the download")
+        ok("removed the download")
     if root is not None:
         shutil.rmtree(root, ignore_errors=True)
     if patched is not None:
         shutil.rmtree(patched.parent, ignore_errors=True)
     common.log(f"Installed {p['game']}: {'; '.join(said)}")
-    return f"{p['game']}: {'; '.join(said) or 'done'}."
+    return "\n".join([f"{p['game']}:", *(said or ["SUCCESS: Done"])])
 
 
 # ---------------------------------------------------------------- the folder picker
@@ -700,7 +724,7 @@ def browse(path: str, kinds: list[str]) -> dict[str, Any]:
             try:
                 if p.is_dir():
                     out["dirs"].append({"name": p.name, "path": str(p)})
-                elif kinds and (p.suffix.lower() in kinds or "*" in kinds):
+                elif kinds and makers.has_ending(p.name, kinds):
                     out["files"].append({"name": p.name, "path": str(p), "size": p.stat().st_size})
             except OSError:
                 continue

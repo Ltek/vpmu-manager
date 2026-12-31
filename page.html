@@ -28,7 +28,7 @@ input.wide{width:min(620px,100%)}
 .st-done{color:#0d1117;background:var(--ok);border-color:var(--ok)}.st-todo{color:#0d1117;background:var(--warn);border-color:var(--warn)}
 .st-bad{color:#fff;background:#c93c37;border-color:var(--err)}.st-idle{color:var(--muted);background:transparent;border-color:var(--border)}
 #banner div,#jobbar{padding:10px 14px;border-radius:8px;margin:6px 0 2px}
-#banner .err{background:#3b1519;border:1px solid var(--err)}#banner .ok{background:#12301b;border:1px solid var(--ok)}
+#banner .err{background:#3b1519;border:1px solid var(--err)}#banner .ok{background:#12301b;border:1px solid var(--ok)}#banner .mix{background:#2e2a12;border:1px solid var(--warn,#d9a400)}.resline{padding:2px 0;word-break:break-word}.resgame{font-weight:600}.rs-ok,.rs-bad{display:inline-block;min-width:76px;text-align:center;border-radius:4px;padding:0 6px;margin-right:6px;font-size:12px;font-weight:700;color:#fff}.rs-ok{background:#2f7d32}.rs-bad{background:#c62828}
 #jobbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card);border:2px solid var(--warn)}
 #jobbar progress{flex:1;min-width:160px}#jobbar:empty{display:none}
 .spin{width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
@@ -216,6 +216,8 @@ function newsView(){
 // ---------- install a new table: what do you have, then the plan, then Start
 const HAVE=[['vpx','Table File','The .vpx, or a ZIP, 7z or RAR holding it (for one in parts, the .001)',['.vpx','.zip','.7z','.rar','.001']],['software','Maker File','What you downloaded from the maker',['*']],
  ['rom','Premade ROM file','The <set>.zip VPMU can already use',['.zip','.7z']],['folder','Existing Table Folder','Its folder under Tables',null]];
+// the Maker File picker lists only the file types the chosen game's maker gives out (a maker not known shows every file)
+function makerKinds(){const x=items().find(i=>i.mark_id===W.game);const k=(S.maker_files||{})[x?.maker];return k&&k.length?k:['*']}
 const items=()=>S.rows.flatMap(r=>[r,...r.mods.map(m=>({...m,maker:r.maker,label:r.name+' '+r.edition+' ('+m.name+')'}))]).filter(x=>x.sets&&x.sets.length);
 // Folder to look in starts as the workspace folder, when one is set
 function newWizard(game){W={game:game||'',lookin:wsNow()||pref('vpmu-lookin',''),found:null,auto:{},anyway:false,have:{},path:{},inner:'',dif:'',picks:[],useNew:[],key:'',name:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;render(true);if(W.lookin)lookIn()}
@@ -321,7 +323,7 @@ async function fillFromFolder(){
   if(hit){W.have.vpx=true;W.path.vpx=W.fromFolder=hit.path;delete W.auto.vpx}}
  render(true);replan();
 }
-async function browseTo(path){const kinds=F.kinds;
+async function browseTo(path){const kinds=F.all?['*']:F.kinds,narrow=F.field==='software'&&F.kinds.length&&F.kinds[0]!=='*';
  $('#fs').innerHTML=`<h3>${esc(F.title)}</h3><p>Opening ${esc(path||'This computer')}...</p><button data-fsclose="1">Cancel</button>`;
  const seq=F.seq=(F.seq||0)+1,r=await api('/api/browse',{path,kinds});if(seq!==F.seq||!F)return;
  const item=(attr,value,label)=>`<div class="fsitem" ${attr}="${esc(value)}">${label}</div>`;
@@ -332,7 +334,7 @@ async function browseTo(path){const kinds=F.kinds;
  ${r.error?`<p class="warn-t">${esc(r.error)}</p>`:''}
  <div class="fslist">${r.path?item('data-go',r.parent,'&#8593; Up'):''}${r.dirs.map(d=>item('data-go',d.path,'&#128193; '+esc(d.name))).join('')}
  ${r.files.map(f=>item('data-file',f.path,`${esc(f.name)} <span class="muted small">${f.size>1e6?(f.size/1e6).toFixed(0)+' MB':''}</span>`)).join('')}</div>
- ${kinds.length?'':`<button class="primary" data-choose="${esc(r.path)}" ${r.path&&!r.error?'':'disabled'}>Use this folder</button> `}<button data-fsclose="1">Cancel</button>`;
+ ${narrow?`<p class="muted small">Showing only ${esc(F.kinds.join(', '))} files, the kinds this maker gives out. <label><input type="checkbox" data-fsall="1" ${F.all?'checked':''}> Show all files</label></p>`:''} ${kinds.length?'':`<button class="primary" data-choose="${esc(r.path)}" ${r.path&&!r.error?'':'disabled'}>Use this folder</button> `}<button data-fsclose="1">Cancel</button>`;
 }
 async function browse(field,title,kinds,start){F={field,title,kinds};await browseTo(start||S.download_folder);$('#fs').showModal()}
 function chosen(path){
@@ -408,11 +410,18 @@ function tabsHtml(){
   +'<button class="small-btn" data-act="check" style="align-self:center" title="Install a newer VPMU, read the makers\' pages and look at your tables again">Refresh All</button>'
   +card('setup','Setup &amp; Maintenance',attention?'atend ischanged':'atend',attention?'<span class="stchip st-todo">Check</span>':'<span class="stchip st-idle">Done</span>',attention?plural(attention,'section')+' to look at':'Nothing needs attention');
 }
+// a result with one item per line: each starts with SUCCESS or FAILED (a plain message stays one line)
+function resultHtml(text){
+ const lines=String(text).split('\n').filter(x=>x.trim());
+ if(!lines.some(l=>/^(SUCCESS|FAILED): /.test(l)))return `<div class="ok">${esc(text)}</div>`;
+ const bad=lines.some(l=>l.startsWith('FAILED: '));
+ return `<div class="${bad?'mix':'ok'}">`+lines.map(l=>{const m=/^(SUCCESS|FAILED): (.*)$/.exec(l);
+  return m?`<div class="resline"><span class="${m[1]==='SUCCESS'?'rs-ok':'rs-bad'}">${m[1]}</span> ${esc(m[2])}</div>`:`<div class="resline resgame">${esc(l)}</div>`}).join('')+'</div>'}
 function render(force){
  if(!S)return;
  const j=S.job;
  $('#jobbar').innerHTML=j.running?`<span class="spin"></span><span>${esc(j.text)}</span><progress ${j.fraction>=0?`value="${j.fraction}"`:''}></progress><button class="small-btn" data-act="cancel">Cancel</button>`:'';
- $('#banner').innerHTML=j.running?'':j.error?`<div class="err">${esc(j.error)}<p><button class="small-btn" data-report="save">Save report</button> <button class="small-btn" data-report="copy">Copy report</button></p></div>`:j.done?`<div class="ok">${esc(j.done)}</div>`:'';
+ $('#banner').innerHTML=j.running?'':j.error?`<div class="err">${esc(j.error)}<p><button class="small-btn" data-report="save">Save report</button> <button class="small-btn" data-report="copy">Copy report</button></p></div>`:j.done?resultHtml(j.done):'';
  const busy=()=>document.querySelectorAll('[data-act=self-update],[data-act=check],[data-act=repair],[data-act=scan],[data-start],[data-popper],[data-copyrom],[data-screens],[data-fixscript],[data-emu],[data-fix],[data-set],[data-flag],[data-updrun],[data-updload],[data-diskfix],[data-scoresave],[data-scoresall],[data-restore],[data-refiles],[data-wsreset]').forEach(b=>{if(j.running)b.disabled=true});
  document.querySelectorAll('[data-act=check],[data-act=self-update]').forEach(b=>b.disabled=j.running);
  const sig=JSON.stringify([tab,open,S.data,S.rows,S.history,S.settings,S.news,S.files,UPD,DISK,BK,on,mk,search,j.running,[...expanded],W]);
@@ -456,7 +465,7 @@ document.addEventListener('click',async e=>{
  else if(d.showkey){const i=$('#'+d.showkey);if(i){const show=i.type==='password';i.type=show?'text':'password';t.textContent=show?'\u{1F648}':'\u{1F441}\uFE0F';t.title=show?'Hide it again':'Show what you typed'}}
  else if(d.browse==='target')browse('target','Make the table folder in',[],wdirs.target||S.tables_root);
  else if(d.browse==='lookin')browse('lookin','Look in this folder',[],W.lookin||wdirs.software||S.download_folder);
- else if(d.browse){const h=HAVE.find(x=>x[0]===d.browse);browse(d.browse,h[1],h[3]||[],wdirs[d.browse]||(d.browse==='folder'?S.tables_root:S.download_folder))}
+ else if(d.browse){const h=HAVE.find(x=>x[0]===d.browse);browse(d.browse,h[1],d.browse==='software'?makerKinds():h[3]||[],wdirs[d.browse]||(d.browse==='folder'?S.tables_root:S.download_folder))}
  else if(d.pickdir)browse('set:'+d.pickdir,'Choose a folder',[],$('#'+d.pickdir).value||S.tables_root);
  else if(d.install!==undefined){tab='tables';store.setItem('vpmu-tab','"tables"');newWizard(d.install);if(d.install)replan()}
  else if(d.closew){W=null;render(true)}
@@ -502,6 +511,7 @@ document.addEventListener('click',async e=>{
  else if(d.open){open=open===d.open?null:d.open;render(true)}
 });
 document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
+ if(d.fsall!==undefined){F.all=t.checked;browseTo($('#fspath').value);return}
  if(['workspace','workspace_now','download_folder','tables_root','popper_db','table_folders','vpx_dirs'].includes(t.id)){try{await api('/api/setting',{what:t.id,value:t.value})}finally{refresh(true)}}
  else if(d.inner){W.inner=t.value;W.name='';W.picks=[];W.useNew=[];t.blur();replan()}
  else if(d.dif){W.dif=t.value;t.blur();replan()}

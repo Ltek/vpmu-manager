@@ -589,7 +589,7 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         rows = audited(st)
         return {"job": job, "data": d, "rows": rows, "news": whats_new(st, rows), "files": files_view(st, rows), "history": common.load_json("history.json", [])[-100:],
                 "settings": common.settings(), "version": VERSION, "tables_root": tables_root(st),
-                "download_folder": str(installer.download_folder())}
+                "download_folder": str(installer.download_folder()), "maker_files": makers.MAKER_FILES}
     if path == "/api/seen":
         common.save_json("seen.json", current(st, audited(st)))
         workspace.mark_seen(st.data.get("files", []))

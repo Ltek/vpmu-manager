@@ -116,22 +116,64 @@ def emulators(con: sqlite3.Connection) -> list[dict[str, Any]]:
     return [dict(zip(names, row)) for row in cur.fetchall()]
 
 
+def _forms(path: str) -> list[str]:
+    """A path as written, and (Windows) the same place written as a mapped drive or as a network path: Popper may
+    know the games folder as ``Z:\\...`` while the table was chosen as ``\\\\nas\\...``."""
+    out = [_norm(path)]
+    if os.name != "nt" or not path:
+        return out
+    try:
+        import ctypes
+        import string
+        remotes: dict[str, str] = {}
+        for c in string.ascii_uppercase:
+            buf = ctypes.create_unicode_buffer(1024)
+            size = ctypes.c_ulong(1024)
+            if ctypes.windll.mpr.WNetGetConnectionW(f"{c}:", buf, ctypes.byref(size)) == 0:
+                remotes[c] = buf.value
+        norm = _norm(path)
+        if len(norm) > 1 and norm[1] == ":" and norm[0].upper() in remotes:
+            out.append(_norm(remotes[norm[0].upper()] + norm[2:]))
+        else:
+            for c, unc in remotes.items():
+                u = _norm(unc)
+                if norm == u or norm.startswith(u + "\\"):
+                    out.append(_norm(f"{c}:" + norm[len(u):]))
+    except (OSError, AttributeError, ImportError):
+        pass
+    return out
+
+
+def _inside(table: str, folder: str) -> str:
+    """The table's path inside the games folder (""  when it is not inside), whichever way each is written."""
+    orig = table.replace("/", "\\").rstrip("\\")
+    for t in _forms(table):
+        for f in _forms(folder):
+            if f and t.startswith(f + "\\"):
+                return orig[len(orig) - (len(t) - len(f) - 1):]
+    return ""
+
+
 def emulator_for(con: sqlite3.Connection, table: str, vpx_dir: str) -> tuple[dict[str, Any], str]:
     """The VPX 10.9 emulator whose games folder holds the table, and the table's path inside it."""
-    t = _norm(table)
     fits = []
+    games: list[str] = []
     for e in emulators(con):
         folder = _norm(str(e.get("DirGames") or ""))
-        if not folder or not t.startswith(folder + "\\"):
-            continue
         words = " ".join(str(e.get(k) or "") for k in ("EmuName", "EmuDisplay", "EmuLaunchDir", "LaunchScript")).lower()
         if "vpinball" not in words and "visual pinball" not in words:
             continue
+        if folder:
+            games.append(str(e.get("DirGames")))
+        inside = _inside(table, str(e.get("DirGames") or ""))
+        if not folder or not inside:
+            continue
         score = 2 if vpx_dir and _norm(str(e.get("EmuLaunchDir") or "")) == _norm(vpx_dir) else 1 if "10.9" in words else 0
-        fits.append((score, e, table.replace("/", "\\")[len(folder) + 1:]))
+        fits.append((score, e, inside))
     if not fits:
-        raise common.Blocked(f"No Visual Pinball X emulator in Popper has a games folder holding {table}. "
-                             "Add the 10.9 emulator under PinUP Popper on Setup & Maintenance, then try again.")
+        known = ("Popper's Visual Pinball X games folders are: " + "; ".join(dict.fromkeys(games)) + ". Put the table's folder inside one of them, or add its parent folder as a games folder in Popper (Setup & Maintenance)."
+                 if games else "Popper has no Visual Pinball X emulator yet: add the 10.9 emulator under PinUP Popper on Setup & Maintenance, then try again.")
+        raise common.Blocked(f"The table is not inside any games folder of Popper's Visual Pinball X emulators ({table}). " + known)
     best = max(f[0] for f in fits)
     top = [f for f in fits if f[0] == best]
     if len(top) > 1:

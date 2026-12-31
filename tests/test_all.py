@@ -738,6 +738,68 @@ class Makers(unittest.TestCase):
         self.assertEqual([r["name"] for r in rows if not r["page"]], [])
 
 
+class MakerFiles(unittest.TestCase):
+    def test_each_maker_shows_only_its_files(self):
+        self.assertEqual(makers.maker_files("Barrels of Fun"), [".fun", ".zip"])
+        self.assertEqual(makers.maker_files("American Pinball"), [".pkg"])
+        self.assertEqual(makers.maker_files("A maker nobody lists"), ["*"])
+        d = Path(tempfile.mkdtemp(dir=TMP))
+        for n in ("winchester.fun", "BOF_WMH_20261112.zip", "notes.txt", "Winchester.vpx", "pic.png"):
+            (d / n).write_bytes(b"x")
+        (d / "sub").mkdir()
+        got = installer.browse(str(d), makers.maker_files("Barrels of Fun"))
+        self.assertEqual(sorted(f["name"] for f in got["files"]), ["BOF_WMH_20261112.zip", "winchester.fun"])
+        self.assertEqual([x["name"] for x in got["dirs"]], ["sub"])  # folders are always listed
+        self.assertEqual(len(installer.browse(str(d), ["*"])["files"]), 5)
+        self.assertTrue(makers.has_ending("hpa14.IMG.GZ", [".img.gz"]) and not makers.has_ending("a.txt", [".fun"]))
+
+    def test_plan_refuses_a_picture_as_software(self):
+        d = Path(tempfile.mkdtemp(dir=TMP))
+        pic = d / "winchester.png"
+        pic.write_bytes(b"x")
+        rows = [{"id": "w", "mark_id": "w", "maker": "Barrels of Fun", "name": "Winchester Mystery House", "edition": "",
+                 "sets": [{"set": "winchester_261112", "version": "2026.11.12"}], "mods": [], "keys": 0}]
+        plan = installer.plan({"game": "w", "software": str(pic)}, rows, str(d / "Tables"), "")
+        self.assertTrue(any("not Barrels of Fun's software" in x for x in plan["problems"]), plan["problems"])
+
+
+class ResultLines(unittest.TestCase):
+    def test_each_item_says_success_or_failed(self):
+        d = Path(tempfile.mkdtemp(dir=TMP))
+        folder = d / "T"
+        (folder).mkdir()
+        table = folder / "T.vpx"
+        table.write_bytes(b"x")
+        built = d / "built"
+        p = {"ok": True, "folder": str(folder), "table": str(table), "root": "", "base": str(table), "software": [], "download": "",
+             "set": "abc_1", "sets": ["abc_1"], "wanted": "", "rom": "", "popper": True, "game": "Game", "files": [], "name": "T",
+             "anyway": False, "foreign": False}
+        zipfile.ZipFile(d / "abc_1.zip", "w").close()
+        p["rom"] = str(d / "abc_1.zip")
+        with mock.patch.object(popper, "add_game", side_effect=common.Blocked("Popper has no games folder for it")):
+            out = installer.run(p, "", lambda *a: None, threading.Event(), None, d / "x.db", set(), "", None, [])
+        lines = out.split("\n")
+        self.assertEqual(lines[0], "Game:")
+        self.assertTrue(all(x.startswith(("SUCCESS: ", "FAILED: ")) for x in lines[1:]), lines)
+        self.assertTrue(any(x.startswith("SUCCESS: ") and "ROM set" in x for x in lines), lines)
+        self.assertTrue(any(x.startswith("FAILED: Not added to Popper") for x in lines), lines)
+
+
+class PopperFolders(unittest.TestCase):
+    def test_inside_and_message(self):
+        self.assertEqual(popper._inside("C:\\Pin\\Tables\\Jaws\\Jaws.vpx", "c:\\pin\\tables"), "Jaws\\Jaws.vpx")
+        self.assertEqual(popper._inside("D:\\Other\\Jaws.vpx", "C:\\Pin\\Tables"), "")
+        db = TMP / "PUPDatabase-msg.db"
+        emulator_db(db)
+        con = sqlite3.connect(db)
+        con.execute("UPDATE Emulators SET DirGames = 'C:\\Pin\\Tables'")
+        con.commit()
+        with self.assertRaises(common.Blocked) as ctx:
+            popper.emulator_for(con, "\\\\nas\\Archive\\T\\T.vpx", "")
+        con.close()
+        self.assertIn("is not inside any games folder", str(ctx.exception))
+
+
 class Update(unittest.TestCase):
     def test_stage(self):
         z = TMP / "u.zip"

@@ -188,3 +188,33 @@ def read_all(fetch: Callable[[str], str]) -> tuple[list[dict[str, Any]], list[st
             failed.append(f"{label}: nothing found on {url} (the page may have changed)")
         entries += found
     return entries, failed
+
+
+# What each maker's software looks like, from VPMU's own README ("Making a ROM set" and its table of updates) and the
+# makers' pages.  Longest ending wins (".img.gz" before ".gz").  A maker not listed shows every file.
+STERN_FILES = [".spk", ".img", ".iso", ".zip", ".7z"]
+MAKER_FILES: dict[str, list[str]] = {
+    "Stern SPIKE 1": STERN_FILES, "Stern SPIKE 2": STERN_FILES, "Stern SPIKE 3": STERN_FILES,
+    "Chicago Gaming": [".img", ".zip", ".7z", ".iso"],
+    "Pedretti Gaming": [".code", ".zip", ".7z", ".img"],
+    # Spooky names each game's update after the game: 2026.10.30.ed, v2026.09.30.14.scooby, ...beetlejuice
+    "Spooky Pinball": [".pkg", ".zip", ".7z", ".ed", ".scooby", ".beetlejuice"],
+    "American Pinball": [".pkg"],
+    "Dutch Pinball": [".zip"],
+    "Barrels of Fun": [".fun", ".zip"],  # the .fun file; the maker's BOF_<game>_<date>.zip holds it (unpacked for you)
+    "Pinball Brothers": [".iso", ".upd", ".img", ".gz", ".zip"],
+    "Heighway Pinball": [".iso", ".upd", ".img", ".gz", ".zip"],
+    "Haggis Pinball": [".iso", ".img", ".zip"],
+    "HEXA Pinball": [".zip"],
+}
+
+
+def maker_files(maker: str) -> list[str]:
+    """The file endings a maker's software has; ``["*"]`` (every file) for a maker not known here."""
+    return list(MAKER_FILES.get(maker, ["*"]))
+
+
+def has_ending(name: str, endings: list[str]) -> bool:
+    """The file name ends with one of the endings (``*`` takes every file)."""
+    low = name.lower()
+    return "*" in endings or any(low.endswith(e) for e in endings)
