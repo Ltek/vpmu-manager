@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.31.61
+
+- **A maker's page that does not send its own certificate chain fully** (American Pinball's: confirmed against the
+  live site) is now read the same way a browser does: the missing certificate is fetched from the address the site's
+  own certificate names for it, and the completed chain is verified properly, not skipped.
+
 ## v2026.12.31.60
 
 - **A page or download that fails with a certificate error now says more**: whether the connection and handshake

@@ -127,39 +127,109 @@ def https_context() -> ssl.SSLContext:
     return ctx
 
 
+def _peer_certificate(host: str, port: int, timeout: int) -> bytes | None:
+    """The server's own (leaf) certificate, DER, with no verification: only to read its own fields, never trusted
+    as proof of identity."""
+    probe = ssl.create_default_context()
+    probe.check_hostname = False
+    probe.verify_mode = ssl.CERT_NONE
+    with socket.create_connection((host, port), timeout=timeout) as sock:
+        with probe.wrap_socket(sock, server_hostname=host) as ssock:
+            return ssock.getpeercert(binary_form=True)
+
+
+# the Authority Information Access extension's OID (1.3.6.1.5.5.7.1.1), and inside it, the CA Issuers access
+# method's OID (1.3.6.1.5.5.7.48.2): DER-encoded, as a plain byte string to search for rather than a full ASN.1
+# parse, since every field here is fixed-length and the one that is not (the URI) follows a predictable tag
+_AIA_CA_ISSUERS_OID = bytes.fromhex("06082b06010505073002")
+
+
+def ca_issuer_url(der: bytes) -> str:
+    """The URL this certificate's own Authority Information Access extension names for its issuer's certificate
+    ("CA Issuers"); "" when the certificate has none. This is exactly what a browser follows when a server does not
+    send its intermediate certificate(s) itself."""
+    i = der.find(_AIA_CA_ISSUERS_OID)
+    if i < 0:
+        return ""
+    pos = i + len(_AIA_CA_ISSUERS_OID)
+    # a GeneralName, context-specific primitive tag 6 (uniformResourceIdentifier): 0x86, then a length byte (short
+    # form only: an AIA URL is never 128 bytes or longer in practice, and long-form adds nothing this needs)
+    if pos + 2 > len(der) or der[pos] != 0x86 or der[pos + 1] & 0x80:
+        return ""
+    length = der[pos + 1]
+    start = pos + 2
+    try:
+        return der[start:start + length].decode("ascii")
+    except UnicodeDecodeError:
+        return ""
+
+
+def missing_intermediate(der: bytes, timeout: int = 15) -> str:
+    """The issuer's certificate, as PEM, fetched from this certificate's own Authority Information Access URL; ""
+    when it has none or it could not be fetched. The same step a browser takes when a server does not send its
+    intermediate certificate(s) itself."""
+    url = ca_issuer_url(der)
+    if not url.startswith("http://") and not url.startswith("https://"):
+        return ""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": AGENT})
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - the certificate's own stated address
+            body = r.read()
+    except (OSError, ValueError):
+        return ""
+    try:
+        return ssl.DER_cert_to_PEM_cert(body)
+    except ssl.SSLError:
+        try:
+            return body.decode("ascii") if "BEGIN CERTIFICATE" in body.decode("ascii", "replace") else ""
+        except UnicodeDecodeError:
+            return ""
+
+
 def tls_diagnosis(host: str, port: int = 443, timeout: int = 10) -> str:
     """Why a site's own certificate does not verify, once the certificate itself is not the reason (this app's own
     trust, Windows' store included, already has enough roots): most often the site is not sending the intermediate
     certificate(s) between its own and the trusted root, which a browser's own, separate certificate store or its
-    own fetching of missing intermediates can paper over and this app cannot. Used to add detail to a failed fetch's
-    message; not a full TLS diagnosis (the standard library alone cannot parse a certificate's issuer without the
-    optional ``cryptography`` package, which this app does not require)."""
+    own fetching of missing intermediates can paper over. ``fetch`` tries that fetch itself first; this explains it
+    when that did not work either."""
     try:
-        probe = ssl.create_default_context()
-        probe.check_hostname = False
-        probe.verify_mode = ssl.CERT_NONE
-        with socket.create_connection((host, port), timeout=timeout) as sock:
-            with probe.wrap_socket(sock, server_hostname=host) as ssock:
-                der = ssock.getpeercert(binary_form=True)
+        der = _peer_certificate(host, port, timeout)
         if not der:
             return "the site sent no certificate to look at"
         return (f"the connection and the handshake itself work ({len(der)} bytes of certificate received from "
                 f"{host}:{port}); the site most likely does not send the certificate(s) between its own and a "
-                "trusted root, which a browser can sometimes still complete and this app cannot")
+                "trusted root, which a browser can sometimes still complete and this app tried the same way and "
+                "could not")
     except (OSError, ssl.SSLError) as exc:
         return f"could not even connect without checking the certificate ({exc}); the network, not just trust, may be the problem"
 
 
 def fetch(url: str, timeout: int = 30) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": AGENT})
+    ctx = https_context()
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=https_context()) as r:  # noqa: S310 - fixed https addresses
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:  # noqa: S310 - fixed https addresses
             return r.read().decode("utf-8", errors="replace")
     except urllib.error.URLError as exc:
-        if isinstance(exc.reason, ssl.SSLCertVerificationError) or "CERTIFICATE_VERIFY_FAILED" in str(exc):
-            host = urllib.parse.urlparse(url).hostname or url
-            raise OSError(f"{exc} -- {host}: {tls_diagnosis(host)}") from exc
-        raise
+        if not (isinstance(exc.reason, ssl.SSLCertVerificationError) or "CERTIFICATE_VERIFY_FAILED" in str(exc)):
+            raise
+        port = urllib.parse.urlparse(url).port or 443
+        host = urllib.parse.urlparse(url).hostname or url
+        # the server most likely did not send its intermediate certificate(s) itself: get the one its own
+        # certificate names (the same step a browser takes), add it, and try the real, full verification again
+        try:
+            der = _peer_certificate(host, port, timeout)
+        except (OSError, ssl.SSLError):
+            der = None
+        intermediate = missing_intermediate(der, timeout) if der else ""
+        if intermediate:
+            ctx.load_verify_locations(cadata=intermediate)
+            try:
+                with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:  # noqa: S310
+                    return r.read().decode("utf-8", errors="replace")
+            except urllib.error.URLError as exc2:
+                exc = exc2
+        raise OSError(f"{exc} -- {host}: {tls_diagnosis(host, port)}") from exc
 
 
 def file_name(url: str) -> str:

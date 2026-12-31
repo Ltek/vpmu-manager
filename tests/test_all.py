@@ -494,6 +494,125 @@ class Https(unittest.TestCase):
         self.assertIn("could not even connect", said)
 
 
+class Https(unittest.TestCase):
+    """fetch() and tls_diagnosis() against real TLS servers: the only way to genuinely exercise the SSL error path
+    and the missing-intermediate recovery, since mocking urlopen never raises a real ssl.SSLError."""
+
+    @classmethod
+    def setUpClass(cls):
+        import http.server
+        import ssl as ssl_mod
+        import threading
+        cert = Path(__file__).parent / "fixtures" / "local-https-test-cert.pem"
+        key = Path(__file__).parent / "fixtures" / "local-https-test-key.pem"
+        if not cert.is_file() or not key.is_file():
+            raise unittest.SkipTest("no local test certificate in tests/fixtures")
+        ctx = ssl_mod.SSLContext(ssl_mod.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(str(cert), str(key))
+
+        class Quiet(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):  # noqa: N802 - http.server's own naming
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.end_headers()
+                self.wfile.write(b"hello")
+
+        cls.server = http.server.HTTPServer(("127.0.0.1", 0), Quiet)
+        cls.server.socket = ctx.wrap_socket(cls.server.socket, server_side=True)
+        cls.port = cls.server.server_address[1]
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        if hasattr(cls, "server"):
+            cls.server.shutdown()
+
+    def test_fetch_names_the_host_and_adds_a_diagnosis(self):
+        with self.assertRaises(OSError) as ctx:
+            common.fetch(f"https://127.0.0.1:{self.port}/")
+        self.assertIn("127.0.0.1", str(ctx.exception))
+        self.assertTrue("certificate" in str(ctx.exception).lower())
+
+    def test_tls_diagnosis_reaches_the_server(self):
+        said = common.tls_diagnosis("127.0.0.1", self.port)
+        self.assertIn("connection and the handshake itself work", said)
+
+    def test_tls_diagnosis_on_a_closed_port(self):
+        said = common.tls_diagnosis("127.0.0.1", 1)  # nothing listens there
+        self.assertIn("could not even connect", said)
+
+    def test_ca_issuer_url_from_a_real_certificate(self):
+        # a real leaf certificate (americanpinball.com's, saved when this was written) that names its own issuer
+        der = (Path(__file__).parent / "fixtures" / "amp_leaf.der").read_bytes()
+        self.assertEqual(common.ca_issuer_url(der), "http://cert.ssl.com/SSL.com-TLS-I-RSA-R1.cer")
+        self.assertEqual(common.ca_issuer_url(b"not a certificate"), "")
+
+    def test_fetch_recovers_a_server_that_does_not_send_its_intermediate(self):
+        """A full, offline certificate chain (root, intermediate, leaf) built for this test: the server below sends
+        only its leaf certificate, signed by an intermediate it is trusted under but does not send itself, as
+        americanpinball.com does; its leaf names a URL for that intermediate (its own AIA extension, baked in at a
+        fixed port when the fixture was made). fetch() has to notice, fetch the intermediate from that URL, and
+        verify the completed chain -- the same recovery a browser does -- against a root this app is told to trust
+        only for this test, standing in for a real one in Windows' or the defaults' store."""
+        fx = Path(__file__).parent / "fixtures"
+        port = 48173  # baked into chain-leaf-cert.pem's Authority Information Access URL: must match
+        import http.server
+        import ssl as ssl_mod
+        import threading
+
+        leaf_ctx = ssl_mod.SSLContext(ssl_mod.PROTOCOL_TLS_SERVER)
+        leaf_ctx.load_cert_chain(str(fx / "chain-leaf-cert.pem"), str(fx / "chain-leaf-key.pem"))
+
+        class LeafHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):  # noqa: N802
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.end_headers()
+                self.wfile.write(b"the page")
+
+        leaf_srv = http.server.HTTPServer(("127.0.0.1", 0), LeafHandler)
+        leaf_srv.socket = leaf_ctx.wrap_socket(leaf_srv.socket, server_side=True)
+        leaf_port = leaf_srv.server_address[1]
+        leaf_thread = threading.Thread(target=leaf_srv.serve_forever, daemon=True)
+        leaf_thread.start()
+
+        inter_der = ssl_mod.PEM_cert_to_DER_cert((fx / "chain-intermediate.pem").read_text())
+
+        class InterHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):  # noqa: N802
+                self.send_response(200)
+                self.send_header("Content-Type", "application/pkix-cert")
+                self.end_headers()
+                self.wfile.write(inter_der)
+
+        inter_srv = http.server.HTTPServer(("127.0.0.1", port), InterHandler)
+        inter_thread = threading.Thread(target=inter_srv.serve_forever, daemon=True)
+        inter_thread.start()
+        try:
+            # only this test's own throwaway root is trusted, standing in for a real root in the OS/default store
+            def test_context():
+                c = ssl_mod.create_default_context()
+                c.load_verify_locations(str(fx / "chain-root.pem"))
+                return c
+
+            with mock.patch.object(common, "https_context", test_context):
+                got = common.fetch(f"https://127.0.0.1:{leaf_port}/")
+            self.assertEqual(got, "the page")
+        finally:
+            leaf_srv.shutdown()
+            inter_srv.shutdown()
+
+
 class NotInPopper(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(dir=TMP))
