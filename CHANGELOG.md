@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.31.52
+
+- An eye button beside a key or passphrase box shows what you typed, so you can check it before pressing Start.
+
 ## v2026.12.31.51
 
 - For Barrels of Fun games the boxes say what goes in them: **Passphrase**, and for Dune and Winchester Mystery House
