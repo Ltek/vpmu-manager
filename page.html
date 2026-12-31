@@ -285,6 +285,10 @@ function wizardView(){
  const p=W.plan,started=W.game||HAVE.some(h=>W.have[h[0]]&&W.path[h[0]]);
  // keys this install asks for: the plan's; while the maker file is still missing, the chosen game's
  const keys=p&&started?p.keys||(!p.ok&&!(W.have.rom&&W.path.rom)?Number(list.find(x=>x.mark_id===W.game)?.keys)||0:0):0;
+ // Barrels of Fun's updates open with a passphrase; Dune's and Winchester's then ask for the game's key too
+ const bof=list.find(x=>x.mark_id===W.game)?.maker==='Barrels of Fun';
+ const keyHint=bof?(keys?'Passphrase: enter it here (used once, not saved)':'Passphrase (used once, not saved)'):keys?'This game needs a key: enter it here (used once, not saved)':'Key, only for encrypted updates (used once, not saved)';
+ const key2Hint=bof?'Game key, 64 characters (used once, not saved)':'This game needs a second key (used once, not saved)';
  return `<div class="panel"><h3>Install a new table</h3>
  <p>Game <span class="pick"><input type="text" id="wgame" placeholder="${W.have.vpx||W.have.folder?'From the table file (or type to search)':'Choose the game: type to search, or click to list'}"></span></p>
  <p>Folder to look in<br><input type="text" class="wide" id="wlookin" data-w="lookin" placeholder="A folder holding the files: the app finds the table, the maker file and the ROM" value="${esc(W.lookin)}"> <button data-browse="lookin">Browse...</button></p>
@@ -292,8 +296,8 @@ function wizardView(){
  <p>What do you already have? Tick it and point to it.</p>
  ${HAVE.map(([id,label,hint])=>`<div class="opt ${W.have[id]?'sel':''}"><label><input type="checkbox" data-have="${id}" ${W.have[id]?'checked':''}> ${esc(label)}</label> <span class="muted small">${esc(hint)}</span>
   ${W.have[id]?`<div class="row"><input type="text" data-w="${id}" id="w-${id}" value="${esc(W.path[id]||'')}" placeholder="${id==='software'?'Path, local or \\\\nas\\...; several files separated by ;':'Path, local or \\\\nas\\...'}"><button data-browse="${id}">Browse...</button></div>`:''}${others(id)}</div>`).join('')}
- <p><input type="password" class="wide${keys&&!W.key?' needkey':''}" id="wkey" data-w="key" data-needed="${keys?1:''}" autocomplete="off" placeholder="${keys?'This game needs a key: enter it here (used once, not saved)':'Key, only for encrypted updates (used once, not saved)'}" value="${esc(W.key)}"></p>
- ${keys===2?`<p><input type="password" class="wide${W.key2?'':' needkey'}" id="wkey2" data-w="key2" data-needed="1" autocomplete="off" placeholder="This game needs a second key (used once, not saved)" value="${esc(W.key2||'')}"></p>`:''}
+ <p><input type="password" class="wide${keys&&!W.key?' needkey':''}" id="wkey" data-w="key" data-needed="${keys?1:''}" autocomplete="off" title="${bof?'The passphrase':'The key'}" placeholder="${keyHint}" value="${esc(W.key)}"></p>
+ ${keys===2?`<p><input type="password" class="wide${W.key2?'':' needkey'}" id="wkey2" data-w="key2" data-needed="1" autocomplete="off" title="${bof?'The game key':'The second key'}" placeholder="${key2Hint}" value="${esc(W.key2||'')}"></p>`:''}
  ${W.reading?'<p><span class="spin"></span> Reading the table file...</p>':''}
  ${p&&started?`<h3>Steps${p.game?': '+esc(p.game):''}</h3>${p.problems.length?`<ul class="plan warn-t">${p.problems.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
  ${p.name||W.name?`<p>Table name<br><input type="text" class="wide" id="wname" data-w="name" value="${esc(W.name||p.name||'')}">${W.name?' <button data-resetname="1">Use the suggested one</button>':''}<br><span class="muted small">Used for the table's folder, its files and PinUP Popper. A table already in its folder keeps its file names.</span></p>`:''}

@@ -403,9 +403,10 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
                         "Leave only one in Maker File.")
     out["keys"] = keys_needed(probe) if building else 0
     if out["keys"] and not clean["key"]:
-        problems.append("This game's update is encrypted: enter its key (it is used once and not saved).")
+        what = "passphrase" if probe.startswith(("labyrinth_", *TWO_KEYS)) else "key"
+        problems.append(f"This game's update is encrypted: enter its {what} (it is used once and not saved).")
     if out["keys"] == 2 and not clean["key2"]:
-        problems.append("This game's update is locked twice: also enter the second key.")
+        problems.append("This game's update is locked twice: also enter the game key (64 characters).")
     part = next((v for k, v in PARTS.items() if probe.startswith(k)), "")
     if building and part:
         out["part"] = part

@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.31.51
+
+- For Barrels of Fun games the boxes say what goes in them: **Passphrase**, and for Dune and Winchester Mystery House
+  also **Game key** (64 characters).
+
 ## v2026.12.31.50
 
 - **Check again** is now **Refresh All**, a small button beside **Tables**.
