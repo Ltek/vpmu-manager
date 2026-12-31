@@ -318,7 +318,7 @@ class Catalog(unittest.TestCase):
         self.assertEqual({n: e["version"] for n, e in got.items()}, {"Attack From Mars": "1.0.0", "Pulp Fiction": "1.04", "Cactus Canyon": "1.1.7"})
         self.assertTrue(got["Pulp Fiction"]["url"].endswith("id=p&export=download"))
         asked = []
-        makers.read_all(lambda u: asked.append(u) or (article if u == makers.CHICAGO_ALL else ""))
+        makers.read_all(lambda u: asked.append(u) or (article if u == makers.CHICAGO_ALL else ""))[:2]
         self.assertEqual([u.split("/")[-2] for u in asked if "/coinop/" in u], ["medieval-madness", "monster-bash"])  # the rest came from the article
         rows = catalog.build(SUPPORTED, list(got.values()))
         self.assertEqual([row(rows, n)["maker_version"] for n in ("Attack From Mars", "Pulp Fiction", "Cactus Canyon")], ["1.0", "1.04", "1.1.7"])
@@ -358,7 +358,8 @@ class Catalog(unittest.TestCase):
                                "winchester")[0]
         self.assertTrue(bof["url"].endswith("a=1&dl=1"))
         self.assertEqual((bof["name"], bof["version"]), ("Winchester Mystery House", "2026.11.12"))
-        entries, failed = makers.read_all(mock.Mock(side_effect=OSError("offline")))
+        entries, failed, read_ok = makers.read_all(mock.Mock(side_effect=OSError("offline")))
+        self.assertEqual(read_ok, [])
         self.assertEqual(entries, [])
         self.assertTrue(failed)
 
@@ -498,6 +499,69 @@ class Https(unittest.TestCase):
     """fetch() and tls_diagnosis() against real TLS servers: the only way to genuinely exercise the SSL error path
     and the missing-intermediate recovery, since mocking urlopen never raises a real ssl.SSLError."""
 
+    def _incomplete_chain_server(self, body: bytes = b"the page", content_type: str = "text/plain"):
+        """A real local HTTPS server that, like americanpinball.com, sends only its own leaf certificate and names
+        the missing intermediate at a fixed port (baked into the fixture's Authority Information Access extension
+        when it was made). Returns (port, trust_context_factory, stop); the caller must call stop() when done, and
+        patch common.https_context with the returned factory while it makes its real request."""
+        fx = Path(__file__).parent / "fixtures"
+        inter_port = 48173  # baked into chain-leaf-cert.pem's Authority Information Access URL: must match
+        import http.server
+        import ssl as ssl_mod
+        import threading
+
+        leaf_ctx = ssl_mod.SSLContext(ssl_mod.PROTOCOL_TLS_SERVER)
+        leaf_ctx.load_cert_chain(str(fx / "chain-leaf-cert.pem"), str(fx / "chain-leaf-key.pem"))
+
+        class LeafHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):  # noqa: N802
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_HEAD(self):  # noqa: N802 - final_name() uses HEAD
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+
+        leaf_srv = http.server.HTTPServer(("127.0.0.1", 0), LeafHandler)
+        leaf_srv.socket = leaf_ctx.wrap_socket(leaf_srv.socket, server_side=True)
+        leaf_port = leaf_srv.server_address[1]
+        threading.Thread(target=leaf_srv.serve_forever, daemon=True).start()
+
+        inter_der = ssl_mod.PEM_cert_to_DER_cert((fx / "chain-intermediate.pem").read_text())
+
+        class InterHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):  # noqa: N802
+                self.send_response(200)
+                self.send_header("Content-Type", "application/pkix-cert")
+                self.end_headers()
+                self.wfile.write(inter_der)
+
+        inter_srv = http.server.HTTPServer(("127.0.0.1", inter_port), InterHandler)
+        threading.Thread(target=inter_srv.serve_forever, daemon=True).start()
+
+        def test_context():
+            # only this test's own throwaway root is trusted, standing in for a real root in the OS/default store
+            c = ssl_mod.create_default_context()
+            c.load_verify_locations(str(fx / "chain-root.pem"))
+            return c
+
+        def stop():
+            leaf_srv.shutdown()
+            inter_srv.shutdown()
+
+        return leaf_port, test_context, stop
+
     @classmethod
     def setUpClass(cls):
         import http.server
@@ -558,59 +622,35 @@ class Https(unittest.TestCase):
         fixed port when the fixture was made). fetch() has to notice, fetch the intermediate from that URL, and
         verify the completed chain -- the same recovery a browser does -- against a root this app is told to trust
         only for this test, standing in for a real one in Windows' or the defaults' store."""
-        fx = Path(__file__).parent / "fixtures"
-        port = 48173  # baked into chain-leaf-cert.pem's Authority Information Access URL: must match
-        import http.server
-        import ssl as ssl_mod
-        import threading
-
-        leaf_ctx = ssl_mod.SSLContext(ssl_mod.PROTOCOL_TLS_SERVER)
-        leaf_ctx.load_cert_chain(str(fx / "chain-leaf-cert.pem"), str(fx / "chain-leaf-key.pem"))
-
-        class LeafHandler(http.server.BaseHTTPRequestHandler):
-            def log_message(self, *a):
-                pass
-
-            def do_GET(self):  # noqa: N802
-                self.send_response(200)
-                self.send_header("Content-Type", "text/plain")
-                self.end_headers()
-                self.wfile.write(b"the page")
-
-        leaf_srv = http.server.HTTPServer(("127.0.0.1", 0), LeafHandler)
-        leaf_srv.socket = leaf_ctx.wrap_socket(leaf_srv.socket, server_side=True)
-        leaf_port = leaf_srv.server_address[1]
-        leaf_thread = threading.Thread(target=leaf_srv.serve_forever, daemon=True)
-        leaf_thread.start()
-
-        inter_der = ssl_mod.PEM_cert_to_DER_cert((fx / "chain-intermediate.pem").read_text())
-
-        class InterHandler(http.server.BaseHTTPRequestHandler):
-            def log_message(self, *a):
-                pass
-
-            def do_GET(self):  # noqa: N802
-                self.send_response(200)
-                self.send_header("Content-Type", "application/pkix-cert")
-                self.end_headers()
-                self.wfile.write(inter_der)
-
-        inter_srv = http.server.HTTPServer(("127.0.0.1", port), InterHandler)
-        inter_thread = threading.Thread(target=inter_srv.serve_forever, daemon=True)
-        inter_thread.start()
+        leaf_port, test_context, stop = self._incomplete_chain_server()
         try:
-            # only this test's own throwaway root is trusted, standing in for a real root in the OS/default store
-            def test_context():
-                c = ssl_mod.create_default_context()
-                c.load_verify_locations(str(fx / "chain-root.pem"))
-                return c
-
             with mock.patch.object(common, "https_context", test_context):
                 got = common.fetch(f"https://127.0.0.1:{leaf_port}/")
             self.assertEqual(got, "the page")
         finally:
-            leaf_srv.shutdown()
-            inter_srv.shutdown()
+            stop()
+
+    def test_download_recovers_a_server_that_does_not_send_its_intermediate(self):
+        """download() must recover the same way fetch() does: it is a separate code path (its own urlopen call),
+        and a build once fixed only fetch() while download() -- what an install actually uses -- still failed."""
+        body = b"X" * 5000
+        leaf_port, test_context, stop = self._incomplete_chain_server(body=body, content_type="application/octet-stream")
+        dest = Path(tempfile.mkdtemp(dir=TMP)) / "got.bin"
+        try:
+            with mock.patch.object(common, "https_context", test_context):
+                common.download(f"https://127.0.0.1:{leaf_port}/file.bin", dest)
+            self.assertEqual(dest.read_bytes(), body)
+        finally:
+            stop()
+
+    def test_final_name_recovers_a_server_that_does_not_send_its_intermediate(self):
+        leaf_port, test_context, stop = self._incomplete_chain_server()
+        try:
+            with mock.patch.object(common, "https_context", test_context):
+                name = common.final_name(f"https://127.0.0.1:{leaf_port}/some/path.zip")
+            self.assertEqual(name, "path.zip")
+        finally:
+            stop()
 
     def test_fetch_recovers_a_chain_missing_two_links(self):
         """As above, but the server's issuer is itself not directly under the trusted root: the chain is missing
@@ -945,7 +985,7 @@ class Check(unittest.TestCase):
         (common.DATA).mkdir(parents=True, exist_ok=True)
         with mock.patch.object(vpx, "cached_scan", return_value=None), mock.patch.object(vpx, "scan", return_value=empty), \
                 mock.patch.object(vpmu, "latest_release", return_value=release), mock.patch.object(vpmu, "supported", return_value=SUPPORTED), \
-                mock.patch.object(makers, "read_all", return_value=([], [])):
+                mock.patch.object(makers, "read_all", return_value=([], [], [])):
             with self.assertRaisesRegex(common.Blocked, "No Visual Pinball X"):
                 app.check(st)
         self.assertEqual(st.data["vpmu"]["latest"], "9.9.9")

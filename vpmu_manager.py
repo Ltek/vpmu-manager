@@ -178,8 +178,10 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     failed, failed_when = st.data.get("maker_problems", []), st.data.get("maker_problems_when", data["when"])
     if online or not entries:
         st.progress("Reading the makers' pages")
-        fresh, failed = makers.read_all(common.fetch)
+        fresh, failed, read_ok = makers.read_all(common.fetch)
         failed_when = data["when"]
+        if read_ok:
+            common.log(f"Makers' pages read: {', '.join(read_ok)} ({failed_when})")
         if fresh:
             entries = fresh
             common.save_json("makers.json", {"entries": entries, "when": data["when"]})

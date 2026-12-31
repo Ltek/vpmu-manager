@@ -226,33 +226,49 @@ def tls_diagnosis(host: str, port: int = 443, timeout: int = 10) -> str:
         return f"could not even connect without checking the certificate ({exc}); the network, not just trust, may be the problem"
 
 
-def fetch(url: str, timeout: int = 30) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": AGENT})
+def verified_context(url: str, timeout: int = 15) -> ssl.SSLContext:
+    """An ``ssl.SSLContext`` good for a real request to ``url``: the default (certificate-store-backed) one, unless
+    that would fail only because the server does not send its own full certificate chain, in which case the missing
+    link(s) are fetched the way a browser does (see :func:`missing_chain`) and added. Every caller that makes an
+    HTTPS request (``fetch``, ``final_name``, ``download``) goes through this, so all three recover the same way;
+    none of them should build or pass their own context. A probe connection is made and then closed without being
+    reused for the real request, which opens its own: simpler, and the cost is one extra handshake only when a
+    certificate problem is about to happen anyway."""
     ctx = https_context()
+    host, port = urllib.parse.urlparse(url).hostname, urllib.parse.urlparse(url).port or 443
+    if not host:
+        return ctx
     try:
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            with ctx.wrap_socket(sock, server_hostname=host):
+                return ctx  # verifies fine already: nothing to add
+    except ssl.SSLCertVerificationError:
+        pass
+    except (OSError, ssl.SSLError):
+        return ctx  # a different problem (network, hostname mismatch, ...): let the real request raise its own error
+    try:
+        der = _peer_certificate(host, port, timeout)
+    except (OSError, ssl.SSLError):
+        return ctx
+    for pem in missing_chain(der, timeout):
+        try:
+            ctx.load_verify_locations(cadata=pem)
+        except ssl.SSLError:
+            pass
+    return ctx
+
+
+def fetch(url: str, timeout: int = 30) -> str:
+    ctx = verified_context(url, timeout)
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": AGENT})
         with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:  # noqa: S310 - fixed https addresses
             return r.read().decode("utf-8", errors="replace")
     except urllib.error.URLError as exc:
         if not (isinstance(exc.reason, ssl.SSLCertVerificationError) or "CERTIFICATE_VERIFY_FAILED" in str(exc)):
             raise
-        port = urllib.parse.urlparse(url).port or 443
         host = urllib.parse.urlparse(url).hostname or url
-        # the server most likely did not send its intermediate certificate(s) itself: walk up from its own
-        # certificate (the same steps a browser takes), adding each one found, then try the real, full
-        # verification again -- the chain may be missing more than one link
-        try:
-            der = _peer_certificate(host, port, timeout)
-        except (OSError, ssl.SSLError):
-            der = None
-        chain = missing_chain(der, timeout) if der else []
-        if chain:
-            for pem in chain:
-                ctx.load_verify_locations(cadata=pem)
-            try:
-                with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:  # noqa: S310
-                    return r.read().decode("utf-8", errors="replace")
-            except urllib.error.URLError as exc2:
-                exc = exc2
+        port = urllib.parse.urlparse(url).port or 443
         raise OSError(f"{exc} -- {host}: {tls_diagnosis(host, port)}") from exc
 
 
@@ -266,7 +282,7 @@ def final_name(url: str) -> str:
     """The file's name after redirects (Chicago Gaming's links all end in /latest), or as the server names it
     (Google Drive's links end in /download)."""
     req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": AGENT})
-    with urllib.request.urlopen(req, timeout=30, context=https_context()) as r:  # noqa: S310 - https, checked again by download()
+    with urllib.request.urlopen(req, timeout=30, context=verified_context(url)) as r:  # noqa: S310 - https, checked again by download()
         said = re.search(r'filename="([^"]+)"', str(r.headers.get("Content-Disposition") or ""))
         name = file_name(said.group(1).replace("\\", "/")) if said else file_name(r.geturl())
     # VPMU's builder knows a Cactus Canyon file by its name
@@ -286,7 +302,7 @@ def download(url: str, dest: Path, progress: Callable[[str, float], None] | None
     headers = {"User-Agent": AGENT}
     if have:
         headers["Range"] = f"bytes={have}-"
-    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60, context=https_context()) as r:  # noqa: S310
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60, context=verified_context(url)) as r:  # noqa: S310
         if not r.geturl().startswith("https://"):
             raise OSError("The download was redirected to an address that is not https.")
         if "text/html" in str(r.headers.get("Content-Type") or "").lower():  # a "try again later" page, not the file

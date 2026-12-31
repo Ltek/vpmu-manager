@@ -158,8 +158,8 @@ def parse_bof(page: str, slug: str) -> list[dict[str, Any]]:
              "page": BOF_PAGE.format(slug)}]
 
 
-def read_all(fetch: Callable[[str], str]) -> tuple[list[dict[str, Any]], list[str]]:
-    """Every maker entry that could be read, and the pages that could not."""
+def read_all(fetch: Callable[[str], str]) -> tuple[list[dict[str, Any]], list[str], list[str]]:
+    """Every maker entry that could be read, the pages that could not, and the labels that were read fine."""
     jobs: list[tuple[str, str, Callable[[str], list[dict[str, Any]]]]] = [
         ("Stern", STERN, parse_stern), ("Spooky", SPOOKY, parse_spooky)]
     jobs += [("Barrels of Fun " + BOF_GAMES[s], BOF_PAGE.format(s), lambda p, s=s: parse_bof(p, s)) for s in BOF_GAMES]
@@ -169,9 +169,12 @@ def read_all(fetch: Callable[[str], str]) -> tuple[list[dict[str, Any]], list[st
     jobs += [("Pinball Brothers " + PB_GAMES[f], PB.format(f), lambda p, f=f: parse_pb(p, f)) for f in PB_GAMES]
     entries: list[dict[str, Any]] = []
     failed: list[str] = []
+    ok: list[str] = []
     try:
         entries += parse_chicago_all(fetch(CHICAGO_ALL))
-        if not entries:
+        if entries:
+            ok.append("Chicago Gaming")
+        else:
             failed.append(f"Chicago Gaming: nothing found on {CHICAGO_ALL} (the page may have changed)")
     except Exception as exc:  # noqa: BLE001 - the game pages below stand in
         failed.append(f"Chicago Gaming: could not be read ({exc})")
@@ -186,8 +189,10 @@ def read_all(fetch: Callable[[str], str]) -> tuple[list[dict[str, Any]], list[st
             continue
         if not found:
             failed.append(f"{label}: nothing found on {url} (the page may have changed)")
+        else:
+            ok.append(label)
         entries += found
-    return entries, failed
+    return entries, failed, ok
 
 
 # What each maker's software looks like, from VPMU's own README ("Making a ROM set" and its table of updates) and the

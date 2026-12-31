@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.31.64
+
+- **Fixed the certificate fix for real installs, not just reading a maker's page**: downloading the maker's own
+  software (what an install actually does) went through a different, un-fixed path and still failed with
+  "certificate verify failed" even after 2026.12.31.61/62. Confirmed against American Pinball's real download.
+- **A successful read of the makers' pages is now logged too** (under Report and history), not only a failed one.
+
 ## v2026.12.31.63
 
 - **Check for app update** now runs **Refresh All** by itself once it restarts into the newer version, instead of
