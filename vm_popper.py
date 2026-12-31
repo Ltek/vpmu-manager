@@ -107,7 +107,7 @@ def _cols(con: sqlite3.Connection, table: str) -> dict[str, tuple[str, int, Any]
 
 
 def _norm(p: str) -> str:
-    return ntpath.normcase(ntpath.normpath(p)).rstrip("\\")
+    return common.norm_path(p)
 
 
 def emulators(con: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -119,29 +119,7 @@ def emulators(con: sqlite3.Connection) -> list[dict[str, Any]]:
 def _forms(path: str) -> list[str]:
     """A path as written, and (Windows) the same place written as a mapped drive or as a network path: Popper may
     know the games folder as ``Z:\\...`` while the table was chosen as ``\\\\nas\\...``."""
-    out = [_norm(path)]
-    if os.name != "nt" or not path:
-        return out
-    try:
-        import ctypes
-        import string
-        remotes: dict[str, str] = {}
-        for c in string.ascii_uppercase:
-            buf = ctypes.create_unicode_buffer(1024)
-            size = ctypes.c_ulong(1024)
-            if ctypes.windll.mpr.WNetGetConnectionW(f"{c}:", buf, ctypes.byref(size)) == 0:
-                remotes[c] = buf.value
-        norm = _norm(path)
-        if len(norm) > 1 and norm[1] == ":" and norm[0].upper() in remotes:
-            out.append(_norm(remotes[norm[0].upper()] + norm[2:]))
-        else:
-            for c, unc in remotes.items():
-                u = _norm(unc)
-                if norm == u or norm.startswith(u + "\\"):
-                    out.append(_norm(f"{c}:" + norm[len(u):]))
-    except (OSError, AttributeError, ImportError):
-        pass
-    return out
+    return common.path_forms(path)
 
 
 def _inside(table: str, folder: str) -> str:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import ntpath
 import os
 import re
 import shutil
@@ -356,6 +357,46 @@ def vpx_running(names: set[str] | None = None) -> bool:
 
 def popper_running(names: set[str] | None = None) -> bool:
     return bool((processes() if names is None else names) & {"pinupmenu.exe", "pinuppopper.exe", "pinupplayer.exe"})
+
+
+def norm_path(p: str) -> str:
+    """A Windows path, case- and separator-normalised, no trailing backslash: so two spellings of one folder
+    compare equal."""
+    return ntpath.normcase(ntpath.normpath(p)).rstrip("\\")
+
+
+def path_forms(path: str) -> list[str]:
+    """A path as written, and (Windows) the same place written as a mapped drive or as a network path: a games or
+    Tables folder may be known as ``Z:\\...`` under one name and ``\\\\nas\\...`` under another."""
+    out = [norm_path(path)]
+    if os.name != "nt" or not path:
+        return out
+    try:
+        import ctypes
+        import string
+        remotes: dict[str, str] = {}
+        for c in string.ascii_uppercase:
+            buf = ctypes.create_unicode_buffer(1024)
+            size = ctypes.c_ulong(1024)
+            if ctypes.windll.mpr.WNetGetConnectionW(f"{c}:", buf, ctypes.byref(size)) == 0:
+                remotes[c] = buf.value
+        norm = norm_path(path)
+        if len(norm) > 1 and norm[1] == ":" and norm[0].upper() in remotes:
+            out.append(norm_path(remotes[norm[0].upper()] + norm[2:]))
+        else:
+            for c, unc in remotes.items():
+                u = norm_path(unc)
+                if norm == u or norm.startswith(u + "\\"):
+                    out.append(norm_path(f"{c}:" + norm[len(u):]))
+    except (OSError, AttributeError, ImportError):
+        pass
+    return out
+
+
+def same_place(a: str, b: str) -> bool:
+    """Whether two paths are the same folder or file, whichever way each is written (a mapped drive, a network
+    path, or plain case/separator differences)."""
+    return bool(set(path_forms(a)) & set(path_forms(b)))
 
 
 def sqlite_uri(path: Path, mode: str) -> str:

@@ -30,9 +30,11 @@ def find_tables(folders: list[Path], known_sets: set[str]) -> list[dict[str, Any
                     continue
                 path = Path(root) / f
                 k = os.path.normcase(str(path))
-                if k in seen:
+                forms = common.path_forms(str(path))
+                if k in seen or any(form in seen for form in forms):
                     continue
                 seen.add(k)
+                seen.update(forms)
                 try:
                     st = path.stat()
                     side = path.with_suffix(".vbs")

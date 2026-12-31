@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.31.65
+
+- **A table is no longer counted twice** when two configured Tables folders are really the same place (a local path
+  and the same machine's share over the network, say): the same mapped-drive and network-path matching already used
+  for PinUP Popper's games folder now also applies here.
+
 ## v2026.12.31.64
 
 - **Fixed the certificate fix for real installs, not just reading a maker's page**: downloading the maker's own

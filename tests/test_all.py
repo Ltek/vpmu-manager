@@ -372,6 +372,33 @@ class Tables(unittest.TestCase):
         data = struct.pack("<i4si", 8, b"LEFT", 0) + struct.pack("<i4si", 4, b"CODE", len(raw)) + raw
         self.assertEqual(vpxs.script_from_gamedata(data), code)
 
+    def test_two_folders_that_are_the_same_place_give_one_table(self):
+        """Two Tables folders configured under different names (one local, one a network path to the same cabinet)
+        that are really one folder must not count a table twice, as Galactic Tank Force did when VPX's own
+        C:\\...\\Tables and \\\\ARCADE-PIN\\...\\Tables (the same machine, seen over the network) were both known."""
+        local = Path(tempfile.mkdtemp(dir=TMP)) / "Tables"
+        remote = Path(tempfile.mkdtemp(dir=TMP)) / "SameTables"  # stands in for the network spelling of `local`
+        for base in (local, remote):  # the identical table really is reachable through both paths
+            folder = base / "Galactic Tank Force"
+            folder.mkdir(parents=True)
+            (folder / "Galactic Tank Force.vpx").write_bytes(b"x")
+            (folder / "Galactic Tank Force.vbs").write_text('cGameName = "tank_260727b"\n')
+
+        def fake_forms(path):
+            # only this test's own two folders are "the same place", everything else behaves as on a real machine
+            low = common.norm_path(path)
+            out = [low]
+            local_n, remote_n = common.norm_path(str(local)), common.norm_path(str(remote))
+            if low.startswith(local_n):
+                out.append(common.norm_path(str(remote) + low[len(local_n):]))
+            elif low.startswith(remote_n):
+                out.append(common.norm_path(str(local) + low[len(remote_n):]))
+            return out
+
+        with mock.patch.object(common, "path_forms", side_effect=fake_forms):
+            found = tables.find_tables([local, remote], {"tank_260727b"})
+        self.assertEqual(len(found), 1, found)  # not 2: the same table seen twice, under two folder names
+
     def test_find_and_audit(self):
         folder = TMP / "Tables" / "Godzilla"
         folder.mkdir(parents=True, exist_ok=True)
