@@ -286,25 +286,21 @@ class Catalog(unittest.TestCase):
     def test_supported_snapshot(self):
         self.assertEqual(len(SUPPORTED), 106)
 
-    def test_vpuniverse_search_links(self):
-        """Confirmed live against vpuniverse.com: a full name ("Galactic Tank Force") finds nothing there, one
-        word does; the longest word ("Wheels" over "Hot", "Galactic" over "Tank" or "Force") gives the cleanest
-        result. A game VPMU does not support (no row's own search; the maker alone gives no VPMU-tagged page)
-        gets no link."""
+    def test_vpuniverse_word_and_tag_page_fallback(self):
+        """vpuniverse_query_word is kept for its longest-word logic but no longer builds a search link: a plain
+        word search on VPUniverse brought in unrelated tables (confirmed live: searching "Knight" matched
+        "Scooby-Doo" because its own description happens to mention "Black Knight"). A supported row with no real
+        tag-page match instead gets a link to VPUniverse's own vpmu-tagged list, to look it up by hand; a game
+        VPMU does not support gets no link at all."""
         self.assertEqual(catalog.vpuniverse_query_word("Hot Wheels"), "Wheels")
         self.assertEqual(catalog.vpuniverse_query_word("Galactic Tank Force"), "Galactic")
         self.assertEqual(catalog.vpuniverse_query_word("Oktoberfest"), "Oktoberfest")
-        url = catalog.vpuniverse_search_url("Hot Wheels")
-        self.assertIn("q=Wheels", url)
-        self.assertIn("type=downloads_file", url)
-        self.assertIn("downloads_file_node=82", url)
-        self.assertIn("tags=vpmu", url)
-        self.assertIn("eitherTermsOrTags=and", url)
+        self.assertFalse(hasattr(catalog, "vpuniverse_search_url"))
         rows = catalog.build(SUPPORTED, makers.parse_stern(STERN))
         hw = row(rows, "Hot Wheels")
         self.assertTrue(hw["support"])
-        self.assertIn("q=Wheels", hw["vpuniverse_search"])
-        self.assertFalse(row(rows, "Pok\u00e9mon", "Pro")["vpuniverse_search"])  # not supported: no search offered
+        self.assertEqual(hw["vpuniverse_tag_page"], "https://vpuniverse.com/tags/vpmu/")
+        self.assertFalse(row(rows, "Pok\u00e9mon", "Pro")["vpuniverse_tag_page"])  # not supported: no link offered
 
     def test_rows(self):
         rows = catalog.build(SUPPORTED, makers.parse_stern(STERN))
@@ -1885,6 +1881,41 @@ class DefaultWorkspace(unittest.TestCase):
                     app.handle(st, "/api/setting", {"what": what, "value": str(value)})
                     self.assertEqual((app.workspace_folder(), common.settings().get("workspace")), (str(now), str(default)), what)
             common.set_setting("workspace", "")
+
+
+class PageHtml(unittest.TestCase):
+    """page.html itself: regressions that only show up visually, not in any Python call."""
+
+    def setUp(self):
+        self.page = (Path(__file__).resolve().parent.parent / "page.html").read_text(encoding="utf-8")
+
+    def test_vpuniverse_mark_is_visible_text_not_an_emoji_glyph(self):
+        """The link used to be the bare link emoji (&#128279;): on the user's cabinet it rendered as an empty
+        box, invisible, because that font has no emoji glyph -- confirmed from a real screenshot. It must be
+        ordinary text so it always renders, in a browser with no emoji font at all."""
+        self.assertNotIn("128279", self.page)  # the old decimal entity, in &#...; or any other escaping
+        self.assertIn("vpuMark=x=>x.vpuniverse_url?", self.page)
+        self.assertIn(">VPUniverse</a>", self.page)
+
+    def test_no_leftover_vpuniverse_search_fallback(self):
+        """The word-guessing search link (vpuniverse_search) was removed: it is not scoped to a real table, and a
+        search for a common word in a game's name can match an unrelated listing (confirmed live: "Knight" found
+        "Scooby-Doo", whose own description happens to mention "Black Knight")."""
+        self.assertNotIn("vpuniverse_search", self.page)
+        self.assertIn("vpuniverse_tag_page", self.page)
+
+    def test_makers_and_status_pills_do_not_lie_about_a_quick_filter(self):
+        """A quick filter bypasses Makers and Status entirely (shown()'s own early return), but the pills used to
+        keep showing their last active/inactive state regardless -- confirmed live: turning a maker and a status
+        chip off, then picking a quick filter, left both still drawn as off, implying they still narrowed the
+        list further when they did not. They must now go dim and plain while a quick filter is picked, and
+        picking a maker, a status chip, or typing a search must clear the quick filter so the pills are live
+        again."""
+        self.assertIn('quick?\' <span class="muted small">(not applied while a quick filter is picked)', self.page)
+        self.assertIn("function quitQuick()", self.page)
+        for marker in ("d.maker){quitQuick()", "d.makers){quitQuick()", "d.chips){quitQuick()", "d.chip){quitQuick()"):
+            self.assertIn(marker, self.page)
+        self.assertIn("id==='search'){quitQuick()", self.page)
 
 if __name__ == "__main__":
     unittest.main()

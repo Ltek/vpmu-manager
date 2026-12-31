@@ -142,7 +142,8 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
   there, and there is a real matched table on VPUniverse), **Ready now** (nothing left to fetch), **Needs attention**
   (a problem, an outdated script, or the maker has newer code than VPMU's set), **No key needed** (not installed and
   its update is not encrypted). Picking one clears the search box and replaces Makers and Status for
-  as long as it is on; click it again to go back to them.
+  as long as it is on (both go dim, saying so); click it again, click a maker or status pill, or type a search to
+  go back to them.
 - **Open a row** to see what the table needs and the buttons for it.
 - **Installed** marks a table that is set up. **Ready** appears beside **Update available** when the app has what the
   update needs: the maker's download, or the file in your workspace.
@@ -155,7 +156,7 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
   in the `.vpx`, which stays as it is. **Undo script fix** removes it. Play a game afterwards to check the table, and
   undo the fix before you replace the table with a newer version.
 - **The table on VPUniverse**: its real file page, read from VPUniverse's own `vpmu`-tagged list (its VPX - Pinball
-  Tables category) and matched to the game by name; a link (&#128279;) shows right on the table's own row when one is
+  Tables category) and matched to the game by name; a **VPUniverse** link shows right on the table's own row when one is
   matched, and its own title there is in the link's tooltip, so you can check it is really the right one. Open the
   row for a search instead (not a guaranteed find, and it may show another result alongside the real one) when no
   table there is matched to the game.

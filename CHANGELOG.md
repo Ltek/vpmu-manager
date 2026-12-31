@@ -1,5 +1,17 @@
 # Changelog
 
+## v2026.12.31.72
+
+- **Fixed the VPUniverse link not showing**: it used to be a bare link emoji, which rendered as an empty box on a
+  font with no emoji glyph; it is now the plain word "VPUniverse", always visible.
+- **Removed the word-guessing search-link fallback** for a game with no real VPUniverse match: it searched by a
+  single word from the name, which could bring back an unrelated table (confirmed: "Knight" found "Scooby-Doo",
+  whose own description happens to mention "Black Knight"). A row with no real match now links to VPUniverse's
+  own vpmu-tagged list to look by hand, never a guessed search.
+- **Quick filters no longer leave Makers and Status looking like they still apply**: while one is picked, both
+  go dim with a note that they are not in effect; clicking a maker, a status chip, or typing a search clears the
+  quick filter so they are live again.
+
 ## v2026.12.31.71
 
 - **A link to the table's real VPUniverse page now shows right in the table list**, not only after opening the row.
