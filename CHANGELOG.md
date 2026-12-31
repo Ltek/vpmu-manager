@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.31.48
+
+- **Barrels of Fun**: Dune and Winchester Mystery House software is now downloaded for you, as Labyrinth's already was.
+  The app reads each game's update page, unpacks the ZIP and builds from the file inside. A ZIP you downloaded yourself
+  works as the Maker File too. Press **Check again** to see the new downloads.
+
 ## v2026.12.31.47
 
 - **Table name** when installing a new table: filled in from the table file, and yours to change. It names the table's

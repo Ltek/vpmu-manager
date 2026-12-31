@@ -326,8 +326,10 @@ class Catalog(unittest.TestCase):
         head.__enter__.return_value.headers = {"Content-Disposition": 'attachment; filename="Lyman_Sheats_1.1.7.zip"'}
         with mock.patch("urllib.request.urlopen", return_value=head):
             self.assertEqual(common.final_name(got["Cactus Canyon"]["url"]), "CactusCanyon_Lyman_Sheats_1.1.7.zip")
-        bof = makers.parse_bof_labyrinth('<p>Version: 2026.01.30</p><a href="https://www.dropbox.com/scl/x/BOF_LAB_1.zip?a=1&#038;dl=0">')[0]
+        bof = makers.parse_bof('<p>Version: 2026.11.10</p><a href="https://www.dropbox.com/scl/x/BOF_WMH_20261112.zip?a=1&#038;dl=0">',
+                               "winchester")[0]
         self.assertTrue(bof["url"].endswith("a=1&dl=1"))
+        self.assertEqual((bof["name"], bof["version"]), ("Winchester Mystery House", "2026.11.12"))
         entries, failed = makers.read_all(mock.Mock(side_effect=OSError("offline")))
         self.assertEqual(entries, [])
         self.assertTrue(failed)
@@ -819,6 +821,14 @@ class Install(unittest.TestCase):
 
         with mock.patch.object(vpmu, "build_set", build):
             return installer.run(p, "", lambda *a: None, threading.Event(), None, None, set(), "")
+
+    def test_barrels_of_fun_zip_is_unpacked(self):
+        archive_ = self.dir / "BOF_WMH_20261112.zip"
+        with zipfile.ZipFile(archive_, "w") as z:
+            z.writestr("winchester.fun", b"game")
+        out = installer.bof_update(archive_, self.dir / "out")
+        self.assertEqual((out.name, out.read_bytes()), ("winchester.fun", b"game"))
+        self.assertIsNone(installer.bof_update(self.dir / "gz.raw.zip", self.dir / "out"))
 
     def test_a_chosen_table_name(self):
         vpx_file = self.table(self.dir / "Downloads")

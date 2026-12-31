@@ -23,8 +23,9 @@ CHICAGO_ALL = ("https://chicagogamingcompany.freshdesk.com/support/solutions/art
 # as the article names a game -> the game. "Cactus Canyon Remake" is the original code, which VPMU cannot build.
 CHICAGO_ARTICLE = {"Attack from Mars": "attack-from-mars", "Pulp Fiction": "pulp-fiction", "Medieval Madness": "medieval-madness",
                    "Monster Bash": "monster-bash", "Lyman Sheats": "cactus-canyon"}
-BOF_LAB = "https://shop.kollectfun.com/labyrinth-code-update/"
-BOF_ALL = "https://shop.kollectfun.com/code-update/"
+BOF_ALL = "https://shop.kollectfun.com/code-update/"  # links to one update page per game
+BOF_GAMES = {"labyrinth": "Labyrinth", "dune": "Dune", "winchester": "Winchester Mystery House", "bon-jovi": "Bon Jovi"}
+BOF_PAGE = "https://shop.kollectfun.com/{}-code-update/"
 SPOOKY_GAMES = {"beetlejuice": "Beetlejuice", "evil_dead": "Evil Dead", "halloween": "Halloween",
                 "looneytoons": "Looney Tunes", "rick_and_morty": "Rick and Morty", "scooby": "Scooby-Doo, Where Are You!",
                 "texaschainsaw": "Texas Chainsaw Massacre", "ultraman": "Ultraman: Kaiju Rumble!",
@@ -142,32 +143,26 @@ def parse_american(page: str) -> list[dict[str, Any]]:
     return out
 
 
-def parse_bof_labyrinth(page: str) -> list[dict[str, Any]]:
-    version = re.search(r"Version:\s*(\d{4}\.\d\d\.\d\d)", re.sub(r"<[^>]+>", " ", page))
-    link = re.search(r'href="(https://www\.dropbox\.com/[^"]+BOF_LAB[^"]+)"', page)
-    if not version and not link:
+def parse_bof(page: str, slug: str) -> list[dict[str, Any]]:
+    """A Barrels of Fun game's update page: the Dropbox link to ``BOF_<game>_<yyyymmdd>.zip``, whose date is the
+    version.  Without a link the row still gets the page."""
+    link = re.search(r'href="(https://www\.dropbox\.com/[^"]+?/BOF_[A-Za-z]+_(\d{4})(\d\d)(\d\d)\.zip[^"]*)"', page)
+    text = re.search(r"Version:?\s*(\d{4}\.\d\d\.\d\d)", re.sub(r"<[^>]+>", " ", page))
+    url, version = "", text.group(1) if text else ""
+    if link:
+        url = html.unescape(link.group(1)).replace("dl=0", "dl=1")
+        version = ".".join(link.group(2, 3, 4))
+    if not url and not version:
         return []
-    url = html.unescape(link.group(1)).replace("dl=0", "dl=1") if link else ""
-    return [{"maker": "Barrels of Fun", "name": "Labyrinth", "edition": "", "version": version.group(1) if version else "",
-             "url": url, "page": BOF_LAB}]
-
-
-def parse_bof_all(page: str) -> list[dict[str, Any]]:
-    """Barrels of Fun's other games (no VPMU support): the links to their update pages."""
-    out = []
-    for slug, name in (("dune-code-update", "Dune"), ("winchester-code-update", "Winchester Mystery House"),
-                       ("bon-jovi-code-update", "Bon Jovi")):
-        if slug in page:
-            out.append({"maker": "Barrels of Fun", "name": name, "edition": "", "version": "", "url": "",
-                        "page": "https://shop.kollectfun.com/" + slug})
-    return out
+    return [{"maker": "Barrels of Fun", "name": BOF_GAMES[slug], "edition": "", "version": version, "url": url,
+             "page": BOF_PAGE.format(slug)}]
 
 
 def read_all(fetch: Callable[[str], str]) -> tuple[list[dict[str, Any]], list[str]]:
     """Every maker entry that could be read, and the pages that could not."""
     jobs: list[tuple[str, str, Callable[[str], list[dict[str, Any]]]]] = [
-        ("Stern", STERN, parse_stern), ("Spooky", SPOOKY, parse_spooky),
-        ("Barrels of Fun", BOF_LAB, parse_bof_labyrinth), ("Barrels of Fun", BOF_ALL, parse_bof_all)]
+        ("Stern", STERN, parse_stern), ("Spooky", SPOOKY, parse_spooky)]
+    jobs += [("Barrels of Fun " + BOF_GAMES[s], BOF_PAGE.format(s), lambda p, s=s: parse_bof(p, s)) for s in BOF_GAMES]
     jobs.append(("Pedretti", TOTAN, parse_totan))
     jobs.append(("American Pinball", AMERICAN, parse_american))
     jobs += [("Dutch Pinball " + DUTCH_GAMES[s], DUTCH.format(s), lambda p, s=s: parse_dutch(p, s)) for s in DUTCH_GAMES]

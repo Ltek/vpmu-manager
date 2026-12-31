@@ -237,8 +237,8 @@ updates when the app starts" (off by default).
 
 - Windows with **Visual Pinball X 10.9**
 - Your own tables and game software. No ROMs, game software, keys or tables come with VPMU or this app
-- The maker's software: downloaded for you for Stern, Spooky, Chicago Gaming, Dutch Pinball and Barrels of Fun's
-  Labyrinth where the maker links it. The others give a link only
+- The maker's software: downloaded for you for Stern, Spooky, Chicago Gaming, Dutch Pinball and Barrels of Fun
+  (Labyrinth, Dune, Winchester Mystery House) where the maker links it. The others give a link only
 - The Big Lebowski also needs a ZIP of the machine's game folder, and Alien the maker's disc image
 - **PinUP Popper** is optional
 

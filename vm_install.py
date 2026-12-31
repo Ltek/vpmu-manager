@@ -179,6 +179,31 @@ def same_folder(a: Path, b: Path) -> bool:
 
 # ---------------------------------------------------------------- the table file
 
+# ---------------------------------------------------------------- Barrels of Fun's updates
+
+def bof_update(path: Path, dest: Path) -> Path | None:
+    """VPMU's builder takes the ``.fun`` file inside ``BOF_<game>_<date>.zip``: unpack it into ``dest``.
+    None for any other file."""
+    if path.suffix.lower() != ".zip" or not path.name.upper().startswith("BOF_"):
+        return None
+    with zipfile.ZipFile(path) as z:
+        inside = [i for i in z.infolist() if i.filename.lower().endswith(".fun") and not i.filename.startswith("__MACOSX")]
+        if len(inside) != 1:
+            return None
+        out = dest / inside[0].filename.rsplit("/", 1)[-1]
+        if out.is_file() and out.stat().st_size == inside[0].file_size:
+            return out
+        dest.mkdir(parents=True, exist_ok=True)
+        if shutil.disk_usage(dest).free < inside[0].file_size + 512 * 1024 * 1024:
+            raise common.Blocked(f"Not enough free space on {dest.anchor or dest} to unpack {path.name}: "
+                                 f"it needs {inside[0].file_size / 1e9:.1f} GB.")
+        part = out.with_name(out.name + ".part")
+        with z.open(inside[0]) as src, open(part, "wb") as f:
+            shutil.copyfileobj(src, f, 1 << 20)
+        os.replace(part, out)
+    return out
+
+
 # ---------------------------------------------------------------- the plan
 
 def name_problem(name: str) -> str:
@@ -471,13 +496,18 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         existed = downloaded.is_file()
         common.download(p["download"], downloaded, progress, cancel)
         software = [downloaded]
-        if downloaded.suffix.lower() == ".zip" and "BOF_" in downloaded.name:
-            with zipfile.ZipFile(downloaded) as z:
-                inner = next((n for n in z.namelist() if n.rsplit("/", 1)[-1].lower() == "lab.fun"), "")
-                if inner:
-                    (downloaded.parent / "lab.fun").write_bytes(z.read(inner))
-                    software = [downloaded.parent / "lab.fun"]
         said.append("downloaded" if not existed else "used the download already there")
+
+    unpacked: list[Path] = []
+    for i, source in enumerate(software):
+        progress(f"Unpacking {source.name}", -1)
+        try:
+            inner = bof_update(source, download_folder() / "unpacked" / source.stem)
+        except (OSError, zipfile.BadZipFile) as exc:
+            raise common.Blocked(f"{source.name} could not be unpacked: {exc}") from exc
+        if inner is not None:
+            software[i] = inner
+            unpacked.append(inner)
 
     built: Path | None = None
     if software:
@@ -560,9 +590,12 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
             except common.Blocked as exc:
                 said.append(f"not added to Popper: {exc}")
 
-    # only what this run downloaded is removed, and only after the set was built
+    # the unpacked copies and what this run downloaded are removed, and only after the set was built
+    if built is not None:
+        for f in unpacked:
+            shutil.rmtree(f.parent, ignore_errors=True)
     if downloaded is not None and built is not None and not common.settings().get("keep_downloads"):
-        for f in {downloaded, *software}:
+        for f in {downloaded, *(s for s in software if s not in unpacked)}:
             f.unlink(missing_ok=True)
         said.append("removed the download")
     if root is not None:
