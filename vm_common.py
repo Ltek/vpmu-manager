@@ -365,12 +365,63 @@ def norm_path(p: str) -> str:
     return ntpath.normcase(ntpath.normpath(p)).rstrip("\\")
 
 
+def _is_this_computer(host: str) -> bool:
+    """Whether a UNC path's server name is this machine's own: a share reached by hostname (``\\\\ARCADE-PIN\\...``)
+    is the same place as the local path under it, not a genuinely remote one. "This computer's own network name"
+    under Folders and options is checked too, for when the automatic guess (the real computer name) misses it."""
+    if not host:
+        return False
+    try:
+        import socket
+        mine = {os.environ.get("COMPUTERNAME", "").lower(), socket.gethostname().lower()}
+        said = settings().get("this_computer_name", "").strip().lower()
+        if said:
+            mine.add(said)
+        return host.lower() in mine or host.lower() == "localhost"
+    except OSError:
+        return False
+
+
+def _local_share_path(share: str) -> str:
+    """The real local folder a Windows share name points at (``NetShareGetInfo``, level 2's ``shi2_path``); "" if
+    it cannot be found. Only meant to be called once the share's own server is known to be this machine."""
+    try:
+        import ctypes
+
+        class ShareInfo2(ctypes.Structure):
+            _fields_ = [("shi2_netname", ctypes.c_wchar_p), ("shi2_type", ctypes.c_uint32),
+                        ("shi2_remark", ctypes.c_wchar_p), ("shi2_permissions", ctypes.c_uint32),
+                        ("shi2_max_uses", ctypes.c_uint32), ("shi2_current_uses", ctypes.c_uint32),
+                        ("shi2_path", ctypes.c_wchar_p), ("shi2_passwd", ctypes.c_wchar_p)]
+
+        buf = ctypes.c_void_p()
+        res = ctypes.windll.netapi32.NetShareGetInfo(None, share, 2, ctypes.byref(buf))
+        if res != 0 or not buf.value:
+            return ""
+        try:
+            return ctypes.cast(buf, ctypes.POINTER(ShareInfo2)).contents.shi2_path or ""
+        finally:
+            ctypes.windll.netapi32.NetApiBufferFree(buf)
+    except (OSError, AttributeError, ImportError):
+        return ""
+
+
 def path_forms(path: str) -> list[str]:
-    """A path as written, and (Windows) the same place written as a mapped drive or as a network path: a games or
-    Tables folder may be known as ``Z:\\...`` under one name and ``\\\\nas\\...`` under another."""
+    """A path as written, and (Windows) the same place written as a mapped drive, a network path, or (a UNC path
+    naming this machine's own hostname) the matching local path: a games or Tables folder may be known as
+    ``Z:\\...`` under one name, ``\\\\nas\\...`` under another, or ``\\\\THIS-MACHINE\\share\\...`` under a third when
+    a table was installed or chosen by its own computer's network name instead of a local drive letter."""
     out = [norm_path(path)]
     if os.name != "nt" or not path:
         return out
+    norm = norm_path(path)
+    if len(norm) > 1 and norm.startswith("\\\\") and norm[1] != ":":
+        parts = [p for p in norm.lstrip("\\").split("\\", 2) if p]
+        if len(parts) >= 2 and _is_this_computer(parts[0]):
+            local_root = _local_share_path(parts[1])
+            if local_root:
+                tail = "\\" + parts[2] if len(parts) > 2 else ""
+                out.append(norm_path(local_root + tail))
     try:
         import ctypes
         import string
@@ -380,7 +431,6 @@ def path_forms(path: str) -> list[str]:
             size = ctypes.c_ulong(1024)
             if ctypes.windll.mpr.WNetGetConnectionW(f"{c}:", buf, ctypes.byref(size)) == 0:
                 remotes[c] = buf.value
-        norm = norm_path(path)
         if len(norm) > 1 and norm[1] == ":" and norm[0].upper() in remotes:
             out.append(norm_path(remotes[norm[0].upper()] + norm[2:]))
         else:

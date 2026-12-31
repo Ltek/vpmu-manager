@@ -212,7 +212,9 @@ Each section shows its state while closed.
   old version that no table asks for can be deleted.
 - **Score backups**: back up every game at once. A game's backups are restored from its row on **Tables**. The app also
   backs up an installed game before it installs or updates it.
-- **Folders and options**: where downloads go, where new table folders are made, and more folders to look for tables in.
+- **Folders and options**: where downloads go, where new table folders are made, and more folders to look for tables
+  in. A table on a network path to this same cabinet is matched to its local folder by itself; if it is not,
+  "This computer's own network name" says what to match.
 - **Report and history**, for troubleshooting.
 
 **Updates**: later starts do not go online. **Refresh All** installs a newer VPMU and reads the makers' versions.

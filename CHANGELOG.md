@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.31.67
+
+- **The real cause of the duplicate table**: a table reached by this same cabinet's own network name
+  (`\\ARCADE-PIN\...`), not a mapped drive, is now matched to its local folder by itself. "This computer's own
+  network name" under Folders and options is there for when that guess needs help.
+- **"More folders to look for tables in"** has a visible label and an example, not only a placeholder.
+
 ## v2026.12.31.66
 
 - **Fixed at the real source this time**: `vpx.under()`, which decides whether an installed table's folder is

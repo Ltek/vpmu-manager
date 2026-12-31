@@ -423,6 +423,42 @@ class Tables(unittest.TestCase):
             self.assertTrue(vpx.under(local, local))
             self.assertFalse(vpx.under(r"D:\Elsewhere\Tables\Other", local))
 
+    def test_path_forms_resolves_a_share_on_this_computer(self):
+        """The real path_forms(), not a stand-in: a table chosen by this machine's own hostname share
+        (\\\\ARCADE-PIN\\vPinball\\...) must resolve to the same local path NetShareGetInfo gives for that share,
+        exactly what the cabinet needed and a drive-letter-only fix (2026.12.31.65/66) did not cover. The two
+        Windows-only lookups (_is_this_computer, _local_share_path) are mocked; everything around them is real."""
+        remote = r"\\ARCADE-PIN\vPinball\VPinballX\Tables\Galactic Tank Force"
+        with mock.patch.object(common, "os") as os_mock, \
+             mock.patch.object(common, "_is_this_computer", return_value=True) as is_mine, \
+             mock.patch.object(common, "_local_share_path", return_value=r"C:\vPinball") as share_path:
+            os_mock.name = "nt"
+            os_mock.environ = {}
+            os_mock.path = os.path  # norm_path still needs the real os.path underneath
+            forms = common.path_forms(remote)
+        is_mine.assert_called_once_with("arcade-pin")
+        share_path.assert_called_once_with("vpinball")
+        self.assertIn(common.norm_path(r"C:\vPinball\VPinballX\Tables\Galactic Tank Force"), forms)
+
+    def test_path_forms_leaves_a_genuinely_remote_share_alone(self):
+        remote = r"\\nas\Archive\Pinball"
+        with mock.patch.object(common, "os") as os_mock, mock.patch.object(common, "_is_this_computer", return_value=False):
+            os_mock.name = "nt"
+            os_mock.environ = {}
+            os_mock.path = os.path
+            forms = common.path_forms(remote)
+        self.assertEqual(forms, [common.norm_path(remote)])  # nothing added: nas is not this computer
+
+    def test_is_this_computer_honours_the_manual_setting(self):
+        """"This computer's own network name" under Folders and options: a user-typed name the automatic guess
+        (the real COMPUTERNAME / hostname) missed."""
+        common.set_setting("this_computer_name", "")
+        self.addCleanup(common.set_setting, "this_computer_name", "")
+        self.assertFalse(common._is_this_computer("CUSTOM-NAME"))
+        common.set_setting("this_computer_name", "Custom-Name")
+        self.assertTrue(common._is_this_computer("CUSTOM-NAME"))  # case does not matter either way
+        self.assertFalse(common._is_this_computer("SOME-OTHER-HOST"))
+
     def test_prune_removes_a_table_folder_that_is_really_already_known(self):
         """A stale table_folders entry saved before vpx.under() recognised the network spelling (the exact bad
         state a real cabinet was in: a game's network-path folder saved as its own entry, duplicating the table

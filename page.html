@@ -158,7 +158,12 @@ function setupView(d){
   ${check('keep_downloads','Keep maker downloads after the ROM set is built')}
   ${check('fetch_parts','Let VPMU fetch Unity, Python or Godot for the games that need them')}
   <h3>Found</h3><table><tr><th>What</th><th>Folder</th><th>From</th></tr>${(d.folders||[]).map(f=>`<tr><td>${esc(f.kind)}</td><td>${esc(f.path)}</td><td class="muted">${esc(f.from)}</td></tr>`).join('')}</table>
-  <p><input type="text" class="wide" id="table_folders" placeholder="More folders to look for tables in, separated by ;" value="${esc((st.table_folders||[]).join(';'))}"> <button data-set="table_folders">Save</button></p>`);
+  <p>More folders to look for tables in (separated by <code>;</code>; the app already finds tables under the folders above)<br>
+  <input type="text" class="wide" id="table_folders" placeholder="\\nas\Share\Tables" value="${esc((st.table_folders||[]).join(';'))}"> <button data-set="table_folders">Save</button></p>
+  <p>This computer's own network name (only if a table is seen as "another copy" when it is really a network path to
+  this same cabinet, and the app's own check for that does not catch it; <code>\\THIS-NAME\...</code> paths are then
+  treated the same as the matching local one)<br>
+  <input type="text" class="wide" id="this_computer_name" placeholder="ARCADE-PIN" value="${esc(st.this_computer_name||'')}"> <button data-set="this_computer_name">Save</button></p>`);
  // Troubleshooting
  const problems=d.problems||[],hist=S.history.slice().reverse();
  const s6=section('help','Report and history','',`${problems.length?plural(problems.length,'page')+' not read &middot; ':''}${hist.length?'last: '+esc(hist[0].when):'nothing yet'}`,
@@ -528,7 +533,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
  if(t.classList?.contains('nip')){NIPticks[d.stem]=t.checked;return}
  if(d.fsall!==undefined){F.all=t.checked;browseTo($('#fspath').value);return}
- if(['workspace','workspace_now','download_folder','tables_root','popper_db','table_folders','vpx_dirs'].includes(t.id)){try{await api('/api/setting',{what:t.id,value:t.value})}finally{refresh(true)}}
+ if(['workspace','workspace_now','download_folder','tables_root','popper_db','table_folders','vpx_dirs','this_computer_name'].includes(t.id)){try{await api('/api/setting',{what:t.id,value:t.value})}finally{refresh(true)}}
  else if(d.inner){W.inner=t.value;W.name='';W.picks=[];W.useNew=[];t.blur();replan()}
  else if(d.dif){W.dif=t.value;t.blur();replan()}
  else if(d.pickfile){W.picks=t.checked?[...W.picks,d.pickfile]:W.picks.filter(x=>x!==d.pickfile);t.blur();replan()}
@@ -542,7 +547,7 @@ document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
   else{if(d.w==='target')W.target=t.value.trim();else if(d.w==='name')W.name=t.value.trim();else if(d.w==='key')W.key=t.value;else if(d.w==='key2')W.key2=t.value;else{W.path[d.w]=t.value;remember(d.w,t.value);if(d.w==='vpx'||d.w==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[];W.name=''}}t.blur();if(d.w==='folder')fillFromFolder();else replan()}}
  else if(d.flag){await api('/api/setting',{what:d.flag,value:t.checked?'yes':''});refresh(true)}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&['workspace','workspace_now','download_folder','tables_root','popper_db','table_folders','vpx_dirs'].includes(e.target.id))e.target.blur()});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&['workspace','workspace_now','download_folder','tables_root','popper_db','table_folders','vpx_dirs','this_computer_name'].includes(e.target.id))e.target.blur()});
 // a Save button keeps the box's focus, so the folder is saved once, by the button
 document.addEventListener('mousedown',e=>{if(e.target.closest('[data-set]'))e.preventDefault()});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fspath'){e.preventDefault();browseTo(e.target.value)}});

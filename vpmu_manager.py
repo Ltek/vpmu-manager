@@ -789,6 +789,8 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
             common.set_setting(key, sorted(set(common.settings().get(key, []) + ([value] if value else []))))
         elif key in ("vpx_dir", "popper_db"):
             common.set_setting(key, value)
+        elif key == "this_computer_name":
+            common.set_setting(key, value)
         else:
             raise ValueError("Unknown setting.")
         common.log(f"Setting changed: {key}")
