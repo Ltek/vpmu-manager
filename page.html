@@ -85,7 +85,7 @@ let mk=pref('vpmu-makers',{});
 let S=null,tab='news',open=null,search=pref('vpmu-search',''),last='',expanded=new Set(pref('vpmu-mods',[])),W=null,F=null;
 let quick=pref('vpmu-quick','');  // Tables page: one quick filter at a time, on top of Makers and Status
 const QUICK=[
- ['available',"Available to Install",x=>!x.flags.includes('installed')&&x.support&&x.url&&(x.vpuniverse_url||x.vpuniverse_search)],
+ ['available',"Available to Install",x=>!x.flags.includes('installed')&&x.support&&x.url&&x.vpuniverse_url],
  ['ready_now',"Ready now (nothing to fetch)",x=>!x.flags.includes('installed')&&x.flags.includes('ready')],
  ['needs_attention',"Needs attention",x=>x.flags.includes('problem')||x.flags.includes('old_script')||x.flags.includes('maker_newer')],
  ['no_key',"No key needed",x=>!x.flags.includes('installed')&&x.support&&!x.keys],
@@ -392,9 +392,10 @@ function installButton(x){
 const KEYTIP=n=>`The maker's update is encrypted: building its ROM needs ${n===2?'two keys':'a key'} that you get yourself. Not needed with a ready ROM file.`;
 const keyMark=x=>x.keys&&(!x.flags.includes('installed')||x.flags.includes('update'))?` <span class="stchip st-todo" title="${esc(KEYTIP(x.keys))}">${x.keys===2?'Needs 2 keys':'Needs key'}</span>`:'';
 const mark=x=>!x?'':(x.nix?' <span class="stchip st-idle" title="Has a .nix screen layout">NIX</span>':'')+(x.ini?' <span class="stchip st-idle" title="Has its own .ini settings">INI</span>':'');
+const vpuMark=x=>x.vpuniverse_url?` <a href="${esc(x.vpuniverse_url)}" target="_blank" rel="noopener" title="On VPUniverse as &quot;${esc(x.vpuniverse_title||'')}&quot;: check this is really the right table" onclick="event.stopPropagation()">&#128279;</a>`:'';
 function rowHtml(x,label,mod){
- return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}${x.tables.length>1?` <span class="stchip st-todo" title="Open the row to see each copy">${x.tables.length} copies</span>`:mark(x)}${keyMark(x)}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
- <td>${esc(x.vpmu_version||'-')}</td><td>${esc(x.maker_version||'-')}</td><td>${x.flags.map(chip).join(' ')}${x.flags.includes('installed')&&x.tables.length?` <button class="small-btn primary" data-play="${esc(x.tables[0])}" title="Start this table in VPX 10.9">&#9654; Play</button>`:''}</td></tr>${open===x.mark_id?detail(x):''}`;
+ return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}${x.tables.length>1?` <span class="stchip st-todo" title="Open the row to see each copy">${x.tables.length} copies</span>`:mark(x)}${vpuMark(x)}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
+ <td>${esc(x.vpmu_version||'-')}</td><td>${esc(x.maker_version||'-')}</td><td>${x.flags.map(chip).join(' ')}${keyMark(x)}${x.flags.includes('installed')&&x.tables.length?` <button class="small-btn primary" data-play="${esc(x.tables[0])}" title="Start this table in VPX 10.9">&#9654; Play</button>`:''}</td></tr>${open===x.mark_id?detail(x):''}`;
 }
 function nipView(){
  if(NIP===null)return '<p><button data-nip="1">Look</button></p>';

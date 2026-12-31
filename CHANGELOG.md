@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.31.71
+
+- **A link to the table's real VPUniverse page now shows right in the table list**, not only after opening the row.
+- **Available to Install** now needs a real matched VPUniverse table, not a plain search, and the maker's download.
+- **Needs key** / **Needs 2 keys** moved from the table's own name into the Status column.
+- **What's new** now also says when a game you do not have yet is newly found on VPUniverse.
+
 ## v2026.12.31.70
 
 - **The table's real VPUniverse page, not just a search**: VPUniverse's own "vpmu" tag list (its VPX - Pinball

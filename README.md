@@ -113,6 +113,7 @@ After **Refresh All**, this tab lists what changed since you last pressed **Mark
 - tables that stopped working, for example after a VPMU update
 - your games with a newer version in VPMU, or newer software from the maker
 - games and versions VPMU added or dropped, and the new release's notes that mention your games
+- a game you do not have yet, newly found on VPUniverse
 
 **Update all** lists every installed table with a newer set in VPMU. Each uses a file from your workspace folder,
 else the maker's direct download; a game that has neither says why. A table whose script asks for the old version is
@@ -137,10 +138,10 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
 
 - **Filters**: by maker (Stern split into SPIKE 1, 2 and 3) and by status, plus a search box. Stern SPIKE 1 games are
   listed too: PinMAME plays them, and VPMU's app builds their sets.
-- **Quick filters**, above Makers: **Available to Install** (not installed, VPMU supports it, the maker's download
-  is there, and there is a table on VPUniverse, matched or a search), **Ready now** (nothing left to fetch), **Needs
-  attention** (a problem, an outdated script, or the maker has newer code than VPMU's set), **No key needed** (not
-  installed and its update is not encrypted). Picking one clears the search box and replaces Makers and Status for
+- **Quick filters**, above Makers: **Available to Install** (not installed, VPMU supports it, the maker's download is
+  there, and there is a real matched table on VPUniverse), **Ready now** (nothing left to fetch), **Needs attention**
+  (a problem, an outdated script, or the maker has newer code than VPMU's set), **No key needed** (not installed and
+  its update is not encrypted). Picking one clears the search box and replaces Makers and Status for
   as long as it is on; click it again to go back to them.
 - **Open a row** to see what the table needs and the buttons for it.
 - **Installed** marks a table that is set up. **Ready** appears beside **Update available** when the app has what the
@@ -154,9 +155,10 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
   in the `.vpx`, which stays as it is. **Undo script fix** removes it. Play a game afterwards to check the table, and
   undo the fix before you replace the table with a newer version.
 - **The table on VPUniverse**: its real file page, read from VPUniverse's own `vpmu`-tagged list (its VPX - Pinball
-  Tables category) and matched to the game by name; its own title there is shown, so you can check it is really the
-  right one. Falls back to a search (not a guaranteed find, and it may show another result alongside the real one)
-  when no table there is matched to the game.
+  Tables category) and matched to the game by name; a link (&#128279;) shows right on the table's own row when one is
+  matched, and its own title there is in the link's tooltip, so you can check it is really the right one. Open the
+  row for a search instead (not a guaranteed find, and it may show another result alongside the real one) when no
+  table there is matched to the game.
 
 ---
 

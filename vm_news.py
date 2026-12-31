@@ -24,7 +24,8 @@ def owned(x: dict[str, Any]) -> bool:
 def snapshot(rows: list[dict[str, Any]], supported: list[dict[str, Any]], vpmu: str) -> dict[str, Any]:
     return {"vpmu": vpmu, "sets": {s["set"]: s["title"] for s in supported},
             "games": {x["mark_id"]: {"vpmu": x.get("vpmu_version", ""), "maker": x.get("maker_version", ""),
-                                     "ready": "installed" in x.get("flags", [])} for x in flat(rows)}}
+                                     "ready": "installed" in x.get("flags", [])} for x in flat(rows)},
+            "vpuniverse": sorted(x["mark_id"] for x in flat(rows) if x.get("vpuniverse_url"))}
 
 
 def news(seen: dict[str, Any], rows: list[dict[str, Any]], supported: list[dict[str, Any]], vpmu: str,
@@ -60,6 +61,11 @@ def news(seen: dict[str, Any], rows: list[dict[str, Any]], supported: list[dict[
     current = {s["set"] for s in supported}
     gone = [{"text": title, "id": ""} for name, title in seen.get("sets", {}).items() if name not in current and current]
 
+    had_vpu = set(seen.get("vpuniverse", []))
+    vpu_new = [{"text": f"{x['label']}: now on VPUniverse ({x.get('vpuniverse_title', '')})", "id": x["mark_id"]}
+               for x in items if x.get("vpuniverse_url") and x["mark_id"] not in had_vpu and not owned(x)
+               and not {"dnt", "hidden"} & set(x["flags"])]
+
     version = []
     if vpmu and seen.get("vpmu") and common.version_key(vpmu) > common.version_key(seen["vpmu"]):
         version.append({"text": f"VPMU {seen['vpmu']} is now {vpmu}", "id": ""})
@@ -68,6 +74,7 @@ def news(seen: dict[str, Any], rows: list[dict[str, Any]], supported: list[dict[
                     if any(n in line.lower() for n in names)][:12]
 
     out = [{"title": "Stopped working", "items": stopped}, {"title": "Your tables", "items": mine},
-           {"title": "New in VPMU", "items": list(added.values())}, {"title": "No longer supported", "items": gone},
+           {"title": "New in VPMU", "items": list(added.values())}, {"title": "On VPUniverse", "items": vpu_new},
+           {"title": "No longer supported", "items": gone},
            {"title": "VPMU", "items": version}]
     return [s for s in out if s["items"]]

@@ -1681,6 +1681,23 @@ class News(unittest.TestCase):
         self.assertEqual(said["No longer supported"], ["Beta 1.00"])
         self.assertEqual(said["VPMU"], ["VPMU 1.4.0 is now 1.4.1", "Alpha: sound fixed"])
 
+    def test_a_table_newly_found_on_vpuniverse(self):
+        def game(mid, name, has_vpu, mine):
+            return {"mark_id": mid, "name": name, "edition": "", "vpmu_version": "1.00", "maker_version": "1.00",
+                    "your_version": "1.00" if mine else "", "tables": ["/T/x.vpx"] if mine else [], "flags": [],
+                    "issues": [], "sets": [{"set": mid + "_1.00", "version": "1.00"}], "mods": [],
+                    **({"vpuniverse_url": "https://vpuniverse.com/files/file/1-x/", "vpuniverse_title": "X Table"} if has_vpu else {})}
+        supported = [{"set": "a_1.00", "title": "A 1.00"}, {"set": "b_1.00", "title": "B 1.00"}]
+        before = [game("a", "Alpha", has_vpu=False, mine=False), game("b", "Beta", has_vpu=True, mine=False)]
+        seen = whatsnew.snapshot(before, supported, "1.4.0")
+        self.assertEqual(seen["vpuniverse"], ["b"])  # Beta already had one; Alpha did not
+        self.assertEqual(whatsnew.news(seen, before, supported, "1.4.0", ""), [])  # nothing changed yet
+        after_new = [game("a", "Alpha", has_vpu=True, mine=False), before[1]]  # Alpha newly found there
+        got = {s["title"]: [i["text"] for i in s["items"]] for s in whatsnew.news(seen, after_new, supported, "1.4.0", "")}
+        self.assertEqual(got["On VPUniverse"], ["Alpha: now on VPUniverse (X Table)"])
+        after_owned = [game("a", "Alpha", has_vpu=True, mine=True), before[1]]  # already have it: not news
+        self.assertNotIn("On VPUniverse", {s["title"] for s in whatsnew.news(seen, after_owned, supported, "1.4.0", "")})
+
 
 class DiskAndScores(unittest.TestCase):
     def test_duplicates_old_versions_and_what_may_be_deleted(self):
