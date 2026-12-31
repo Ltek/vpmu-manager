@@ -170,7 +170,8 @@ When it finishes, each step has its own line that starts with **SUCCESS** or **F
 Paths can be on a network share: in the picker, type or paste `\\nas\share\folder`. The app lists the steps, and
 anything in the way, before you press **Start**. There you can change the **Table name**, the table folder and switch
 off adding to Popper. The table name is filled in from the table file and names the folder, the files and the Popper
-entry. It then:
+entry. A table folder outside every Tables folder VPX uses is refused, so a network path or a folder picked by hand
+cannot install a table where Popper or VPX would never see it. It then:
 
 - uses your table folder, or makes `<Tables>\<table name>` and copies the table into it
 - applies a table patch (`.dif`, as the VPURemix System publishes) found beside the `.vpx` or in the same ZIP. The

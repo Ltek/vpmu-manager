@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.31.55
+
+- **A table folder outside every Tables folder VPX uses is blocked**: Start stays off, with the Tables folders it
+  checked against, until you choose one of them or add the new one under Folders and options. This catches a folder
+  still on a network share, picked by hand or left over from "Put it in another folder...".
+
 ## v2026.12.31.54
 
 - **The Maker File picker shows only the files that maker gives out.** For Barrels of Fun that is the `.fun` file or its `BOF_<game>_<date>.zip`; American Pinball `.pkg`; Stern `.spk`, `.img`, `.iso`, ZIP or 7z; Chicago Gaming `.img`, ZIP or 7z; Pedretti `.code` or ZIP; Spooky `.pkg`, ZIP, 7z or the game's own ending (`.ed`, `.scooby`, `.beetlejuice`); Dutch Pinball and HEXA `.zip`; Pinball Brothers, Heighway and Haggis `.iso`, `.upd`, `.img`, `.gz` or ZIP. A maker not on the list shows every file, and **Show all files** in the picker shows everything. Folders are always listed.

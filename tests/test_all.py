@@ -884,6 +884,21 @@ class Install(unittest.TestCase):
         with mock.patch.object(vpmu, "build_set", build):
             return installer.run(p, "", lambda *a: None, threading.Event(), None, None, set(), "")
 
+    def test_folder_must_be_a_known_tables_folder(self):
+        vpx_file = self.table(self.dir / "Downloads")
+        other = self.dir / "elsewhere"
+        p = installer.plan({"vpx": str(vpx_file), "target": str(other)}, self.rows, str(self.root), "",
+                           known_tables=[str(self.root)])
+        self.assertFalse(p["ok"])
+        self.assertIn("is not inside a Tables folder VPX uses", p["problems"][0])
+        # inside the known folder: fine; and with no known_tables given, nothing is checked (old callers)
+        inside = self.root / "Godzilla (Stern 2021)"
+        p = installer.plan({"vpx": str(vpx_file), "target": str(inside)}, self.rows, str(self.root), "",
+                           known_tables=[str(self.root)])
+        self.assertTrue(p["ok"], p["problems"])
+        p = installer.plan({"vpx": str(vpx_file), "target": str(other)}, self.rows, str(self.root), "")
+        self.assertTrue(p["ok"], p["problems"])
+
     def test_barrels_of_fun_zip_is_unpacked(self):
         archive_ = self.dir / "BOF_WMH_20261112.zip"
         with zipfile.ZipFile(archive_, "w") as z:

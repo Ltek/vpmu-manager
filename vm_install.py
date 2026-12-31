@@ -217,12 +217,14 @@ def name_problem(name: str) -> str:
     return "The table name is too long." if len(name) > 150 else ""
 
 
-def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, popper_db: str) -> dict[str, Any]:
+def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, popper_db: str,
+         known_tables: list[str] = ()) -> dict[str, Any]:
     """``want``: {game (row id), folder, vpx, rom, software (";" list), key}; blank is "I do not have it".
     For the table's files: ``inner`` (which table of an archive holding several), ``picks`` (other-named .nix / .ini to
     use) and ``use_new`` (files that replace the ones already there).
     Edits to the steps: ``name`` (what the table is installed as: its folder, its files and Popper), ``target`` (another
-    table folder) and ``popper`` ("no": leave Popper alone).
+    table folder) and ``popper`` ("no": leave Popper alone). ``known_tables``: every Tables folder VPX uses, so a
+    folder outside all of them (picked by hand, or a leftover network path) is caught before Start.
 
     Returns the steps in words, what stands in the way, and what ``run`` needs.
     """
@@ -373,6 +375,10 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         if not folder.is_absolute() or folder.is_file():
             problems.append(f"The table folder has to be a full path to a folder: {folder}")
             return out
+    if folder is not None and known_tables and not any(vm_vpx.under(folder, k) for k in known_tables):
+        problems.append(f"{folder} is not inside a Tables folder VPX uses ({'; '.join(known_tables)}). "
+                        "Choose a folder there, or add this one under Folders and options.")
+        return out
     add_to_popper = bool(popper_db) and str(want.get("popper") or "") != "no"
 
     # the ROM set

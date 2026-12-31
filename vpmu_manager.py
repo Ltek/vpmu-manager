@@ -445,9 +445,15 @@ def screens(st: State, mark_id: str) -> str:
     return "; ".join(said) or "Nothing needed writing."
 
 
+def known_tables_folders(st: State) -> list[str]:
+    """Every Tables folder VPX uses: the ones found plus any the user added under Folders and options."""
+    known = [f["path"] for f in st.data.get("folders", []) if f["kind"] == "Tables"]
+    return known + [p for p in common.settings().get("table_folders", []) if p not in known]
+
+
 def make_plan(st: State, want: dict[str, Any]) -> dict[str, Any]:
     db = popper.find_database(st.data.get("popper_dbs", []))
-    plan = installer.plan(want, st.data.get("rows", []), tables_root(st), str(db or ""))
+    plan = installer.plan(want, st.data.get("rows", []), tables_root(st), str(db or ""), known_tables_folders(st))
     size, settings, _, _ = screen_needs(st, [plan.get("set", "")])
     if size and plan.get("folder") and settings.get("scoreview", {}).get("scoreviewoutput") != "0":
         plan["steps"].insert(-1, "Write the .nix (and .ini if needed) that shows the game's screen on the DMD screen")
@@ -489,8 +495,7 @@ def install_table(st: State, want: dict[str, Any]) -> str:
                        lambda table, name: write_screens(st, table, [name]), roms_folders(st))
     workspace.used(sizes, plan.get("game_id", ""))
     if plan["folder"]:
-        known = [f["path"] for f in st.data.get("folders", []) if f["kind"] == "Tables"]
-        known += common.settings().get("table_folders", [])
+        known = known_tables_folders(st)
         if not any(vpx.under(plan["folder"], k) for k in known):  # or the Tables page would not see it
             common.set_setting("table_folders", common.settings().get("table_folders", []) + [plan["folder"]])
     check(st, install=False)
