@@ -106,6 +106,8 @@ drives takes a few minutes. An old copy of VPX 10.9 with its own settings folder
 
 ## 📰 What's new
 
+The app opens on this page.
+
 After **Check again**, this tab lists what changed since you last pressed **Mark as seen**:
 
 - tables that stopped working, for example after a VPMU update
@@ -164,10 +166,11 @@ several games in the folder, choose the game. Or tick what you have and point to
 | **Existing Table Folder** | The table's folder under Tables |
 
 Paths can be on a network share: in the picker, type or paste `\\nas\share\folder`. The app lists the steps, and
-anything in the way, before you press **Start**. There you can change the table folder and switch off adding to Popper.
-It then:
+anything in the way, before you press **Start**. There you can change the **Table name**, the table folder and switch
+off adding to Popper. The table name is filled in from the table file and names the folder, the files and the Popper
+entry. It then:
 
-- uses your table folder, or makes `<Tables>\<name of the .vpx>` and copies the table into it
+- uses your table folder, or makes `<Tables>\<table name>` and copies the table into it
 - applies a table patch (`.dif`, as the VPURemix System publishes) found beside the `.vpx` or in the same ZIP. The
   patched table is a new file named after the patch. A patch fits only the exact table version it was made for, so play
   a game afterwards

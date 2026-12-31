@@ -166,16 +166,19 @@ def check_folder(db: Path, table: str, vpx_dir: str) -> None:
         raise common.Blocked(f"Popper's database could not be read ({exc}).") from exc
 
 
-def add_game(db: Path, table: str, rom: str, vpx_dir: str) -> str:
+def add_game(db: Path, table: str, rom: str, vpx_dir: str, name: str = "") -> str:
     if common.popper_running():
         raise common.Blocked("Close PinUP Popper first.")
     con = _open(db)
     try:
         emu, relative = emulator_for(con, table, vpx_dir)
-        name = ntpath.splitext(ntpath.basename(table))[0]
+        name = name or ntpath.splitext(ntpath.basename(table))[0]
         if con.execute("SELECT 1 FROM Games WHERE EMUID = ? AND lower(GameFileName) = lower(?)",
                        (emu["EMUID"], relative)).fetchone():
             return f"{name} is already in Popper."
+        if con.execute("SELECT 1 FROM Games WHERE EMUID = ? AND lower(GameName) = lower(?)",
+                       (emu["EMUID"], name)).fetchone():
+            raise common.Blocked(f"Popper already has another table called {name}: choose another name.")
         cols = _cols(con, "Games")
     finally:
         con.close()

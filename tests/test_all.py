@@ -820,6 +820,28 @@ class Install(unittest.TestCase):
         with mock.patch.object(vpmu, "build_set", build):
             return installer.run(p, "", lambda *a: None, threading.Event(), None, None, set(), "")
 
+    def test_a_chosen_table_name(self):
+        vpx_file = self.table(self.dir / "Downloads")
+        software = self.dir / "gz.raw.zip"
+        software.write_bytes(b"x")
+        p = self.plan(vpx=str(vpx_file), software=str(software))
+        self.assertEqual(p["name"], "Godzilla (Stern 2021)")  # suggested
+        p = self.plan(vpx=str(vpx_file), software=str(software), name="Godzilla Premium.vpx")
+        folder = self.root / "Godzilla Premium"
+        self.assertEqual((p["ok"], p["name"], p["folder"]), (True, "Godzilla Premium", str(folder)), p["problems"])
+        self.assertIn("Add the table to PinUP Popper as Godzilla Premium",
+                      installer.plan(dict(vpx=str(vpx_file), software=str(software), name="Godzilla Premium"),
+                                     self.rows, str(self.root), "popper.db")["steps"])
+        self.go(p)
+        self.assertEqual(sorted(f.name for f in folder.iterdir() if f.is_file()),
+                         ["Godzilla Premium.vbs", "Godzilla Premium.vpx"])
+        self.assertTrue(vpx_file.is_file())
+        # already in its folder: nothing is renamed there
+        p = self.plan(vpx=str(folder / "Godzilla Premium.vpx"), software=str(software), name="Other")
+        self.assertEqual((p["folder"], p["file"], p["name"]), (str(folder), "Godzilla Premium.vpx", "Other"))
+        for bad in ("a/b", "x?", "CON", "dot."):
+            self.assertFalse(self.plan(vpx=str(vpx_file), software=str(software), name=bad)["ok"], bad)
+
     def test_from_a_table_file_and_a_download(self):
         vpx_file = self.table(self.dir / "Downloads")
         software = self.dir / "gz.raw.zip"
@@ -910,7 +932,7 @@ class Install(unittest.TestCase):
         self.assertTrue((other / "pinmame" / "roms" / "godzilla_117h.zip").is_file())
         self.assertTrue((other / vpx_file.name).is_file())
         yes = installer.plan({"vpx": str(vpx_file), "rom": str(rom)}, self.rows, str(self.root), "C:/PUPDatabase.db")
-        self.assertTrue(yes["popper"] and "Add the table to PinUP Popper" in yes["steps"])
+        self.assertTrue(yes["popper"] and any(s.startswith("Add the table to PinUP Popper") for s in yes["steps"]))
 
     def test_an_existing_folder_is_kept(self):
         folder = self.root / "Ghostbusters LE (Stern 2016)"

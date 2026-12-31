@@ -54,6 +54,7 @@ ANYWAY = "Install even if the version differs"
 BUILD_ANYWAY = "Build the ROM even though this table does not name it"
 SECOND_FILE = {"tbl_": "The Big Lebowski also needs a ZIP of the machine's game folder: choose both files."}
 SET_FILES = (".zip", ".7z")
+RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL", *(f"{d}{n}" for d in ("COM", "LPT") for n in range(1, 10))}
 
 
 def download_folder() -> Path:
@@ -180,11 +181,21 @@ def same_folder(a: Path, b: Path) -> bool:
 
 # ---------------------------------------------------------------- the plan
 
+def name_problem(name: str) -> str:
+    """Why Windows would not take this as a file or folder name; "" if it would."""
+    if re.search(r'[<>:"/\\|?*\x00-\x1f]', name):
+        return 'The table name cannot hold any of these characters: < > : " / \\ | ? *'
+    if name.endswith(".") or name.split(".")[0].strip().upper() in RESERVED_NAMES:
+        return f"Windows does not allow {name} as a file name."
+    return "The table name is too long." if len(name) > 150 else ""
+
+
 def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, popper_db: str) -> dict[str, Any]:
     """``want``: {game (row id), folder, vpx, rom, software (";" list), key}; blank is "I do not have it".
     For the table's files: ``inner`` (which table of an archive holding several), ``picks`` (other-named .nix / .ini to
     use) and ``use_new`` (files that replace the ones already there).
-    Edits to the steps: ``target`` (another table folder) and ``popper`` ("no": leave Popper alone).
+    Edits to the steps: ``name`` (what the table is installed as: its folder, its files and Popper), ``target`` (another
+    table folder) and ``popper`` ("no": leave Popper alone).
 
     Returns the steps in words, what stands in the way, and what ``run`` needs.
     """
@@ -298,6 +309,13 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     item, row = chosen
     versions = {s["set"]: s["version"] for s in item["sets"]}
     name = f"{row.get('name', '')} {row.get('edition', '')}".strip() + ("" if item is row else f" ({item['name']})")
+    chosen_name = str(want.get("name") or "").strip()
+    if chosen_name.lower().endswith(".vpx"):
+        chosen_name = chosen_name[:-4].strip()
+    if chosen_name and name_problem(chosen_name):
+        problems.append(name_problem(chosen_name))
+        chosen_name = ""
+    table_name = chosen_name or (table.stem if table is not None else "")
     wanted = next((s for s in script_sets if s in versions), "")
 
     if folder is None and vpx is not None:
@@ -308,8 +326,9 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         inside = vpx.suffix.lower() == ".vpx" and (vpx.parent.name.lower() == stem.lower()
                                                    or same_folder(vpx.parent.parent, Path(tables_root)))
         # a table that already has a folder keeps it: never a second one beside it
-        there = next((p.parent for p in sorted(Path(tables_root).glob("*/*.vpx")) if p.stem.lower() == stem.lower()), None)
-        folder = vpx.parent if inside else there or Path(tables_root) / stem
+        there = next((p.parent for p in sorted(Path(tables_root).glob("*/*.vpx"))
+                      if p.stem.lower() == table_name.lower()), None)
+        folder = vpx.parent if inside else there or Path(tables_root) / table_name
 
     target = normal(str(want.get("target") or ""))
     if target:  # the user's own choice of table folder
@@ -387,18 +406,25 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     else:
         steps.append(("Use the folder " if folder.is_dir() else "Create the folder ") + str(folder))
     files: list[dict[str, Any]] = []
+    file = table.name if table is not None else ""
+    # a table already in its folder keeps its file names (the user's files are never renamed); Popper gets the name
+    copied = table is not None and folder is not None and (dif is not None or root is not None or vpx.parent != folder)
+    rename = table_name if copied and table_name.lower() != table.stem.lower() else ""
+    if rename:
+        file = rename + table.suffix
     if table is not None and folder is not None:
         picks, use_new = ([str(v) for v in want.get(k) or []] for k in ("picks", "use_new"))
-        files = archive.companions(base, folder, root, picks, use_new, table.name)
+        files = archive.companions(base, folder, root, picks, use_new, table.name, rename)
         twice = [x["to"] for x in files if x["ticked"]]
         for to in sorted({t for t in twice if twice.count(t) > 1}):
             problems.append(f"Two files would become {to}: tick only one.")
         if dif is not None:
-            steps.append(f"Apply {dif.name} to {base.name} and put the result, {table.name}, in the folder ({base.name} is not changed)")
+            steps.append(f"Apply {dif.name} to {base.name} and put the result, {file}, in the folder ({base.name} is not changed)")
         elif root is not None:
-            steps.append(f"Unpack {vpx.name} and copy {table.name} and what comes with it into the folder")
+            steps.append(f"Unpack {vpx.name} and copy {table.name}{f' as {file}' if rename else ''} and what comes with it "
+                         "into the folder")
         elif vpx.parent != folder:
-            steps.append(f"Copy the table ({vpx.name}) into it")
+            steps.append(f"Copy the table ({vpx.name}) into it" + (f" as {file}" if rename else ""))
         for x in files:
             # the table's step covers what goes along under its own name; say what is renamed or replaced
             if x["ticked"] and x["state"] in ("copy", "replace") and (x["state"] == "replace" or x["to"] != x["name"]):
@@ -417,9 +443,9 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         if not any(folder.glob("*.vpx")) and vpx is None:
             steps.append("The folder has no .vpx yet: add the table to Popper once it does")
         elif add_to_popper:
-            steps.append("Add the table to PinUP Popper")
+            steps.append(f"Add the table to PinUP Popper as {table_name}" if table_name else "Add the table to PinUP Popper")
     steps.append("Have VPMU check the set")
-    out.update(ok=not problems, game_id=item["id"], popper=add_to_popper, game=name, set=rom_set, wanted=wanted, folder=str(folder or ""), vpx=str(vpx or ""),
+    out.update(ok=not problems, name=table_name, file=file, game_id=item["id"], popper=add_to_popper, game=name, set=rom_set, wanted=wanted, folder=str(folder or ""), vpx=str(vpx or ""),
                table=str(table or ""), foreign=bool(out.get("foreign")), unnamed=bool(foreign), base=str(base or ""), root=str(root or ""), files=files,
                rom=str(rom or ""), software=[str(p) for p in build], download=download, sets=sorted(versions))
     return out
@@ -487,7 +513,8 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         if table_file is not None:
             progress("Copying the table", -1)
             moved = table_file.parent != folder
-            placed = archive.place(base, folder, root, p["files"], patched) or ([f"copied the table to {folder}"] if moved else [])
+            placed = (archive.place(base, folder, root, p["files"], patched, p.get("file", ""))
+                      or ([f"copied the table to {folder}"] if moved else []))
             said += ([f"applied {Path(p['dif']).name}"] if patched is not None else []) + placed
         roms = folder / "pinmame" / "roms"
         progress("Putting the ROM set in the table's folder", -1)
@@ -511,7 +538,7 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
                 said += carry_saved(shared_folders((target or {}).get("inis", [])), roms.parent, p["sets"])
             except OSError as exc:
                 said.append(f"the saved scores and settings could not be copied: {exc}")
-        table = folder / table_file.name if table_file is not None else None
+        table = folder / (p.get("file") or table_file.name) if table_file is not None else None
         if table is None or not table.is_file():
             table = next(iter(sorted(folder.glob("*.vpx"), key=lambda f: f.stat().st_mtime, reverse=True)), None)
         if table is not None and p.get("anyway") and p.get("wanted") and p["set"] != p["wanted"]:
@@ -529,7 +556,7 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
             said.append("the folder has no .vpx yet")
         elif p["popper"] and popper_db is not None and table.name.lower() not in have_popper:
             try:
-                said.append(popper.add_game(popper_db, str(table), p["set"], vpx_dir))
+                said.append(popper.add_game(popper_db, str(table), p["set"], vpx_dir, p.get("name", "")))
             except common.Blocked as exc:
                 said.append(f"not added to Popper: {exc}")
 

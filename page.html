@@ -80,7 +80,7 @@ const store = {getItem: k => PREFS[k] ?? null, setItem: (k, v) => { PREFS[k] = S
   fetch('/api/pref', {method:'POST', keepalive:true, headers:{'Content-Type':'application/json','X-Token':TOKEN}, body:JSON.stringify({key:k, value:PREFS[k]})}), 250); }};
 const pref=(k,d)=>{try{return JSON.parse(store.getItem(k))??d}catch(e){return d}};
 let mk=pref('vpmu-makers',{});
-let S=null,tab=pref('vpmu-tab','setup'),open=null,search=pref('vpmu-search',''),last='',expanded=new Set(pref('vpmu-mods',[])),W=null,F=null;
+let S=null,tab='news',open=null,search=pref('vpmu-search',''),last='',expanded=new Set(pref('vpmu-mods',[])),W=null,F=null;
 let UPD=null,DISK=null,BK={};  // loaded when asked for: updates, disk space, score backups
 let wdirs=pref('vpmu-install-dirs',{});  // the folder each of the installer's Browse buttons last picked from
 let on=Object.assign(Object.fromEntries(CHIPS.map(c=>[c[0],!!c[2]])),pref('vpmu-chips',{}));
@@ -216,7 +216,7 @@ const HAVE=[['vpx','Table File','The .vpx, or a ZIP, 7z or RAR holding it (for o
  ['rom','Premade ROM file','The <set>.zip VPMU can already use',['.zip','.7z']],['folder','Existing Table Folder','Its folder under Tables',null]];
 const items=()=>S.rows.flatMap(r=>[r,...r.mods.map(m=>({...m,maker:r.maker,label:r.name+' '+r.edition+' ('+m.name+')'}))]).filter(x=>x.sets&&x.sets.length);
 // Folder to look in starts as the workspace folder, when one is set
-function newWizard(game){W={game:game||'',lookin:wsNow()||pref('vpmu-lookin',''),found:null,auto:{},anyway:false,have:{},path:{},inner:'',dif:'',picks:[],useNew:[],key:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;render(true);if(W.lookin)lookIn()}
+function newWizard(game){W={game:game||'',lookin:wsNow()||pref('vpmu-lookin',''),found:null,auto:{},anyway:false,have:{},path:{},inner:'',dif:'',picks:[],useNew:[],key:'',name:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;render(true);if(W.lookin)lookIn()}
 // fill the fields from the folder; what you typed or picked yourself is left alone
 async function lookIn(){if(!W||!W.lookin)return;const w=W,seq=W.seqL=(W.seqL||0)+1;W.looking=true;render(true);
  let r;try{r=await api('/api/look-in',{path:W.lookin,game:W.game})}catch(e){w.looking=false;if(w===W){W.found=null;render(true)}return}
@@ -229,7 +229,7 @@ function foundNote(){if(W.looking)return '<p class="small"><span class="spin"></
  return `<p class="small muted">Found: ${n}.${unsure?' Choose the game, or pick the file below.':''}</p>`}
 function others(id){const list=W.found?.[id]||[];if(list.length<2&&!(list.length===1&&!W.have[id]))return '';
  return `<select class="wide" data-found="${id}" style="margin-top:8px"><option value="">Files found in the folder (${list.length})...</option>${list.map(p=>`<option value="${esc(p)}" ${W.path[id]===p?'selected':''}>${esc(p.split(/[\\/]/).pop())}</option>`).join('')}</select>`}
-const want=()=>Object.assign({dif:W.dif,anyway:W.anyway?'yes':'',inner:W.inner,picks:W.picks,use_new:W.useNew,game:W.game,key:W.key,key2:W.key2||'',target:W.target,popper:W.popper?'':'no'},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
+const want=()=>Object.assign({dif:W.dif,anyway:W.anyway?'yes':'',inner:W.inner,picks:W.picks,use_new:W.useNew,game:W.game,key:W.key,key2:W.key2||'',name:W.name,target:W.target,popper:W.popper?'':'no'},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
 async function replan(){if(!W)return;const w=W,seq=W.seq=(W.seq||0)+1;
  if((W.have.vpx&&W.path.vpx)||(W.have.folder&&W.path.folder)){W.reading=true;setTimeout(()=>{if(w===W&&W.reading)render(true)})}
  const r=await api('/api/plan',want()).finally(()=>{w.reading=false});if(w===W&&seq===W.seq){W.plan=r;if(r.game_id)W.game=r.game_id;render(true)}}
@@ -293,6 +293,7 @@ function wizardView(){
  ${p&&p.keys===2?`<p><input type="password" class="wide" id="wkey2" data-w="key2" autocomplete="off" placeholder="Second key (used once, not saved)" value="${esc(W.key2||'')}"></p>`:''}
  ${W.reading?'<p><span class="spin"></span> Reading the table file...</p>':''}
  ${p&&started?`<h3>Steps${p.game?': '+esc(p.game):''}</h3>${p.problems.length?`<ul class="plan warn-t">${p.problems.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+ ${p.name||W.name?`<p>Table name<br><input type="text" class="wide" id="wname" data-w="name" value="${esc(W.name||p.name||'')}">${W.name?' <button data-resetname="1">Use the suggested one</button>':''}<br><span class="muted small">Used for the table's folder, its files and PinUP Popper. A table already in its folder keeps its file names.</span></p>`:''}
  ${p.folder||W.target?`<p>Table folder<br><input type="text" class="wide" id="wtarget" data-w="target" value="${esc(W.target||p.folder||'')}"> <button data-browse="target" title="Pick the folder to make the table folder in">Put it in another folder...</button>${W.target?' <button data-resettarget="1">Use the suggested one</button>':''}</p>`:''}
  ${S.data.popper?`<p><label><input type="checkbox" data-wpopper="1" ${W.popper?'checked':''}> Add to PinUP Popper</label></p>`:''}
  ${p.part?`<p><label><input type="checkbox" data-parts="1" ${p.part_allowed?'checked':''}> Let VPMU download it: ${esc(p.part)}</label><br><span class="muted small">Downloaded once; the game runs on it. Remembered for other games that need such a download (also under Folders and options).</span></p>`:''}
@@ -303,7 +304,7 @@ function wizardView(){
  <p><button class="primary" data-start="1" ${p&&p.ok&&started&&!W.reading?'':'disabled'}>Start</button> <button data-closew="1">Close</button></p></div>`;
 }
 // an Existing Table Folder fills Table File with its .vpx; a Table File you chose yourself is left alone
-function dropFolderVpx(){if(W.fromFolder&&W.path.vpx===W.fromFolder){delete W.have.vpx;delete W.path.vpx;W.inner='';W.dif='';W.picks=[];W.useNew=[]}W.fromFolder=''}
+function dropFolderVpx(){if(W.fromFolder&&W.path.vpx===W.fromFolder){delete W.have.vpx;delete W.path.vpx;W.inner='';W.dif='';W.picks=[];W.useNew=[];W.name=''}W.fromFolder=''}
 async function fillFromFolder(){
  const w=W,folder=W.path.folder||'';dropFolderVpx();
  if(folder&&!W.path.vpx){const r=await api('/api/browse',{path:folder,kinds:['.vpx']});if(w!==W||folder!==W.path.folder)return;
@@ -333,7 +334,7 @@ function chosen(path){
   W.target=name?path.replace(/[\\/]+$/,'')+sep+name:path;render(true);replan();return}
  if(F.field==='lookin'){W.lookin=path;store.setItem('vpmu-lookin',JSON.stringify(path));lookIn();return}
  delete W.auto[F.field];W.have[F.field]=true;
- if(F.field==='vpx'||F.field==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[]}
+ if(F.field==='vpx'||F.field==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[];W.name=''}
  remember(F.field,path);W.path[F.field]=F.field==='software'&&W.plan?.multi&&W.path.software&&!W.path.software.split(';').includes(path)?W.path.software+';'+path:path;  // several files only for the games built from several
  W.plan=null;render(true);if(F.field==='folder')fillFromFolder();else replan();
 }
@@ -433,6 +434,7 @@ document.addEventListener('click',async e=>{
  else if(d.fsclose){F.seq++;$('#fs').close()}
  else if(d.fsgo)browseTo($('#fspath').value);
  else if(d.resettarget){W.target='';replan()}
+ else if(d.resetname){W.name='';replan()}
  else if(d.browse==='target')browse('target','Make the table folder in',[],wdirs.target||S.tables_root);
  else if(d.browse==='lookin')browse('lookin','Look in this folder',[],W.lookin||wdirs.software||S.download_folder);
  else if(d.browse){const h=HAVE.find(x=>x[0]===d.browse);browse(d.browse,h[1],h[3]||[],wdirs[d.browse]||(d.browse==='folder'?S.tables_root:S.download_folder))}
@@ -482,17 +484,17 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
  if(['workspace','workspace_now','download_folder','tables_root','popper_db','table_folders','vpx_dirs'].includes(t.id)){try{await api('/api/setting',{what:t.id,value:t.value})}finally{refresh(true)}}
- else if(d.inner){W.inner=t.value;W.picks=[];W.useNew=[];t.blur();replan()}
+ else if(d.inner){W.inner=t.value;W.name='';W.picks=[];W.useNew=[];t.blur();replan()}
  else if(d.dif){W.dif=t.value;t.blur();replan()}
  else if(d.pickfile){W.picks=t.checked?[...W.picks,d.pickfile]:W.picks.filter(x=>x!==d.pickfile);t.blur();replan()}
  else if(d.clash){W.useNew=W.useNew.filter(x=>x!==d.clash).concat(t.value?[d.clash]:[]);t.blur();replan()}
- else if(d.found){if(t.value){W.have[d.found]=true;W.path[d.found]=t.value;delete W.auto[d.found];if(d.found==='vpx'){W.inner='';W.dif='';W.picks=[];W.useNew=[]}}t.blur();render(true);replan()}
+ else if(d.found){if(t.value){W.have[d.found]=true;W.path[d.found]=t.value;delete W.auto[d.found];if(d.found==='vpx'){W.inner='';W.dif='';W.picks=[];W.useNew=[];W.name=''}}t.blur();render(true);replan()}
  else if(d.have){delete W.auto[d.have];W.have[d.have]=t.checked;W.plan=null;if(d.have==='folder'&&!t.checked)dropFolderVpx();render(true);if(d.have==='folder'&&t.checked)fillFromFolder();else replan()}
  else if(d.anyway){W.anyway=t.checked;t.blur();replan()}
  else if(d.parts){t.blur();await api('/api/setting',{what:'fetch_parts',value:t.checked?'yes':''});await refresh();replan()}
  else if(d.wpopper){W.popper=t.checked;store.setItem('vpmu-popper',JSON.stringify(t.checked));replan()}
  else if(d.w){delete W.auto[d.w];if(d.w==='lookin'){W.lookin=t.value.trim();store.setItem('vpmu-lookin',JSON.stringify(W.lookin));t.blur();if(W.lookin)lookIn();else{W.found=null;render(true)}}
-  else{if(d.w==='target')W.target=t.value.trim();else if(d.w==='key')W.key=t.value;else if(d.w==='key2')W.key2=t.value;else{W.path[d.w]=t.value;remember(d.w,t.value);if(d.w==='vpx'||d.w==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[]}}t.blur();if(d.w==='folder')fillFromFolder();else replan()}}
+  else{if(d.w==='target')W.target=t.value.trim();else if(d.w==='name')W.name=t.value.trim();else if(d.w==='key')W.key=t.value;else if(d.w==='key2')W.key2=t.value;else{W.path[d.w]=t.value;remember(d.w,t.value);if(d.w==='vpx'||d.w==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[];W.name=''}}t.blur();if(d.w==='folder')fillFromFolder();else replan()}}
  else if(d.flag){await api('/api/setting',{what:d.flag,value:t.checked?'yes':''});refresh(true)}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&['workspace','workspace_now','download_folder','tables_root','popper_db','table_folders','vpx_dirs'].includes(e.target.id))e.target.blur()});

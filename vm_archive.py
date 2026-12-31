@@ -155,13 +155,14 @@ def dif_files(table: Path, root: Path | None, chosen: Path) -> list[Path]:
 
 
 def companions(table: Path, dest: Path, root: Path | None, picks: list[str], use_new: list[str],
-               name: str = "") -> list[dict[str, Any]]:
+               name: str = "", rename: str = "") -> list[dict[str, Any]]:
     """The files that go with ``table`` into the folder ``dest``, and what happens to each.
 
     Same name as the table: copied. ``<folder>.nix``: copied under the new folder's name. Any other .nix or .ini beside
     it: only offered, and renamed to the table's name when ticked.  ``name``: the file the table is installed as, when a
     patch makes a new one: the files then take that name, and the old table's .vbs stays behind (VPX would run it
-    instead of the patched script).
+    instead of the patched script).  ``rename``: the name the user chose for the table: what would take the table's
+    name takes that one.
     """
     stem = Path(name).stem if name else table.stem
     patched = stem.lower() != table.stem.lower()
@@ -171,6 +172,8 @@ def companions(table: Path, dest: Path, root: Path | None, picks: list[str], use
     out: list[dict[str, Any]] = []
 
     def add(p: Path, to: str, offered: bool) -> None:
+        if rename and Path(to).stem.lower() == stem.lower():
+            to = rename + Path(to).suffix
         d = dest / to
         ticked = not offered or str(p) in picks
         if not d.exists():
@@ -213,19 +216,20 @@ def companions(table: Path, dest: Path, root: Path | None, picks: list[str], use
     return out
 
 
-def place(table: Path, folder: Path, root: Path | None, files: list[dict[str, Any]], made: Path | None = None) -> list[str]:
+def place(table: Path, folder: Path, root: Path | None, files: list[dict[str, Any]], made: Path | None = None,
+          name: str = "") -> list[str]:
     """Copy the table and its files into ``folder``. From an archive, everything beside the table goes along.
-    ``made``: the patched table, copied instead of ``table``."""
+    ``made``: the patched table, copied instead of ``table``. ``name``: the file name it gets in ``folder``."""
     said: list[str] = []
     folder.mkdir(parents=True, exist_ok=True)
     handled = {os.path.normcase(x["id"]) for x in files}
     src = table.parent
     one = made or table
     if made is not None or src.resolve() != folder.resolve():
-        target = folder / one.name
+        target = folder / (name or one.name)
         if target.exists():
             if not _same(one, target):
-                said.append(f"{one.name} was already there and is kept")
+                said.append(f"{target.name} was already there and is kept")
         else:
             shutil.copy2(one, target)
     if src.resolve() != folder.resolve():

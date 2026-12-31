@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.31.47
+
+- **Table name** when installing a new table: filled in from the table file, and yours to change. It names the table's
+  folder, its files and its entry in PinUP Popper. A table already in its folder keeps its file names.
+- The app always opens on **What's new**.
+
 ## v2026.12.30.46
 
 - **Default workspace folder** under Folders and options. A different folder saved on What's new is used until you press
