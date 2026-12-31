@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.12.31.62
+
+- **A chain missing more than one certificate is now completed fully**, not just the first link (confirmed:
+  americanpinball.com's own intermediate also needed one more above it). A "Not read" problem now carries the time
+  it was found. A game whose maker page could not be read just now says that, not that the maker has no download.
+
 ## v2026.12.31.61
 
 - **A maker's page that does not send its own certificate chain fully** (American Pinball's: confirmed against the

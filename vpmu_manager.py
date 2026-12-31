@@ -174,15 +174,20 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     data["supported"] = [{"set": s["set"], "title": s["title"]} for s in supported]
 
     cached = common.load_json("makers.json", {})
-    entries, failed = cached.get("entries", []), st.data.get("maker_problems", [])
+    entries = cached.get("entries", [])
+    failed, failed_when = st.data.get("maker_problems", []), st.data.get("maker_problems_when", data["when"])
     if online or not entries:
         st.progress("Reading the makers' pages")
         fresh, failed = makers.read_all(common.fetch)
+        failed_when = data["when"]
         if fresh:
             entries = fresh
             common.save_json("makers.json", {"entries": entries, "when": data["when"]})
     data["maker_problems"] = failed
-    data["problems"] += failed
+    data["maker_problems_when"] = failed_when
+    data["problems"] += [f"{p} ({failed_when})" for p in failed]
+    # which makers' pages could not be read just now, by name, so a row whose maker has no download can say why
+    data["makers_unread"] = sorted({p.split(":", 1)[0].strip() for p in failed})
     data["online_when"] = data["when"] if online else st.data.get("online_when", "")
 
     st.progress("Looking at your tables")
@@ -199,7 +204,7 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     if db:
         for inst in found["installs"]:
             data["emulators"].append(popper.emulator_status(db, popper.layout_for(inst, tables_folder(inst, data))))
-    data["rows"] = catalog.build(supported, entries, makers.PAGES)
+    data["rows"] = catalog.build(supported, entries, makers.PAGES, data["makers_unread"])
     st.data = data
     rows = audited(st)
     st.progress("Looking in your workspace folder")

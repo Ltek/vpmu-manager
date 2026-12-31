@@ -85,13 +85,16 @@ def _row_id(name: str, edition: str) -> str:
 
 
 def build(supported: list[dict[str, Any]], makers: list[dict[str, Any]],
-          pages: dict[str, str] | None = None) -> list[dict[str, Any]]:
-    """Rows for the Tables tab. ``makers``: [{maker, name, edition, version, url, page}] from vm_makers."""
+          pages: dict[str, str] | None = None, unread: list[str] = ()) -> list[dict[str, Any]]:
+    """Rows for the Tables tab. ``makers``: [{maker, name, edition, version, url, page}] from vm_makers. ``unread``:
+    maker names whose page could not be read just now, so a row with no download can say that, not just "none"."""
     rows: dict[str, dict[str, Any]] = {}
+    unread_set = set(unread)
 
     def new_row(rid: str, maker: str, name: str, edition: str, support: bool) -> dict[str, Any]:
         return rows.setdefault(rid, {"id": rid, "maker": maker, "name": name, "edition": edition, "support": support,
-                                     "sets": [], "mods": [], "maker_version": "", "url": "", "page": "", "note": ""})
+                                     "sets": [], "mods": [], "maker_version": "", "url": "", "page": "", "note": "",
+                                     "page_unread": maker in unread_set})
 
     for s in supported:
         name, edition, version, mod = split_title(s["title"])

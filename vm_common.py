@@ -186,6 +186,28 @@ def missing_intermediate(der: bytes, timeout: int = 15) -> str:
             return ""
 
 
+def missing_chain(der: bytes, timeout: int = 15, limit: int = 5) -> list[str]:
+    """Every certificate :func:`missing_intermediate` can reach by walking each one's own Authority Information
+    Access the same way, from this one up towards a root -- a server may not send one link, or several. Stops at
+    the first it cannot fetch, a self-signed one (nothing further to fetch), or ``limit`` certificates, whichever
+    comes first."""
+    chain: list[str] = []
+    current = der
+    for _ in range(limit):
+        pem = missing_intermediate(current, timeout)
+        if not pem:
+            break
+        chain.append(pem)
+        try:
+            next_der = ssl.PEM_cert_to_DER_cert(pem)
+        except ssl.SSLError:
+            break
+        if ca_issuer_url(next_der) == ca_issuer_url(current):  # the same link again: stop rather than loop forever
+            break
+        current = next_der
+    return chain
+
+
 def tls_diagnosis(host: str, port: int = 443, timeout: int = 10) -> str:
     """Why a site's own certificate does not verify, once the certificate itself is not the reason (this app's own
     trust, Windows' store included, already has enough roots): most often the site is not sending the intermediate
@@ -215,15 +237,17 @@ def fetch(url: str, timeout: int = 30) -> str:
             raise
         port = urllib.parse.urlparse(url).port or 443
         host = urllib.parse.urlparse(url).hostname or url
-        # the server most likely did not send its intermediate certificate(s) itself: get the one its own
-        # certificate names (the same step a browser takes), add it, and try the real, full verification again
+        # the server most likely did not send its intermediate certificate(s) itself: walk up from its own
+        # certificate (the same steps a browser takes), adding each one found, then try the real, full
+        # verification again -- the chain may be missing more than one link
         try:
             der = _peer_certificate(host, port, timeout)
         except (OSError, ssl.SSLError):
             der = None
-        intermediate = missing_intermediate(der, timeout) if der else ""
-        if intermediate:
-            ctx.load_verify_locations(cadata=intermediate)
+        chain = missing_chain(der, timeout) if der else []
+        if chain:
+            for pem in chain:
+                ctx.load_verify_locations(cadata=pem)
             try:
                 with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:  # noqa: S310
                     return r.read().decode("utf-8", errors="replace")

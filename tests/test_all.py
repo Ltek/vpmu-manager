@@ -612,6 +612,70 @@ class Https(unittest.TestCase):
             leaf_srv.shutdown()
             inter_srv.shutdown()
 
+    def test_fetch_recovers_a_chain_missing_two_links(self):
+        """As above, but the server's issuer is itself not directly under the trusted root: the chain is missing
+        two links (as americanpinball.com's genuinely is -- its intermediate's own issuer, the real root, was also
+        not already trusted here when this was found), so fetch() has to walk up twice, not just once."""
+        fx = Path(__file__).parent / "fixtures"
+        leaf_port, inter2_port = 48176, 48175  # baked into chain2-leaf-cert.pem's and chain2-intermediate2.pem's AIA
+        import http.server
+        import ssl as ssl_mod
+        import threading
+
+        leaf_ctx = ssl_mod.SSLContext(ssl_mod.PROTOCOL_TLS_SERVER)
+        leaf_ctx.load_cert_chain(str(fx / "chain2-leaf-cert.pem"), str(fx / "chain2-leaf-key.pem"))
+
+        class LeafHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):  # noqa: N802
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.end_headers()
+                self.wfile.write(b"the deeper page")
+
+        leaf_srv = http.server.HTTPServer(("127.0.0.1", 0), LeafHandler)
+        leaf_srv.socket = leaf_ctx.wrap_socket(leaf_srv.socket, server_side=True)
+        bound_port = leaf_srv.server_address[1]
+        leaf_thread = threading.Thread(target=leaf_srv.serve_forever, daemon=True)
+        leaf_thread.start()
+
+        inter2_der = ssl_mod.PEM_cert_to_DER_cert((fx / "chain2-intermediate2.pem").read_text())
+        inter1_der = ssl_mod.PEM_cert_to_DER_cert((fx / "chain2-intermediate1.pem").read_text())
+
+        def served(path_to_der):
+            class Handler(http.server.BaseHTTPRequestHandler):
+                def log_message(self, *a):
+                    pass
+
+                def do_GET(self):  # noqa: N802
+                    name = self.path.rsplit("/", 1)[-1]
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/pkix-cert")
+                    self.end_headers()
+                    self.wfile.write(path_to_der[name])
+
+            return Handler
+
+        inter2_srv = http.server.HTTPServer(("127.0.0.1", leaf_port), served({"inter2.cer": inter2_der}))
+        inter1_srv = http.server.HTTPServer(("127.0.0.1", inter2_port), served({"inter1.cer": inter1_der}))
+        for srv in (inter2_srv, inter1_srv):
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            def test_context():
+                c = ssl_mod.create_default_context()
+                c.load_verify_locations(str(fx / "chain2-root.pem"))
+                return c
+
+            with mock.patch.object(common, "https_context", test_context):
+                got = common.fetch(f"https://127.0.0.1:{bound_port}/")
+            self.assertEqual(got, "the deeper page")
+        finally:
+            leaf_srv.shutdown()
+            inter2_srv.shutdown()
+            inter1_srv.shutdown()
+
 
 class NotInPopper(unittest.TestCase):
     def setUp(self):
@@ -1308,6 +1372,11 @@ class Install(unittest.TestCase):
         self.assertIn("Unity", said)
         looney = self.plan(game=row(self.rows, "Looney Tunes")["id"])
         self.assertIn("no direct download", " ".join(looney["problems"]))
+        # a maker's page that could not be read just now says that, not that the maker has no download at all
+        unread_rows = catalog.build(SUPPORTED, [], unread=["Spooky Pinball"])
+        said = " ".join(installer.plan({"game": row(unread_rows, "Looney Tunes")["id"]}, unread_rows, str(self.root), "")["problems"])
+        self.assertIn("could not be read just now", said)
+        self.assertIn("Refresh All", said)
 
     def test_no_table_yet_keeps_the_set(self):
         p = self.plan(game=self.gz)

@@ -407,8 +407,13 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
                 download = url
                 rom_set = rom_set if rom_set and versions.get(rom_set) == latest else next(s for s, v in versions.items() if v == latest)
             elif not url:
-                problems.append("The maker gives no direct download for this game: get the software from the maker "
-                                f"({row.get('page') or 'see its site'}) and tick Maker File.")
+                if row.get("page_unread"):
+                    problems.append(f"{row.get('maker') or 'The maker'}'s page could not be read just now (not that it has no "
+                                    f"download): get the software yourself ({row.get('page') or 'see its site'}) and tick Maker "
+                                    "File, or press Refresh All and try again.")
+                else:
+                    problems.append("The maker gives no direct download for this game: get the software from the maker "
+                                    f"({row.get('page') or 'see its site'}) and tick Maker File.")
             else:
                 problems.append(f"The maker's download is {latest or 'a version not stated'}; this table needs "
                                 f"{target or ', '.join(sorted(set(versions.values())))}. Get that version yourself and tick Maker File, "
