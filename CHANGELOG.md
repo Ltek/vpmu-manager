@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.31.69
+
+- **Quick filters** on Tables, above Makers: **Available to Install**, **Ready now (nothing to fetch)**, **Needs
+  attention**, **No key needed**. Picking one takes over from Makers and Status for as long as it is on.
+
 ## v2026.12.31.68
 
 - **Search VPUniverse for the table**: on a VPMU-supported game's row, a link to a search for the table file on

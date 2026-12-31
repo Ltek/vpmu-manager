@@ -137,6 +137,10 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
 
 - **Filters**: by maker (Stern split into SPIKE 1, 2 and 3) and by status, plus a search box. Stern SPIKE 1 games are
   listed too: PinMAME plays them, and VPMU's app builds their sets.
+- **Quick filters**, above Makers: **Available to Install** (not installed, VPMU supports it, the maker's download
+  and a VPUniverse search are both there), **Ready now** (nothing left to fetch), **Needs attention** (a problem, an
+  outdated script, or the maker has newer code than VPMU's set), **No key needed** (not installed and its update is
+  not encrypted). Picking one replaces Makers and Status for as long as it is on; click it again to go back to them.
 - **Open a row** to see what the table needs and the buttons for it.
 - **Installed** marks a table that is set up. **Ready** appears beside **Update available** when the app has what the
   update needs: the maker's download, or the file in your workspace.

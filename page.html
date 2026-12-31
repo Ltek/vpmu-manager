@@ -83,6 +83,13 @@ const store = {getItem: k => PREFS[k] ?? null, setItem: (k, v) => { PREFS[k] = S
 const pref=(k,d)=>{try{return JSON.parse(store.getItem(k))??d}catch(e){return d}};
 let mk=pref('vpmu-makers',{});
 let S=null,tab='news',open=null,search=pref('vpmu-search',''),last='',expanded=new Set(pref('vpmu-mods',[])),W=null,F=null;
+let quick=pref('vpmu-quick','');  // Tables page: one quick filter at a time, on top of Makers and Status
+const QUICK=[
+ ['available',"Available to Install",x=>!x.flags.includes('installed')&&x.support&&x.url&&x.vpuniverse_search],
+ ['ready_now',"Ready now (nothing to fetch)",x=>!x.flags.includes('installed')&&x.flags.includes('ready')],
+ ['needs_attention',"Needs attention",x=>x.flags.includes('problem')||x.flags.includes('old_script')||x.flags.includes('maker_newer')],
+ ['no_key',"No key needed",x=>!x.flags.includes('installed')&&x.support&&!x.keys],
+];
 let UPD=null,DISK=null,BK={},NIP=null,NIPticks={};  // loaded when asked for: updates, disk space, score backups, Not in Popper
 let wdirs=pref('vpmu-install-dirs',{});  // the folder each of the installer's Browse buttons last picked from
 let on=Object.assign(Object.fromEntries(CHIPS.map(c=>[c[0],!!c[2]])),pref('vpmu-chips',{}));
@@ -96,7 +103,9 @@ async function api(path,body){const r=await fetch(path,{method:'POST',headers:{'
 const KIND={installed:'st-done',ready:'st-done',problem:'st-bad',update:'st-todo',needs_rom:'st-todo',needs_table:'st-todo',not_popper:'st-todo',old_script:'st-todo',maker_newer:'st-todo',needs_nix:'st-todo',needs_ini:'st-todo'};
 const chip=f=>`<span class="stchip ${KIND[f]||'st-idle'}">${esc(CHIPS.find(c=>c[0]===f)?.[1]||f)}</span>`;
 function shown(r){
- if(mk[r.maker]===false)return false;const all=[r,...r.mods];
+ const all=[r,...r.mods];
+ if(quick)return all.some(QUICK.find(q=>q[0]===quick)[2]);  // its own pick: Makers and Status are not applied too
+ if(mk[r.maker]===false)return false;
  return all.some(x=>{const sp=x.flags.filter(f=>SPECIAL.includes(f));if(sp.some(f=>!on[f]))return false;
   const st=x.flags.filter(f=>!SPECIAL.includes(f)&&!EXTRA.includes(f));
   if(x.flags.some(f=>EXTRA.includes(f)&&on[f]))return true;return st.length?st.some(f=>on[f]):sp.length>0});
@@ -401,11 +410,12 @@ function nipView(){
 }
 function tablesView(){
  const count=f=>S.rows.reduce((n,r)=>n+[r,...r.mods].filter(x=>x.flags.includes(f)).length,0);
+ const qcount=test=>S.rows.filter(r=>[r,...r.mods].some(test)).length;
  const q=search.toLowerCase();
  const hit=x=>(x.name+' '+(x.edition||'')+' '+(x.maker||'')).toLowerCase().includes(q);
  const rows=S.rows.filter(shown).filter(r=>!q||hit(r)||r.mods.some(hit));
  const makers=MAKERS.filter(m=>S.rows.some(r=>r.maker===m));
- return `<div class="panel"><h3>Makers</h3><div>${makers.map(m=>`<button class="pill ${mk[m]===false?'':'active'}" data-maker="${esc(m)}">${esc(m)} (${S.rows.filter(r=>r.maker===m).length})</button>`).join('')}
+ return `<div class="panel"><div>${QUICK.map(([id,label,test])=>`<button class="pill ${quick===id?'active':''}" data-quick="${id}">${esc(label)} (${qcount(test)})</button>`).join('')}</div><h3>Makers</h3><div>${makers.map(m=>`<button class="pill ${mk[m]===false?'':'active'}" data-maker="${esc(m)}">${esc(m)} (${S.rows.filter(r=>r.maker===m).length})</button>`).join('')}
  <button class="small-btn" data-makers="all">All</button> <button class="small-btn" data-makers="none">None</button></div><h3>Status</h3><div>${CHIPS.map(c=>`<button class="pill ${on[c[0]]?'active':''}" data-chip="${c[0]}">${esc(c[1])} (${count(c[0])})</button>`).join('')}
  <button class="small-btn" data-chips="all">All</button> <button class="small-btn" data-chips="none">None</button></div>
  <p><input type="text" id="search" class="wide" placeholder="Search by name or maker" value="${esc(search)}"> <span class="muted">${rows.length} of ${S.rows.length}</span></p>
@@ -497,6 +507,7 @@ document.addEventListener('click',async e=>{
  else if(d.mods){expanded.has(d.mods)?expanded.delete(d.mods):expanded.add(d.mods);store.setItem('vpmu-mods',JSON.stringify([...expanded]));render(true)}
  else if(d.tab){tab=d.tab;store.setItem('vpmu-tab',JSON.stringify(tab));W=null;render(true)}
  else if(d.maker){mk[d.maker]=mk[d.maker]===false;store.setItem('vpmu-makers',JSON.stringify(mk));render(true)}
+ else if(d.quick){quick=quick===d.quick?'':d.quick;store.setItem('vpmu-quick',JSON.stringify(quick));render(true)}
  else if(d.makers){mk=d.makers==='all'?{}:Object.fromEntries(MAKERS.map(m=>[m,false]));store.setItem('vpmu-makers',JSON.stringify(mk));render(true)}
  else if(d.chips){on=Object.fromEntries(CHIPS.map(c=>[c[0],d.chips==='all']));store.setItem('vpmu-chips',JSON.stringify(on));render(true)}
  else if(d.chip){on[d.chip]=!on[d.chip];store.setItem('vpmu-chips',JSON.stringify(on));render(true)}
