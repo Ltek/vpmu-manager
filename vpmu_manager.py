@@ -74,6 +74,10 @@ class State:
             except Exception as exc:  # noqa: BLE001 - shown on the page, with the trace in the log
                 traceback.print_exc()
                 error = f"{name} failed: {type(exc).__name__}: {exc}"
+                # the trace goes in the history too (Save report): the app runs without a console window, so
+                # what printed it was lost (a MemoryError while installing Scooby-Doo said nothing else)
+                common.log(f"{name} failed, where: " + " | ".join(
+                    line.strip() for line in traceback.format_exc().splitlines()[-12:] if line.strip()))
             if error:
                 common.log(error)
             with self.lock:

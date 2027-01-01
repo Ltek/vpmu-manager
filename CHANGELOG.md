@@ -1,5 +1,11 @@
 # Changelog
 
+## v2027.01.01.84
+
+- **A crash's details are kept.** When a step fails with an error the app did not expect, where it happened is now
+  written to the history, so **Save report** holds it. The app runs without a console window, so these details
+  were lost (installing Scooby-Doo stopped with only "MemoryError").
+
 ## v2027.01.01.83
 
 - **A VPMU game's own screen wins the DMD screen over MediaLoop and a PuP priority.** Batman 66 SLE's screen was drawn

@@ -1279,6 +1279,29 @@ class Start(unittest.TestCase):
         self.assertTrue(any("VPUniverse" in p and "no tables were recognised" in p for p in st.data["problems"]), st.data["problems"])
 
 
+class JobErrors(unittest.TestCase):
+    def test_a_crash_in_a_job_leaves_its_trace_in_the_history(self):
+        """The app runs without a console: a crash's trace went nowhere (a MemoryError while installing Scooby-Doo,
+        "Installing the table failed: MemoryError:", with nothing else). It is in the history now, so Save report
+        has it."""
+        st = app.State()
+
+        def boom() -> str:
+            def deep_inside() -> None:
+                raise MemoryError()
+            deep_inside()
+            return ""
+        with mock.patch.object(app.traceback, "print_exc"):
+            self.assertTrue(st.start("Installing the table", boom))
+            for _ in range(50):
+                if not st.job["running"]:
+                    break
+                time.sleep(0.05)
+        self.assertEqual(st.job["error"], "Installing the table failed: MemoryError: ")
+        said = [h["text"] for h in common.load_json("history.json", []) if "failed, where:" in h["text"]]
+        self.assertTrue(said and "deep_inside" in said[-1] and "MemoryError" in said[-1], said)
+
+
 class Play(unittest.TestCase):
     def test_starts_vpx_like_popper(self):
         root = TMP / "playvpx"
