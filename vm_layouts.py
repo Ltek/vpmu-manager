@@ -62,14 +62,20 @@ def _number(value: str, default: int) -> int:
 
 
 def outranking(table: Path, sets: list[str], settings: dict[str, dict[str, str]], pup_roots: list[Path]) -> list[str]:
-    """Renderers that would draw on the DMD screen instead of the layout."""
+    """Renderers that would draw on the DMD screen instead of the layout.
+
+    MediaLoop counts whenever it is switched on: it also plays videos named in VPinballX.ini or Popper's media, not
+    only a table's own medias folder (Batman 66 SLE's screen was drawn small in MediaLoop's DMD box over a video that
+    was not in its folder). A PuP pack counts when one is found for the game's sets, or when the table's own .ini
+    gives PuP a priority (its pack may be named otherwise)."""
     view = settings.get("scoreview", {})
     rank = lambda name: _number(view.get("priority." + name, ""), PRIORITY[name])  # noqa: E731
+    own = vpx.read_ini(table.with_suffix(".ini")).get("scoreview", {})
     has = {
-        "pup": any((root / s).is_dir() for root in [table.parent / "pupvideos", *pup_roots] for s in sets),
+        "pup": any((root / s).is_dir() for root in [table.parent / "pupvideos", *pup_roots] for s in sets)
+        or bool(own.get("priority.pup")),
         "b2s": table.with_suffix(".directb2s").is_file(),
-        "medialoop": settings.get("plugin.medialoop", {}).get("enable") == "1"
-        and any((table.parent / "medias").glob("(ScoreView)*")),
+        "medialoop": settings.get("plugin.medialoop", {}).get("enable") == "1",
     }
     names = {"pup": "the PuP pack", "b2s": "the B2S backglass", "medialoop": "MediaLoop"}
     return [names[k] for k in has if has[k] and rank(k) > rank("nixie")]

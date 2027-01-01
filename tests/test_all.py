@@ -1088,6 +1088,28 @@ class Write(unittest.TestCase):
         self.assertEqual((after["needs_nix"], after["needs_ini"]), ("", ""))
         self.assertEqual(layouts.write(str(table), ["dpool_116"], layouts.SPIKE2, {}, [], []), [])
 
+    def test_batman_66_sle_nixie_above_medialoop_and_its_pup_priority(self):
+        """The user's Batman 66 SLE: its .nix shows the game's 1360x768 screen, but MediaLoop (switched on, 35, playing
+        a video from outside the table's folder) and the table's own Priority.PUP = 40 outranked Nixie (30), so the
+        screen was drawn small in MediaLoop's DMD box. The table's .ini must give Nixie the top priority, as the
+        user's tables that work have (Priority.Nixie = 50)."""
+        d = TMP / "write3" / "Batman 66 SLE (Stern2016)"
+        d.mkdir(parents=True, exist_ok=True)
+        table = d / "Batman66_1.2.24.vpx"
+        table.write_bytes(b"x")
+        (d / "Batman66_1.2.24.nix").write_bytes(layouts.nix_text(layouts.SPIKE2).encode())
+        (d / "Batman66_1.2.24.ini").write_bytes(b"; Prioritize PuP-Pack videos on ScoreView\r\n[ScoreView]\r\nPriority.PUP = 40\r\n"
+                                                b"ScoreViewFullScreen = 1\r\n[Plugin.MediaLoop]\r\nScoreView.DMD = 78,318,1770,444\r\n")
+        cabinet = {"plugin.medialoop": {"enable": "1"}, "scoreview": {"priority.medialoop": "35"}}  # no medias folder
+        got = layouts.inspect(str(table), ["bm66_114s"], layouts.SPIKE2, cabinet, [])
+        self.assertIn("MediaLoop", got["needs_ini"])
+        self.assertIn("PuP", got["needs_ini"])
+        layouts.write(str(table), ["bm66_114s"], layouts.SPIKE2, cabinet, [], [])
+        ini = (d / "Batman66_1.2.24.ini").read_bytes()
+        self.assertIn(b"Priority.Nixie = 50", ini)
+        self.assertIn(b"Priority.PUP = 40", ini)  # the rest is left as it was
+        self.assertEqual(layouts.inspect(str(table), ["bm66_114s"], layouts.SPIKE2, cabinet, [])["needs_ini"], "")
+
     def test_outranked_by_a_backglass(self):
         d = TMP / "write2"
         d.mkdir(parents=True, exist_ok=True)

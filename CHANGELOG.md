@@ -1,5 +1,15 @@
 # Changelog
 
+## v2027.01.01.83
+
+- **A VPMU game's own screen wins the DMD screen over MediaLoop and a PuP priority.** Batman 66 SLE's screen was drawn
+  small, in MediaLoop's DMD box over a video: MediaLoop (switched on, priority 35) and the table's own
+  `Priority.PUP = 40` outranked Nixie (30), which draws the game's screen from the `.nix`. The check only counted
+  MediaLoop with a video in the table's own `medias` folder, and a PuP pack only by the game's set names. Now
+  MediaLoop counts whenever it is on, and a PuP priority in the table's `.ini` counts too, so the table shows
+  **Needs INI**, and **Write the screen files (NIX / INI)** gives Nixie `Priority.Nixie = 50`, as the tables that
+  already work have.
+
 ## v2027.01.01.82
 
 - **Batman 66 SLE tables install.** A table that asks for `bm66_114s` stopped with "The files gave bm66_114h, and this
