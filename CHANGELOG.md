@@ -5,6 +5,12 @@
 - **A crash's details are kept.** When a step fails with an error the app did not expect, where it happened is now
   written to the history, so **Save report** holds it. The app runs without a console window, so these details
   were lost (installing Scooby-Doo stopped with only "MemoryError").
+- **Needs INI no longer blames MediaLoop** for a VPMU game with its own `.nix`: MediaLoop 2027.01.01.9 leaves such a
+  DMD screen to the `.nix` whatever its priority, and its priority above Nixie is what puts a FullDMD video behind an
+  ordinary table's DMD, so it stays. A PuP pack or the B2S backglass is still reported.
+- **The note says what to set and why**: "Nixie's priority is too low: it is 30, and the PuP pack (40) would draw on
+  the DMD screen instead. Set Priority.Nixie = 50 under [ScoreView] in <table>.ini so the game's own screen fills the
+  DMD screen (Write the screen files does it)."
 
 ## v2027.01.01.83
 

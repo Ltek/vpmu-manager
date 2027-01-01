@@ -61,13 +61,15 @@ def _number(value: str, default: int) -> int:
         return default
 
 
-def outranking(table: Path, sets: list[str], settings: dict[str, dict[str, str]], pup_roots: list[Path]) -> list[str]:
-    """Renderers that would draw on the DMD screen instead of the layout.
+def rivals(table: Path, sets: list[str], settings: dict[str, dict[str, str]], pup_roots: list[Path]) -> list[tuple[str, int]]:
+    """``[(what, its priority)]``: what would draw on the DMD screen instead of the game's screen, the layout Nixie
+    draws from the .nix.
 
-    MediaLoop counts whenever it is switched on: it also plays videos named in VPinballX.ini or Popper's media, not
-    only a table's own medias folder (Batman 66 SLE's screen was drawn small in MediaLoop's DMD box over a video that
-    was not in its folder). A PuP pack counts when one is found for the game's sets, or when the table's own .ini
-    gives PuP a priority (its pack may be named otherwise)."""
+    A PuP pack counts when one is found for the game's sets, or when the table's own .ini gives PuP a priority (its
+    pack may be named after an older version of the table: Batman 66 SLE's is b66_orig, made for a 128x32 DMD, and
+    squeezed the game's screen into its DMD slot). MediaLoop does not count: from 2027.01.01.9 it leaves the DMD
+    screen to a table's own .nix, whatever its priority, and its priority above Nixie is what puts a FullDMD video
+    behind an ordinary table's DMD."""
     view = settings.get("scoreview", {})
     rank = lambda name: _number(view.get("priority." + name, ""), PRIORITY[name])  # noqa: E731
     own = vpx.read_ini(table.with_suffix(".ini")).get("scoreview", {})
@@ -75,10 +77,19 @@ def outranking(table: Path, sets: list[str], settings: dict[str, dict[str, str]]
         "pup": any((root / s).is_dir() for root in [table.parent / "pupvideos", *pup_roots] for s in sets)
         or bool(own.get("priority.pup")),
         "b2s": table.with_suffix(".directb2s").is_file(),
-        "medialoop": settings.get("plugin.medialoop", {}).get("enable") == "1",
     }
-    names = {"pup": "the PuP pack", "b2s": "the B2S backglass", "medialoop": "MediaLoop"}
-    return [names[k] for k in has if has[k] and rank(k) > rank("nixie")]
+    names = {"pup": "the PuP pack", "b2s": "the B2S backglass"}
+    return [(names[k], rank(k)) for k in has if has[k] and rank(k) >= rank("nixie")]
+
+
+def nixie_needed(settings: dict[str, dict[str, str]]) -> int:
+    """The Priority.Nixie that puts the game's screen above every other renderer of the DMD screen (50 at least)."""
+    view = settings.get("scoreview", {})
+    return max(50, max(_number(view.get("priority." + n, ""), d) for n, d in PRIORITY.items() if n != "nixie") + 5)
+
+
+def outranking(table: Path, sets: list[str], settings: dict[str, dict[str, str]], pup_roots: list[Path]) -> list[str]:
+    return [name for name, _ in rivals(table, sets, settings, pup_roots)]
 
 
 def inspect(table: str, sets: list[str], size: tuple[int, int] | None, global_ini: dict[str, dict[str, str]],
@@ -100,10 +111,14 @@ def inspect(table: str, sets: list[str], size: tuple[int, int] | None, global_in
     if settings.get("plugin.nixie", {}).get("enable") == "0":
         out["needs_ini"] = "The Nixie plugin, which draws the game's screen, is switched off: it has to be switched on."
     else:
-        above = outranking(path, sets, settings, pup_roots)
+        above = rivals(path, sets, settings, pup_roots)
         if above:
-            out["needs_ini"] = (f"{' and '.join(above)} would draw on the DMD screen instead of the game's screen: the "
-                                "table's .ini has to give Nixie the higher priority.")
+            now = _number(settings.get("scoreview", {}).get("priority.nixie", ""), PRIORITY["nixie"])
+            who = " and ".join(f"{name} ({rank})" for name, rank in above)
+            out["needs_ini"] = (f"Nixie's priority is too low: it is {now}, and {who} would draw on the DMD screen "
+                                f"instead. Set Priority.Nixie = {nixie_needed(settings)} under [ScoreView] in "
+                                f"{ini.name} so the game's own screen fills the DMD screen (Write the screen files "
+                                "does it).")
     return out
 
 
@@ -172,10 +187,8 @@ def write(table: str, sets: list[str], size: tuple[int, int] | None, global_ini:
                 if vpx.read_ini(Path(name)).get("plugin.nixie", {}).get("enable") == "0":
                     saved = set_ini(Path(name), changes)
                     said.append(f"switched the Nixie plugin on in {name} (the old file is {saved})")
-        if outranking(path, sets, settings, pup_roots):
-            view = settings.get("scoreview", {})
-            top = max(_number(view.get("priority." + n, ""), d) for n, d in PRIORITY.items() if n != "nixie")
-            changes["ScoreView"] = {"Priority.Nixie": str(max(50, top + 5))}
+        if rivals(path, sets, settings, pup_roots):
+            changes["ScoreView"] = {"Priority.Nixie": str(nixie_needed(settings))}
         if changes:
             saved = set_ini(ini, changes)
             said.append(f"wrote {ini.name}" + (f" (the old one is {saved})" if saved else ""))

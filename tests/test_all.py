@@ -1057,7 +1057,9 @@ class Layouts(unittest.TestCase):
         (d / "medias").mkdir(exist_ok=True)
         (d / "medias" / "(ScoreView) Deadpool.mp4").write_bytes(b"x")
         wizard = {"plugin.medialoop": {"enable": "1"}, "scoreview": {"priority.medialoop": "35"}}
-        self.assertIn("MediaLoop", look(wizard)["needs_ini"])
+        # MediaLoop above Nixie is what puts a FullDMD video behind an ordinary DMD; from 2027.01.01.9 it leaves a
+        # table's own .nix alone, so for a VPMU game's screen it is no problem to report
+        self.assertEqual(look(wizard)["needs_ini"], "")
         (d / "Deadpool.ini").write_text("[ScoreView]\nPriority.Nixie = 50\n")
         self.assertEqual((look(wizard)["ini"], look(wizard)["needs_ini"]), (True, ""))
         self.assertIsNone(layouts.lcd_size("acnc_1105", "Spooky Pinball"))  # not known
@@ -1102,8 +1104,9 @@ class Write(unittest.TestCase):
                                                 b"ScoreViewFullScreen = 1\r\n[Plugin.MediaLoop]\r\nScoreView.DMD = 78,318,1770,444\r\n")
         cabinet = {"plugin.medialoop": {"enable": "1"}, "scoreview": {"priority.medialoop": "35"}}  # no medias folder
         got = layouts.inspect(str(table), ["bm66_114s"], layouts.SPIKE2, cabinet, [])
-        self.assertIn("MediaLoop", got["needs_ini"])
-        self.assertIn("PuP", got["needs_ini"])
+        self.assertEqual(got["needs_ini"], "Nixie's priority is too low: it is 30, and the PuP pack (40) would draw on the "
+                         "DMD screen instead. Set Priority.Nixie = 50 under [ScoreView] in Batman66_1.2.24.ini so the "
+                         "game's own screen fills the DMD screen (Write the screen files does it).")
         layouts.write(str(table), ["bm66_114s"], layouts.SPIKE2, cabinet, [], [])
         ini = (d / "Batman66_1.2.24.ini").read_bytes()
         self.assertIn(b"Priority.Nixie = 50", ini)
