@@ -256,6 +256,9 @@ is back. To do both at every start, tick "Check for updates when the app starts"
 - Your files are copied, never moved or written over.
 - A file that is replaced, and Popper's database, are backed up first.
 - Script fixes go in a `.vbs` beside the table and can be undone. The `.vpx` is not edited.
+- No download starts without room for it: the drive needs the download plus what is unpacked and built from it,
+  with at least 10% to spare, and a ROM set is only copied to another drive that has its size and 10% free. It says
+  how much is needed and free, and to point **Maker downloads** at a drive with room.
 - A download the app made is deleted once its set is built, unless you choose to keep it.
 - A key for an encrypted update is used once and not saved.
 

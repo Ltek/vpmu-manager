@@ -59,6 +59,16 @@ NOT_SOFTWARE = {".vpx", ".directb2s", ".nix", ".ini", ".vbs", ".txt", ".pdf", ".
 RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL", *(f"{d}{n}" for d in ("COM", "LPT") for n in range(1, 10))}
 
 
+SPACE_HINT = (" Free some up, or set Maker downloads (Setup & Maintenance, Folders and options) to a folder on a drive"
+              " with room: the download and the ROM set built from it go there.")
+
+
+def _size(path: Path) -> int:
+    if path.is_file():
+        return path.stat().st_size
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) if path.is_dir() else 0
+
+
 def download_folder() -> Path:
     return Path(common.settings().get("download_folder") or common.DOWNLOADS)
 
@@ -525,9 +535,24 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
     if p["download"]:
         downloaded = download_folder() / common.final_name(p["download"])
         existed = downloaded.is_file()
-        common.download(p["download"], downloaded, progress, cancel)
+        # before any of it is fetched: room for the rest of the download and for building the set from it (about the
+        # download's own size: Batman 66's 7.5 GB card image gives a 5.8 GB set), with 10% to spare
+        size = downloaded.stat().st_size if existed else common.remote_size(p["download"])
+        part = downloaded.with_name(downloaded.name + ".part")
+        left = 0 if existed else max(size - (part.stat().st_size if part.is_file() else 0), 0)
+        if size and not existed:  # one already there: the build's own check below covers it
+            progress("Checking the free space", -1)
+            common.check_space(download_folder(), left + size,
+                               f"{p['game']}'s download ({common.gb(size)}) and building its ROM set (about {common.gb(size)})",
+                               SPACE_HINT)
+        common.download(p["download"], downloaded, progress, cancel, unpacked=1.0, hint=SPACE_HINT)
         software = [downloaded]
         ok("downloaded the maker's file" if not existed else "used the maker's download already there")
+
+    if software:  # unpacking and building take about as much again as the maker's files (a download already counted)
+        common.check_space(download_folder(), sum(_size(s) for s in software),
+                           f"building {p['game']}'s ROM set from {', '.join(s.name for s in software)}", SPACE_HINT,
+                           "Nothing was built or changed; the maker's files are kept, so it is not downloaded again.")
 
     unpacked: list[Path] = []
     for i, source in enumerate(software):
@@ -586,6 +611,14 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         if source is not None:
             ok(put_set(source, roms / source.name, others or []) or f"{source.name} was already there and is kept")
         elif built is not None:
+            try:
+                other_drive = os.stat(built).st_dev != os.stat(roms).st_dev  # a move to another drive is a copy
+            except OSError:
+                other_drive = True
+            if other_drive:
+                common.check_space(roms, _size(built), f"copying the ROM set {p['set']} into the table's folder",
+                                   " Free some up on the table's drive, then press Start again.",
+                                   f"The table's folder was not changed; the built set is kept in {built}.")
             for f in list(built.iterdir()):
                 dest = roms / f.name
                 if dest.exists():

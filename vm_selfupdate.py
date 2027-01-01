@@ -102,7 +102,7 @@ def run(app_dir: Path = common.APP_DIR, fetch: Callable[[str], str] = common.fet
             return f"VPMU Manager {VERSION} is up to date."
         path = common.DOWNLOADS / info["name"]
         path.unlink(missing_ok=True)
-        common.download(info["url"], path)
+        common.download(info["url"], path, unpacked=1.0)
         if info["sha"] and git_hash(path.read_bytes()) != info["sha"]:
             path.unlink()
             return "The update did not match the file on GitHub; it was deleted."

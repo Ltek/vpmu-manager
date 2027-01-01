@@ -296,9 +296,49 @@ def final_name(url: str) -> str:
     return "CactusCanyon_" + name if name.startswith("Lyman_Sheats") else name
 
 
+# the user's rule: a drive must have at least 10% more free space than a download and its unpacking need
+SPACE_MARGIN = 1.10
+
+
+def gb(n: float) -> str:
+    return f"{n / 1e9:.1f} GB" if n >= 1e8 else f"{n / 1e6:.0f} MB"
+
+
+def free_space(folder: Path) -> tuple[int, str]:
+    """Free bytes on the drive ``folder`` is on (it need not exist yet), and that drive's name."""
+    p = Path(folder)
+    while not p.exists() and p.parent != p:
+        p = p.parent
+    return shutil.disk_usage(p).free, (p.anchor or str(p))
+
+
+def check_space(folder: Path, need: int, what: str, hint: str = "",
+                done: str = "Nothing was downloaded or changed.") -> None:
+    """Blocked unless the drive of ``folder`` has ``need`` bytes free and 10% to spare."""
+    if need <= 0:
+        return
+    free, drive = free_space(folder)
+    want = int(need * SPACE_MARGIN)
+    if free < want:
+        raise Blocked(f"Not enough free space on {drive}: {what} needs {gb(need)}, {gb(want)} with 10% to spare, "
+                      f"and {drive} has {gb(free)} free. {done}{hint}")
+
+
+def remote_size(url: str) -> int:
+    """The size of the file at ``url`` as the server says, or 0 when it does not say (or cannot be asked)."""
+    try:
+        req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": AGENT})
+        with urllib.request.urlopen(req, timeout=30, context=verified_context(url)) as r:  # noqa: S310 - https
+            return int(r.headers.get("Content-Length") or 0)
+    except (OSError, ValueError):
+        return 0
+
+
 def download(url: str, dest: Path, progress: Callable[[str, float], None] | None = None,
-             cancel: threading.Event | None = None) -> Path:
-    """HTTPS download to ``dest``; goes on where an interrupted one left off, and checks the size."""
+             cancel: threading.Event | None = None, unpacked: float = 0.0, hint: str = "") -> Path:
+    """HTTPS download to ``dest``; goes on where an interrupted one left off, and checks the size. Before anything
+    is written, the drive must have room for the rest of the download plus ``unpacked`` times the file's size (what
+    unpacking or building from it takes), with 10% to spare."""
     if not url.startswith("https://"):
         raise OSError("Only https downloads are taken: " + url)
     if dest.is_file():
@@ -319,9 +359,9 @@ def download(url: str, dest: Path, progress: Callable[[str, float], None] | None
             have = 0
         length = int(r.headers.get("Content-Length") or 0)
         total = have + length if length else 0
-        if total and shutil.disk_usage(dest.parent).free < length + 512 * 1024 * 1024:
-            raise Blocked(f"Not enough free space on {dest.parent.anchor or dest.parent}: "
-                          f"{dest.name} needs {length / 1e9:.1f} GB.")
+        if total:
+            check_space(dest.parent, length + int(total * unpacked),
+                        f"{dest.name} ({gb(total)}" + (", and unpacking it)" if unpacked else ")"), hint)
         done = have
         with open(part, "ab" if have else "wb") as f:
             while True:

@@ -62,7 +62,7 @@ def _verified(release: dict[str, Any], name: str, progress: Progress) -> Path:
             raise OSError("The release names a file outside VPMU's repository.")
     want = next((line.split()[0].lower() for line in common.fetch(sums["browser_download_url"]).splitlines()
                  if line.split()[-1:] and line.split()[-1].lstrip("*") == name), "")
-    path = common.download(asset["browser_download_url"], common.DOWNLOADS / "vpmu" / name, progress)
+    path = common.download(asset["browser_download_url"], common.DOWNLOADS / "vpmu" / name, progress, unpacked=1.0)
     have = hashlib.sha256(path.read_bytes()).hexdigest()
     digest = str(asset.get("digest") or "").removeprefix("sha256:").lower()
     if have != want or (digest and have != digest):

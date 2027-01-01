@@ -1680,6 +1680,58 @@ class Install(unittest.TestCase):
         self.assertTrue((folder / "Godzilla (Stern 2021).vbs").is_file())
         self.assertTrue(vpx_file.is_file() and software.is_file())  # copied, never moved or removed
 
+    def test_no_download_starts_without_room_for_it_and_the_build(self):
+        """The user's report: Batman 66's 7.5 GB card image was downloaded onto C:, then VPMU's builder stopped: "The
+        set needs 5843 MB; C:\\ has 5307 MB free". The user's rule: before any download, the drive needs room for the
+        download and what is unpacked and built from it, with at least 10% to spare."""
+        vpx_file = self.table(self.dir / "Downloads")
+        p = {**self.plan(vpx=str(vpx_file), game=self.gz), "download": "https://example.com/gz.raw.zip"}
+        size = 7_500_000_000
+        free = lambda gb_free: mock.patch.object(common, "free_space", return_value=(int(gb_free * 1e9), "C:\\"))  # noqa: E731
+        fetched = mock.Mock()
+        with mock.patch.object(common, "final_name", return_value="gz.raw.zip"), \
+                mock.patch.object(common, "remote_size", return_value=size), mock.patch.object(common, "download", fetched):
+            with free(16.4), self.assertRaises(common.Blocked) as said:  # 15 GB needed, 16.5 with 10% to spare
+                self.go(p)
+            fetched.assert_not_called()  # nothing fetched
+            self.assertIn("Not enough free space on C:\\", str(said.exception))
+            self.assertIn("16.5 GB with 10% to spare", str(said.exception))
+            self.assertIn("Maker downloads", str(said.exception))  # what to do about it
+        # the download already there (the user's second try): building from it still needs its room
+        dl = installer.download_folder() / "gz.raw.zip"
+        dl.parent.mkdir(parents=True, exist_ok=True)
+        dl.write_bytes(b"x" * 1000)
+        with mock.patch.object(common, "final_name", return_value="gz.raw.zip"), free(0.000001), \
+                self.assertRaises(common.Blocked) as said:
+            self.go(p)
+        self.assertIn("building", str(said.exception))
+        self.assertIn("not downloaded again", str(said.exception))
+        with mock.patch.object(common, "final_name", return_value="gz.raw.zip"):
+            self.go(p)  # with the room there, it goes on
+        self.assertTrue((self.root / "Godzilla (Stern 2021)" / "pinmame" / "roms" / "godzilla_117h.zip").is_file())
+
+    def test_download_itself_stops_before_writing_when_the_server_gave_no_size_early(self):
+        """A server that answers no size to the early question (remote_size 0): download() reads it from the
+        download's own first answer and stops before a byte is written, counting the unpacking too."""
+        class Answer(io.BytesIO):
+            headers = {"Content-Length": "7500000000", "Content-Type": "application/zip"}
+            status = 200
+            def geturl(self): return "https://example.com/big.zip"
+        dest = self.dir / "dl" / "big.zip"
+        with mock.patch.object(common.urllib.request, "urlopen", return_value=Answer(b"")), \
+                mock.patch.object(common, "verified_context", return_value=None), \
+                mock.patch.object(common, "free_space", return_value=(10_000_000_000, "C:\\")), \
+                self.assertRaises(common.Blocked) as said:
+            common.download("https://example.com/big.zip", dest, unpacked=1.0)
+        self.assertIn("and unpacking it", str(said.exception))
+        self.assertFalse(dest.exists() or dest.with_name("big.zip.part").exists())
+
+    def test_check_space_wants_ten_percent_more(self):
+        with mock.patch.object(common, "free_space", return_value=(1100, "D:\\")):
+            common.check_space(Path("x"), 1000, "a file")  # exactly 10% more: fine
+            self.assertRaises(common.Blocked, common.check_space, Path("x"), 1001, "a file")
+        self.assertEqual(common.free_space(TMP / "not" / "made" / "yet")[0], shutil.disk_usage(TMP).free)
+
     def test_extra_download(self):
         rows = catalog.build(SUPPORTED, [])
         game = next(r for r in rows if r["name"] == "Evil Dead")["id"]
@@ -1792,7 +1844,7 @@ class Install(unittest.TestCase):
         self.assertTrue(p["ok"], p["problems"])
         self.assertEqual(p["folder"], "")
         with mock.patch.object(common, "final_name", return_value="gz.raw.zip"), \
-                mock.patch.object(common, "download", side_effect=lambda u, d, *a: (d.parent.mkdir(parents=True, exist_ok=True), d.write_bytes(b"x"), d)[-1]):
+                mock.patch.object(common, "download", side_effect=lambda u, d, *a, **kw: (d.parent.mkdir(parents=True, exist_ok=True), d.write_bytes(b"x"), d)[-1]):
             said = self.go(p)
         self.assertIn("kept in", said)
         self.assertFalse((self.dir / "dl" / "gz.raw.zip").exists())  # its own download is removed once built

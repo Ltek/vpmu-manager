@@ -1,5 +1,14 @@
 # Changelog
 
+## v2027.01.01.81
+
+- **Free space is checked before any download.** The drive must have room for the download and for unpacking and
+  building the ROM set from it (about the download's size again), with at least 10% to spare; otherwise nothing is
+  fetched and the message says how much is needed and free, and to point **Maker downloads** at a drive with room.
+  Batman 66 LE's 7.5 GB card image used to download onto C: and only then fail ("the set needs 5843 MB; C:\ has
+  5307 MB free"). A download already there is checked for the build the same way, and a built set is only copied
+  to a table on another drive that has its size and 10% free. VPMU's and the app's own updates are checked too.
+
 ## v2027.01.01.80
 
 - **The installer fills in the table the app found.** Opened from a game's row (Add the ROM set, Update, ...), it
