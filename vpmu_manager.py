@@ -255,6 +255,7 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     rows = audited(st)
     st.step("Looking in your workspace folder")
     data["files"] = workspace.scan(search_folders(), {s["set"] for s in supported})
+    data["workspace_state"] = workspace_state()
     common.save_json(common.mode_file("last-check.json"), data)
     if not common.load_json("seen.json", {}):  # the first look is what "new" is measured from
         common.save_json("seen.json", current(st, rows))
@@ -269,6 +270,21 @@ def workspace_folder() -> str:
     return s.get("workspace_now") or s.get("workspace", "")
 
 
+def workspace_state() -> dict[str, str]:
+    """Whether the workspace folder itself works (set, there, readable): the only thing Setup flags about it.  What the
+    files in it are for is a table matter, shown on Tables and What's new."""
+    path = workspace_folder()
+    if not path:
+        return {"path": "", "problem": ""}
+    try:
+        if not Path(path).is_dir():
+            return {"path": path, "problem": "The folder is not there, or the network path cannot be reached."}
+        next(iter(Path(path).iterdir()), None)
+    except OSError as exc:
+        return {"path": path, "problem": f"The folder cannot be read: {exc.strerror or exc}"}
+    return {"path": path, "problem": ""}
+
+
 def search_folders() -> list[str]:
     """Where the user's files are: the workspace folder, then the app's downloads and sets built before their table."""
     return [workspace_folder(), str(installer.download_folder()), str(common.ROMS)]
@@ -277,6 +293,7 @@ def search_folders() -> list[str]:
 def rescan_files(st: State) -> str:
     st.progress("Looking in your workspace folder")
     st.data["files"] = workspace.scan(search_folders(), {s["set"] for s in st.data.get("supported", [])})
+    st.data["workspace_state"] = workspace_state()
     common.save_json(common.mode_file("last-check.json"), st.data)
     return ""
 

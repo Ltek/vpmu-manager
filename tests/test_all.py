@@ -1700,6 +1700,22 @@ class CancelAndStartDelay(unittest.TestCase):
         self.assertLess(time.time() - began, 0.5)
 
 
+class WorkspaceFolder(unittest.TestCase):
+    """The user's rule: Setup flags the workspace only for a problem with the folder itself (not there, not readable),
+    never for what its files are for (that is a table matter, listed on What's new)."""
+
+    def test_only_the_folder_itself_is_flagged(self):
+        self.addCleanup(common.save_json, "settings.json", {})
+        common.save_json("settings.json", {})
+        self.assertEqual(app.workspace_state()["problem"], "")  # none set: nothing to flag
+        folder = Path(tempfile.mkdtemp(dir=TMP))
+        (folder / "james_bond_le-1_06_0.raw.zip").write_bytes(b"x")
+        common.save_json("settings.json", {"workspace": str(folder)})
+        self.assertEqual(app.workspace_state(), {"path": str(folder), "problem": ""})
+        common.save_json("settings.json", {"workspace": str(folder / "gone")})
+        self.assertIn("cannot be reached", app.workspace_state()["problem"])
+
+
 class OverTheNetwork(unittest.TestCase):
     """The user's report: started from the cabinet's folder on another PC, the app showed the cabinet's VPX twice
     (C:\\vPinball\\VPinballX and \\\\ARCADE-PIN\\vPinball\\VPinballX) and called Popper's correct launch script

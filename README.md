@@ -118,7 +118,8 @@ After **Refresh All**, this tab lists what changed since you last marked it read
 A game you already have is marked with a **You have it** chip.
 - the VPUniverse file for a table you already matched was updated, whether you have it or not
 
-Tick the items you are done with and press **Mark Read**: those stay hidden until something newer replaces them (a
+Each part (Your tables, New in VPMU, Workspace files, ...) folds open or closed from its heading, which says how
+many items it holds; the app remembers which ones you closed. Tick the items you are done with and press **Mark Read**: those stay hidden until something newer replaces them (a
 newer version of the same game, for example), and the rest stay. **Tick All** and **Tick None** tick or clear every
 item.
 
@@ -126,9 +127,9 @@ item.
 else the maker's direct download; a game that has neither says why. A table whose script asks for the old version is
 changed to use the new one (with Undo).
 
-**Workspace**, under **Setup & Maintenance**, is a folder you choose for table files, maker downloads and ROM files. Set
-the default under **Folders and options**; a different folder saved in the Workspace section is used until you press
-**Reset to default**. The app looks there
+**Workspace files**, a part of this page, lists what is in your workspace: a folder you choose for table files, maker
+downloads and ROM files. Set it under **Setup & Maintenance** (the default under **Folders and options**; a different
+folder saved in the Workspace section is used until you press **Reset to default**). The app looks there
 each time it starts, and when you press **Refresh**. Every file is matched to its game and marked:
 
 - **New**: not seen before, until you press **Mark as seen**
@@ -250,7 +251,8 @@ Each section shows its state while closed.
 - **VPMU's checks**, with fixes.
 - **Disk space**: each VPMU ROM set with its size. A second copy of a set on the same drive can share one copy, and an
   old version that no table asks for can be deleted.
-- **Workspace**: the files in your workspace folder, each matched to its game (see [What's new](#-whats-new)).
+- **Workspace**: the workspace folder. It is flagged only when the folder itself cannot be reached or read; its files
+  are listed on [What's new](#-whats-new).
 - **Score backups**: back up every game at once. A game's backups are restored from its row on **Tables**. The app also
   backs up an installed game before it installs or updates it.
 - **Folders and options**: where downloads go, where new table folders are made, and more folders to look for tables

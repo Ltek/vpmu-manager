@@ -1,5 +1,14 @@
 # Changelog
 
+## v2027.01.01.89
+
+- **What's new**: each part (Your tables, New in VPMU, VPMU, ...) folds open or closed from its heading, which shows
+  how many items it holds. The app remembers the ones you closed.
+- **Workspace files are on What's new again**, as a part of their own ("Workspace files", with how many are new), and
+  the What's new card says how many new files the workspace has.
+- **Setup's Workspace section holds only the folder.** It is flagged only when the folder itself cannot be reached or
+  read, not for a file whose game is not fully installed (that is a table matter).
+
 ## v2027.01.01.88
 
 - **A pause before the check at start**: 3 seconds by default, so the page is up first. Change it under Setup &
