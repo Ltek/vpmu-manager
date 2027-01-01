@@ -51,6 +51,7 @@ class State:
         self.stop = threading.Event()
         self.last_ping = time.time()
         self.data: dict[str, Any] = common.load_json("last-check.json", {})
+        self.vpu_fresh = False  # VPUniverse is read again once each time the app starts, not only on Refresh All
 
     def progress(self, text: str, fraction: float = -1) -> None:
         with self.lock:
@@ -214,19 +215,22 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     vpu_entries = cached_vpu.get("entries", [])
     vpu_problems = cached_vpu.get("problems", [])
     vpu_when = cached_vpu.get("when", "")
-    # read again when online, and also offline when the cache is missing or was written by an older parser (an
-    # older one kept "zero tables" from the guest page and every start after it used that); a read by this parser
-    # that found nothing is kept, so a start without Refresh All stays off the internet
-    if online or cached_vpu.get("parser") != vpuniverse.PARSER:
+    # read again on Refresh All, on the first check after each start (the user's choice: the saved copy is never
+    # what a fresh start shows), and when the cache was written by an older parser; a read that fails keeps the
+    # last good copy, so a start with no internet still has its links
+    if online or not st.vpu_fresh or cached_vpu.get("parser") != vpuniverse.PARSER:
+        st.vpu_fresh = True
         st.progress("Reading VPUniverse (tables tagged vpmu)")
-        vpu_entries, vpu_problems = vpuniverse.read_all(common.fetch)
+        began = time.time()
+        vpu_entries, vpu_problems = read_vpuniverse(st)
+        took = time.time() - began
         vpu_when = data["when"]
         if vpu_entries or not cached_vpu.get("entries"):  # a failed read never wipes a good earlier one
             common.save_json("vpuniverse.json", {"entries": vpu_entries, "problems": vpu_problems,
                                                  "when": vpu_when, "parser": vpuniverse.PARSER})
         else:
             vpu_entries, vpu_when = cached_vpu["entries"], cached_vpu.get("when", "")
-        common.log(f"VPUniverse read: {len(vpu_entries)} table(s) ({data['when']})"
+        common.log(f"VPUniverse read: {len(vpu_entries)} table(s) in {took:.0f} s ({data['when']})"
                    + (f"; {'; '.join(vpu_problems)}" if vpu_problems else ""))
     data["problems"] += [f"VPUniverse: {p} ({data['when']})" for p in vpu_problems]
     data["vpuniverse"] = {"count": len(vpu_entries), "when": vpu_when, "problems": vpu_problems}
@@ -393,6 +397,35 @@ def tables_folder(install: dict[str, Any], data: dict[str, Any]) -> str:
     paths = [Path(t["path"]) for t in data.get("tables", [])]
     return max(options, key=lambda o: (sum(vpx.under(p, o) for p in paths), sum(1 for _ in Path(o).glob("*/*.vpx"))),
                default="")
+
+
+VPU_LIMIT = 25  # seconds: the most a check ever waits for VPUniverse
+
+
+def read_vpuniverse(st: State, limit: float = VPU_LIMIT) -> tuple[list[dict[str, Any]], list[str]]:
+    """VPUniverse's tables, never holding the check up for more than ``limit`` seconds: a socket timeout alone does
+    not bound it (a slow server can keep each read just under it), so the read runs on its own thread and is given
+    up on, with a problem saying so, when it takes longer. Its late result is thrown away."""
+    out: list[Any] = []
+    done = threading.Event()
+    stop = threading.Event()
+
+    def work() -> None:
+        try:
+            out.append(vpuniverse.read_all(lambda url: common.fetch(url, timeout=10), stop))
+        except Exception as exc:  # noqa: BLE001 - whatever went wrong, the check goes on without VPUniverse
+            out.append(([], [f"could not be read ({type(exc).__name__}: {exc})"]))
+        finally:
+            done.set()
+
+    threading.Thread(target=work, daemon=True).start()
+    began = time.time()
+    while not done.wait(0.5):
+        if st.cancel.is_set() or time.time() - began > limit:
+            stop.set()
+            why = "cancelled" if st.cancel.is_set() else f"took longer than {limit:.0f} s, so it was skipped this time"
+            return [], [f"not read: it {why}"]
+    return out[0]
 
 
 def audited(st: State) -> list[dict[str, Any]]:

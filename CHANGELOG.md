@@ -1,5 +1,13 @@
 # Changelog
 
+## v2027.01.01.76
+
+- **VPUniverse is read again every time the app starts**, not only on Refresh All, so a saved copy is never what
+  a fresh start shows. If that read fails (no internet, say), the last good copy is kept, so the links stay.
+- **A slow or silent VPUniverse can no longer hold up the start.** The check waits for it at most 25 seconds (10 per
+  page), then goes on with the saved links and says on Setup & Maintenance that it was skipped. Cancel stops it too.
+  Only the search page is read when it has tables; the tag page is a fallback. Each read's time is in the history.
+
 ## v2026.12.31.75
 
 - **VPUniverse links now reach your cabinet.** The app kept its first VPUniverse read, which the older parser had

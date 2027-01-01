@@ -8,6 +8,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -1074,6 +1075,7 @@ class Start(unittest.TestCase):
         st = app.State()
         common.save_json("makers.json", {"entries": makers.parse_stern(STERN)})
         common.save_json("vpuniverse.json", {"entries": [], "parser": vpuniverse.PARSER})  # this parser's empty read: kept offline
+        st.vpu_fresh = True  # already read once since this start
         empty = {"installs": [], "loose_inis": [], "popper": []}
         with mock.patch.object(vpx, "cached_scan", return_value=empty), mock.patch.object(common, "fetch", side_effect=AssertionError("online")), \
                 mock.patch.object(vpmu, "latest_release", side_effect=AssertionError("online")), mock.patch.object(popper, "find_database", return_value=None):
@@ -1100,6 +1102,51 @@ class Start(unittest.TestCase):
         self.assertTrue(elvira["vpuniverse_posted"])
         self.assertEqual(st.data["vpuniverse"]["count"], 14)
         self.assertEqual(common.load_json("vpuniverse.json", {})["parser"], vpuniverse.PARSER)
+
+    def test_vpuniverse_is_read_again_on_each_start_and_a_failed_read_keeps_the_last_good_one(self):
+        """The user's choice: each start reads VPUniverse again, whatever was saved. Only the first check after a
+        start does (others stay off the internet), and a read that fails keeps the saved tables."""
+        common.save_json("makers.json", {"entries": makers.parse_stern(STERN)})
+        good = {"entries": [{"id": "1", "url": "https://vpuniverse.com/files/file/1-galactic-tank-force/", "title": "Galactic Tank Force",
+                             "version": "1.2", "posted": "2026-12-28T09:50:58Z"}], "parser": vpuniverse.PARSER, "when": "before"}
+        common.save_json("vpuniverse.json", good)
+        empty = {"installs": [], "loose_inis": [], "popper": []}
+        st = app.State()  # a fresh start
+        with mock.patch.object(vpx, "cached_scan", return_value=empty), mock.patch.object(common, "fetch", side_effect=OSError("offline")) as fetch, \
+                mock.patch.object(vpmu, "latest_release", return_value={}), mock.patch.object(popper, "find_database", return_value=None):
+            app.check(st, install=False)
+            self.assertEqual(fetch.call_count, len(vpuniverse.PAGES))  # tried (both pages, as the first failed), though offline
+            self.assertEqual(row(st.data["rows"], "Galactic Tank Force")["vpuniverse_version"], "1.2")  # kept
+            self.assertEqual(common.load_json("vpuniverse.json", {})["when"], "before")  # not wiped by the failure
+            app.check(st, install=False)  # a later check in the same run: no second read
+            self.assertEqual(fetch.call_count, len(vpuniverse.PAGES))
+
+    def test_vpuniverse_reads_only_the_search_page_when_it_has_tables(self):
+        """Each page read is a network wait the start sits through: the tag page is only read when the search page
+        gave nothing. The search page is the one the user asked for (every vpmu file in node 82 on one page)."""
+        guest = (Path(__file__).parent / "fixtures" / "vpuniverse-vpmu-tag-guest.html").read_text(encoding="utf-8", errors="replace")
+        asked = []
+        found, problems = vpuniverse.read_all(lambda url: asked.append(url) or guest)
+        self.assertEqual(asked, [vpuniverse.SEARCH_PAGE])
+        self.assertEqual((len(found), problems), (14, []))
+        import threading
+        stop = threading.Event(); stop.set()
+        self.assertEqual(vpuniverse.read_all(lambda url: self.fail("read after Cancel"), stop), ([], []))
+
+    def test_a_vpuniverse_read_that_hangs_never_holds_up_the_check(self):
+        """The user reported .75 hung at start; the new start-up read of VPUniverse is the one new network wait
+        there. However VPUniverse behaves, the check waits for it at most VPU_LIMIT seconds, then goes on with the
+        saved tables and says why."""
+        import threading
+        release = threading.Event()
+        st = app.State()
+        began = time.time()
+        with mock.patch.object(common, "fetch", side_effect=lambda url, timeout=30: release.wait(30) and ""):
+            found, problems = app.read_vpuniverse(st, limit=1)
+        release.set()
+        self.assertLess(time.time() - began, 5)
+        self.assertEqual(found, [])
+        self.assertIn("took longer than", problems[0])
 
     def test_vpuniverse_page_read_ok_but_unrecognised_is_a_problem_not_silence(self):
         """The real bug found live: VPUniverse's tag page fetched fine (real HTML, no exception) but

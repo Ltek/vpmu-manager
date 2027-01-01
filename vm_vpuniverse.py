@@ -57,12 +57,16 @@ def parse_tag_page(page: str) -> list[dict[str, str]]:
     return out
 
 
-def read_all(fetch) -> tuple[list[dict[str, str]], list[str]]:
-    """Every table from both pages, merged by file id: ``(entries, problems)``. A page that cannot be read, or is
-    read but holds no table this parser recognises, is a problem, never a silent empty list."""
+def read_all(fetch, stop=None) -> tuple[list[dict[str, str]], list[str]]:
+    """Every table, merged by file id: ``(entries, problems)``. The search page first; the tag page only when the
+    search page gave nothing (each page read costs a connection or two, and the app waits for them while it starts).
+    A page that cannot be read, or is read but holds no table this parser recognises, is a problem, never a silent
+    empty list. ``stop``: an Event; set (Cancel pressed), no further page is read."""
     entries: dict[str, dict[str, str]] = {}
     problems: list[str] = []
     for url in PAGES:
+        if entries or (stop is not None and stop.is_set()):
+            break
         try:
             page = fetch(url)
         except OSError as exc:
