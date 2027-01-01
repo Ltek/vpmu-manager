@@ -1,5 +1,12 @@
 # Changelog
 
+## v2027.01.01.85
+
+- **What's new: tick off items one at a time.** Each item has a tick box. **Mark Read** hides the ticked items until
+  something newer replaces them, and leaves the rest. **Tick All** and **Tick None** tick or clear every item.
+- **Workspace moved to Setup & Maintenance.** The workspace folder and its files are a section there, with its own
+  **Mark as seen**; What's new no longer shows them.
+
 ## v2027.01.01.84
 
 - **A crash's details are kept.** When a step fails with an error the app did not expect, where it happened is now

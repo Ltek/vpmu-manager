@@ -252,7 +252,7 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
 
 
 def workspace_folder() -> str:
-    """The workspace in use: the one set on What's new for now, else the default from Folders and options."""
+    """The workspace in use: the one set in Setup's Workspace section for now, else the default from Folders and options."""
     s = common.settings()
     return s.get("workspace_now") or s.get("workspace", "")
 
@@ -731,8 +731,18 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         return {"job": job, "data": d, "rows": rows, "news": whats_new(st, rows), "files": files_view(st, rows), "history": common.load_json("history.json", [])[-100:],
                 "settings": common.settings(), "version": VERSION, "tables_root": tables_root(st),
                 "download_folder": str(installer.download_folder()), "maker_files": makers.MAKER_FILES}
-    if path == "/api/seen":
-        common.save_json("seen.json", current(st, audited(st)))
+    if path == "/api/seen":  # What's new: the ticked items read, or everything (the snapshot taken again)
+        keys = [str(k) for k in body.get("keys") or []]
+        rows = audited(st)
+        if keys:
+            seen = common.load_json("seen.json", {})
+            v = st.data.get("vpmu", {})
+            every = news.news({**seen, "read": []}, rows, st.data.get("supported", []), v.get("latest", ""), v.get("notes", ""))
+            common.save_json("seen.json", news.mark_read(seen, keys, every))
+        else:
+            common.save_json("seen.json", current(st, rows))
+        return {}
+    if path == "/api/files-seen":  # the workspace's new files, on Setup
         workspace.mark_seen(st.data.get("files", []))
         return {}
     if path == "/api/update-plan":

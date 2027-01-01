@@ -51,6 +51,7 @@ tr.mod td:first-child{padding-left:34px}
 .opt{border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin-bottom:6px;background:var(--card2)}.opt.sel{border-color:var(--accent);background:#162033}
 .opt label{font-weight:600;cursor:pointer}.opt .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.opt input[type=text]{flex:1;min-width:260px}
 .plan li{margin:3px 0}
+ul.ticks{list-style:none;padding-left:4px;margin:4px 0}ul.ticks li{margin:4px 0}ul.ticks label{cursor:pointer}ul.ticks input{margin-right:6px}
 dialog{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;width:min(700px,92vw)}dialog::backdrop{background:rgba(0,0,0,.55)}
 .pick{position:relative;display:inline-block;width:min(520px,100%);vertical-align:middle}.pick input{width:100%}
 .picklist{position:absolute;left:0;right:0;top:100%;z-index:20;max-height:320px;overflow:auto;background:var(--card2);border:1px solid var(--border);border-radius:6px;margin-top:2px;box-shadow:0 8px 24px rgba(0,0,0,.5);text-align:left}
@@ -163,7 +164,7 @@ function setupView(d){
  const st=S.settings,pathRow=(id,label,value,hint)=>`<p>${label}<br><input type="text" class="wide" id="${id}" value="${esc(value||'')}" placeholder="${esc(hint)}"> <button data-pickdir="${id}">Browse...</button> <button data-set="${id}">Save</button></p>`;
  const check=(id,label)=>`<p><label><input type="checkbox" data-flag="${id}" ${st[id]?'checked':''}> ${label}</label></p>`;
  const s5=section('folders','Folders and options','',`downloads go to ${esc(S.download_folder)}`,
-  `${pathRow('workspace','Default workspace folder: table files, maker downloads and ROM files the app matches on What\'s new',st.workspace,'none')}
+  `${pathRow('workspace','Default workspace folder: table files, maker downloads and ROM files the app matches (the Workspace section above)',st.workspace,'none')}
   ${pathRow('download_folder','Maker downloads (needs several GB free). Edit the path and press Enter, or Browse.',S.download_folder,'')}
   ${pathRow('tables_root','New table folders are made in',S.tables_root,'not found')}
   ${check('keep_downloads','Keep maker downloads after the ROM set is built')}
@@ -184,7 +185,9 @@ function setupView(d){
   `<p><button data-disk="show">${DISK?'Show again':'Show'}</button></p>${DISK?diskView():''}`);
  const s8=section('scores','Score backups','','each game\'s scores and settings; also saved before an install or update',
   `<p><button data-scoresall="1">Back up every game now</button></p><p class="muted small">Restore a game's backup from its row on Tables.</p>`);
- return s1+s2+s3+s4+s7+s8+s5+s6;
+ const nf=(S.files||[]).filter(f=>f.new).length;
+ const s9=section('workspace','Workspace',nf?'todo':'',nf?plural(nf,'new file'):esc(wsNow()||'no folder set'),workspaceView());
+ return s1+s2+s3+s4+s9+s7+s8+s5+s6;
 }
 const gb=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':Math.round(n/1e6)+' MB';
 function diskView(){
@@ -205,12 +208,11 @@ function workspaceView(){
   return `<tr><td>${f.new?'<span class="stchip st-bad">New</span> ':''}<span title="${esc(f.path)}">${esc(f.name)}</span><div class="muted small">${FKIND[f.kind]} &middot; ${gb(f.size)} &middot; ${esc(f.path)}</div></td>
   <td>${esc(f.label||'-')}${game?keyMark(game):''}</td><td><span class="stchip ${cls}">${word}</span>${f.when?` <span class="muted small">${esc(f.when)}</span>`:''}</td>
   <td>${act?`<button class="small-btn ${f.state==='owned'?'':'primary'}" data-usefile="${i}">${act}</button>`:''}</td></tr>`}).join('');
- return `<h3>Workspace</h3>
- <p class="muted small">Put table files, maker downloads and ROM files in this folder. The app looks there each time it starts.</p>
+ return `<p class="muted small">Put table files, maker downloads and ROM files in this folder. The app looks there each time it starts.</p>
  <p><input type="text" class="wide" id="workspace_now" value="${esc(ws)}" placeholder="Your workspace folder"> <button data-pickdir="workspace_now">Browse...</button> <button data-set="workspace_now">Save</button> <button data-refiles="1">Refresh</button></p>
  ${other?`<p class="small warn-t">Not your default folder (${esc(S.settings.workspace)}). <button class="small-btn" data-wsreset="1">Reset to default</button></p>`:''}
  ${files.length?`<table><tr><th>File</th><th>Game</th><th>Status</th><th></th></tr>${rows}</table>`:`<p class="muted">${ws?'No table file, maker download or ROM file is in it yet.':'No workspace folder is set.'}</p>`}
- ${files.some(f=>f.new)?'<p><button data-seen="1">Mark as seen</button></p>':''}`;
+ ${files.some(f=>f.new)?'<p><button data-fileseen="1">Mark as seen</button></p>':''}`;
 }
 // the installer filled in with every file of that game, the newest of each kind
 function useFile(f){
@@ -218,16 +220,19 @@ function useFile(f){
  for(const x of [f,...mine])if(!W.have[x.kind]){W.have[x.kind]=true;W.path[x.kind]=x.path}
  render(true);replan();
 }
+const NEWS_TICK=new Set();
 function newsView(){
  const list=S.news||[];
- const news=list.length?list.map(s=>`<h3>${esc(s.title)}</h3><ul class="plan">${s.items.map(i=>`<li>${esc(i.text)}${i.id?` <button class="small-btn" data-goto="${esc(i.id)}">Show</button>`:''}</li>`).join('')}</ul>`).join('')+'<p><button class="primary" data-seen="1">Mark as seen</button></p>'
-  :'<p class="muted">Nothing new since you last marked it as seen. <b>Refresh All</b> at the top reads VPMU and the makers\' pages.</p>';
+ // one tick per item: Mark Read hides the ticked ones until something newer comes
+ const keys=new Set(list.flatMap(s=>s.items.map(i=>i.key)));for(const k of [...NEWS_TICK])if(!keys.has(k))NEWS_TICK.delete(k);
+ const news=list.length?list.map(s=>`<h3>${esc(s.title)}</h3><ul class="ticks">${s.items.map(i=>`<li><label><input type="checkbox" data-newstick="${esc(i.key)}" ${NEWS_TICK.has(i.key)?'checked':''}> ${esc(i.text)}</label>${i.id?` <button class="small-btn" data-goto="${esc(i.id)}">Show</button>`:''}</li>`).join('')}</ul>`).join('')
+   +`<p><button class="primary" data-newsread="1" ${NEWS_TICK.size?'':'disabled'}>Mark Read</button> <button data-newsall="1">Tick All</button> <button data-newsnone="1">Tick None</button></p>`
+  :'<p class="muted">Nothing new since you last marked it read. <b>Refresh All</b> at the top reads VPMU and the makers\' pages.</p>';
  const upd=UPD===null?'':!UPD.length?'<p class="ok-t">Every installed table has the newest set VPMU supports.</p>'
   :`<table><tr><th></th><th>Table</th><th>Yours</th><th>New</th><th></th></tr>${UPD.map(u=>`<tr><td><input type="checkbox" data-upd="${esc(u.id+'|'+u.folder)}" ${u.ok?'checked':'disabled'}></td><td>${esc(u.name)}<div class="muted small">${esc(u.folder)}</div></td><td>${esc(u.from)}</td><td>${esc(u.to)}</td>
    <td class="small">${u.ok?`<details class="fold"><summary>Steps</summary><ol class="plan">${u.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol></details>`:`<span class="warn-t">${esc(u.why)}</span>`}</td></tr>`).join('')}</table>
    <p><button class="primary" data-updrun="1" ${UPD.some(u=>u.ok)?'':'disabled'}>Update the ticked tables</button></p>`;
  return `<div class="panel">${news}</div>
- <div class="panel" style="margin-top:12px">${workspaceView()}</div>
  <div class="panel" style="margin-top:12px"><h3>Update all</h3><p><button data-updload="1">Find updates</button></p>${upd}</div>`;
 }
 // ---------- install a new table: what do you have, then the plan, then Start
@@ -446,12 +451,12 @@ function tablesView(){
 function tabsHtml(){
  const d=S.data,v=d.vpmu||{};
  const attention=[v.blocked||!v.installed||v.installed!==v.latest,(d.installs||[]).some(i=>!i.targets.length)||!(d.installs||[]).length||(d.targets||[]).some(t=>!t.version||(t.off||[]).length),
-  d.popper&&(d.emulators||[]).some(e=>!e.name||e.issues.length),badChecks(d).length].filter(Boolean).length;
+  d.popper&&(d.emulators||[]).some(e=>!e.name||e.issues.length),badChecks(d).length,(S.files||[]).some(f=>f.new)].filter(Boolean).length;
  const all=S.rows.flatMap(r=>[r,...r.mods]),n=f=>all.filter(x=>x.flags.includes(f)&&!x.flags.includes('hidden')).length;
  const todo=n('problem')+n('update');
  const card=(id,title,cls,badge,line)=>`<button class="stepbtn ${cls}" data-tab="${id}" ${tab===id?'aria-current="page"':''}><span class="r1"><span class="t">${title}</span>${badge}</span><span class="n">${line}</span></button>`;
- const found=(S.files||[]).filter(f=>f.new).length,fresh=(S.news||[]).reduce((k,s)=>k+s.items.length,0)+found;
- return card('news','What\'s new',fresh?'isdone':'',fresh?`<span class="stchip st-done">${fresh}</span>`:'',found?plural(found,'new file')+' in your workspace':fresh?'since you last looked':'nothing new')
+ const fresh=(S.news||[]).reduce((k,s)=>k+s.items.length,0);
+ return card('news','What\'s new',fresh?'isdone':'',fresh?`<span class="stchip st-done">${fresh}</span>`:'',fresh?'since you last looked':'nothing new')
   +card('tables','Tables',todo?'ischanged':'',todo?`<span class="stchip st-todo">${todo}</span>`:'',[`${n('installed')} installed`,n('ready')&&`${n('ready')} ready to update`,n('needs_rom')+n('needs_table')&&`${n('needs_rom')+n('needs_table')} incomplete`,n('problem')&&`${n('problem')} to fix`].filter(Boolean).join(' &middot; '))
   +'<button class="small-btn" data-act="check" style="align-self:center" title="Install a newer VPMU, read the makers\' pages and look at your tables again">Refresh All</button>'
   +card('setup','Setup &amp; Maintenance',attention?'atend ischanged':'atend',attention?'<span class="stchip st-todo">Check</span>':'<span class="stchip st-idle">Done</span>',attention?plural(attention,'section')+' to look at':'Nothing needs attention');
@@ -539,7 +544,10 @@ document.addEventListener('click',async e=>{
   else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([r.text],{type:'text/plain'}));a.download='vpmu-manager-report.txt';a.click();URL.revokeObjectURL(a.href)}}
  else if(d.mark){await api('/api/mark',{id:d.mark,[d.k]:d.v==='1'});refresh(true)}
  else if(d.note){await api('/api/mark',{id:d.note,note:$('#note').value});document.activeElement.blur();refresh(true)}
- else if(d.seen){await api('/api/seen');refresh(true)}
+ else if(d.newsread){const keys=[...NEWS_TICK],all=(S.news||[]).reduce((k,s)=>k+s.items.length,0);await api('/api/seen',keys.length===all?{}:{keys});NEWS_TICK.clear();refresh(true)}
+ else if(d.newsall){(S.news||[]).forEach(s=>s.items.forEach(i=>NEWS_TICK.add(i.key)));render(true)}
+ else if(d.newsnone){NEWS_TICK.clear();render(true)}
+ else if(d.fileseen){await api('/api/files-seen');refresh(true)}
  else if(d.usefile!==undefined){tab='tables';store.setItem('vpmu-tab','"tables"');useFile(S.files[+d.usefile])}
  else if(d.wsreset){await api('/api/setting',{what:'workspace_now',value:''});refresh(true)}
  else if(d.refiles){await api('/api/refresh-files');refresh(true)}
@@ -563,6 +571,7 @@ document.addEventListener('click',async e=>{
  else if(d.open){open=open===d.open?null:d.open;render(true)}
 });
 document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
+ if(d.newstick!==undefined){t.checked?NEWS_TICK.add(d.newstick):NEWS_TICK.delete(d.newstick);const b=document.querySelector('[data-newsread]');if(b)b.disabled=!NEWS_TICK.size;return}
  if(t.classList?.contains('nip')){NIPticks[d.stem]=t.checked;return}
  if(d.fsall!==undefined){F.all=t.checked;browseTo($('#fspath').value);return}
  if(['workspace','workspace_now','download_folder','tables_root','popper_db','table_folders','vpx_dirs','this_computer_name'].includes(t.id)){try{await api('/api/setting',{what:t.id,value:t.value})}finally{refresh(true)}}

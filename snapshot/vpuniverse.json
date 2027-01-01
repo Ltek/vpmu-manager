@@ -1,10 +1,21 @@
 {
  "entries": [
   {
+   "id": "34271",
+   "url": "https://vpuniverse.com/files/file/34271-black-knight-sword-of-rage-pro-stern-2019-vr-tfc-mod-vpmu/",
+   "title": "Black Knight Sword of Rage Pro (Stern 2019) VR TFC MOD VPMU",
+   "version": "0.93",
+   "posted": "2026-12-31T23:22:56Z",
+   "edition": "",
+   "sets": [
+    "bksor_119"
+   ]
+  },
+  {
    "id": "34270",
    "url": "https://vpuniverse.com/files/file/34270-scooby-doo/",
    "title": "Scooby-Doo",
-   "version": "1.0.0",
+   "version": "1.1",
    "posted": "2026-12-31T21:57:16Z",
    "edition": "",
    "sets": []
@@ -16,7 +27,9 @@
    "version": "1.0.0",
    "posted": "2026-12-30T20:25:05Z",
    "edition": "",
-   "sets": []
+   "sets": [
+    "bm66_114s"
+   ]
   },
   {
    "id": "34194",
@@ -33,7 +46,7 @@
    "id": "34177",
    "url": "https://vpuniverse.com/files/file/34177-hotwheels-american-pinball-2021/",
    "title": "HotWheels (American Pinball 2021)",
-   "version": "2.4",
+   "version": "2.5.1",
    "posted": "2026-12-30T09:54:58Z",
    "edition": "",
    "sets": [
@@ -44,16 +57,18 @@
    "id": "34175",
    "url": "https://vpuniverse.com/files/file/34175-winchester-mystery-house-barrels-of-fun-2025/",
    "title": "Winchester Mystery House (Barrels of Fun 2025)",
-   "version": "1.1.7",
+   "version": "1.1.9",
    "posted": "2026-12-30T08:02:07Z",
    "edition": "",
-   "sets": []
+   "sets": [
+    "winchester_261112"
+   ]
   },
   {
    "id": "34157",
    "url": "https://vpuniverse.com/files/file/34157-black-knight-sword-of-rage-le-stern-2019-vr-tfc-mod-vpmu/",
    "title": "Black Knight Sword of Rage LE (Stern 2019) VR TFC MOD VPMU",
-   "version": "0.99",
+   "version": "1.01",
    "posted": "2026-12-30T00:32:32Z",
    "edition": "",
    "sets": [

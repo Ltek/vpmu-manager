@@ -2008,6 +2008,24 @@ class News(unittest.TestCase):
         self.assertEqual(said["No longer supported"], ["Beta 1.00"])
         self.assertEqual(said["VPMU"], ["VPMU 1.4.0 is now 1.4.1", "Alpha: sound fixed"])
 
+    def test_mark_read_hides_only_the_ticked_items(self):
+        def game(mid, vpmu_v):
+            return {"mark_id": mid, "name": mid, "edition": "", "vpmu_version": vpmu_v, "maker_version": "1.00",
+                    "your_version": "1.00", "tables": ["/T/x.vpx"], "flags": ["installed"], "issues": [],
+                    "sets": [{"set": mid + "_" + vpmu_v, "version": vpmu_v}], "mods": []}
+        sup = [{"set": "a_1.00", "title": "A 1.00"}, {"set": "b_1.00", "title": "B 1.00"}]
+        seen = whatsnew.snapshot([game("a", "1.00"), game("b", "1.00")], sup, "1.4.0")
+        now = [game("a", "1.10"), game("b", "1.10")]
+        got = whatsnew.news(seen, now, sup, "1.4.0", "")
+        keys = [i["key"] for s in got for i in s["items"]]
+        self.assertEqual(keys, ["vpmu:a:1.10", "vpmu:b:1.10"])
+        seen = whatsnew.mark_read(seen, ["vpmu:a:1.10", "vpmu:old:9"], got)
+        self.assertEqual(seen["read"], ["vpmu:a:1.10"])  # a key not shown any more is dropped
+        left = [i["text"] for s in whatsnew.news(seen, now, sup, "1.4.0", "") for i in s["items"]]
+        self.assertEqual(left, ["b: VPMU now supports 1.10 (you have 1.00)"])
+        newer = [game("a", "1.20"), game("b", "1.10")]  # a newer change to a read item shows again
+        self.assertIn("vpmu:a:1.20", [i["key"] for s in whatsnew.news(seen, newer, sup, "1.4.0", "") for i in s["items"]])
+
     def test_a_table_newly_found_on_vpuniverse(self):
         def game(mid, name, has_vpu, mine):
             return {"mark_id": mid, "name": name, "edition": "", "vpmu_version": "1.00", "maker_version": "1.00",

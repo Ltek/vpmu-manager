@@ -78,12 +78,12 @@ The screenshots show a made-up vPin.
       <a href="screenshots/install.png"><img src="screenshots/install.png" width="100%" alt="Install a new table: the files found, and the steps"></a><br><sub>Install a new table: the files found, and the steps</sub>
     </td>
     <td width="50%" valign="top">
-      <a href="screenshots/setup.png"><img src="screenshots/setup.png" width="100%" alt="Setup and Maintenance: each part with its state"></a><br><sub>Setup &amp; Maintenance: each part with its state</sub>
+      <a href="screenshots/setup.png"><img src="screenshots/setup.png" width="100%" alt="Setup and Maintenance: each part with its state, the Workspace open"></a><br><sub>Setup &amp; Maintenance: each part with its state, the Workspace open</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="screenshots/whats-new.png"><img src="screenshots/whats-new.png" width="100%" alt="What's new: changes, your workspace files and updates"></a><br><sub>What's new: changes, your workspace files and updates</sub>
+      <a href="screenshots/whats-new.png"><img src="screenshots/whats-new.png" width="100%" alt="What's new: changes to tick off, and updates"></a><br><sub>What's new: changes to tick off, and updates</sub>
     </td>
     <td width="50%" valign="top"></td>
   </tr>
@@ -108,7 +108,7 @@ drives takes a few minutes. An old copy of VPX 10.9 with its own settings folder
 
 The app opens on this page.
 
-After **Refresh All**, this tab lists what changed since you last pressed **Mark as seen**:
+After **Refresh All**, this tab lists what changed since you last marked it read, each item with a tick box:
 
 - tables that stopped working, for example after a VPMU update
 - your games with a newer version in VPMU, or newer software from the maker
@@ -116,12 +116,17 @@ After **Refresh All**, this tab lists what changed since you last pressed **Mark
 - a game you do not have yet, newly found on VPUniverse
 - the VPUniverse file for a table you already matched was updated, whether you have it or not
 
+Tick the items you are done with and press **Mark Read**: those stay hidden until something newer replaces them (a
+newer version of the same game, for example), and the rest stay. **Tick All** and **Tick None** tick or clear every
+item.
+
 **Update all** lists every installed table with a newer set in VPMU. Each uses a file from your workspace folder,
 else the maker's direct download; a game that has neither says why. A table whose script asks for the old version is
 changed to use the new one (with Undo).
 
-**Workspace** is a folder you choose for table files, maker downloads and ROM files. Set the default under **Folders and
-options**; a different folder saved on **What's new** is used until you press **Reset to default**. The app looks there
+**Workspace**, under **Setup & Maintenance**, is a folder you choose for table files, maker downloads and ROM files. Set
+the default under **Folders and options**; a different folder saved in the Workspace section is used until you press
+**Reset to default**. The app looks there
 each time it starts, and when you press **Refresh**. Every file is matched to its game and marked:
 
 - **New**: not seen before, until you press **Mark as seen**
@@ -238,6 +243,7 @@ Each section shows its state while closed.
 - **VPMU's checks**, with fixes.
 - **Disk space**: each VPMU ROM set with its size. A second copy of a set on the same drive can share one copy, and an
   old version that no table asks for can be deleted.
+- **Workspace**: the files in your workspace folder, each matched to its game (see [What's new](#-whats-new)).
 - **Score backups**: back up every game at once. A game's backups are restored from its row on **Tables**. The app also
   backs up an installed game before it installs or updates it.
 - **Folders and options**: where downloads go, where new table folders are made, and more folders to look for tables
