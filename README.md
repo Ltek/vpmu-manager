@@ -118,12 +118,13 @@ After **Refresh All**, this tab lists what changed since you last marked it read
 A game you already have is marked with a **You have it** chip.
 - the VPUniverse file for a table you already matched was updated, whether you have it or not
 
-Each part (Your tables, New in VPMU, Workspace files, ...) folds open or closed from its heading, which says how
-many items it holds; the app remembers which ones you closed. Tick the items you are done with and press **Mark Read**: those stay hidden until something newer replaces them (a
+**Refresh What's New** at the top reads VPMU, the makers' pages and VPUniverse again (the same as **Refresh All**),
+and says when that was last done. Each part (Your tables, New in VPMU, Workspace files, ...) starts closed and opens
+from its heading, which says how many items it holds; the app remembers the ones you opened. Tick the items you are done with and press **Mark Read**: those stay hidden until something newer replaces them (a
 newer version of the same game, for example), and the rest stay. **Tick All** and **Tick None** tick or clear every
 item.
 
-**Update all** lists every installed table with a newer set in VPMU. Each uses a file from your workspace folder,
+**Update all**: **List the tables to update** lists every installed table with a newer set in VPMU. Each uses a file from your workspace folder,
 else the maker's direct download; a game that has neither says why. A table whose script asks for the old version is
 changed to use the new one (with Undo).
 
@@ -161,9 +162,11 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
   update needs: the maker's download, or the file in your workspace.
 - **ROM built, not in place**: the table needs its ROM set, and the set was already built but never reached the
   table's folder. It may be left in the download folder's `ready` folder, or kept in the app's roms folder (built
-  before there was a table). **Put the built ROM set in place** copies it into the table's `pinmame\roms`; a copy
-  left in `ready` is then removed. **Add the ROM set** uses it too, instead of downloading and building again, and a
-  maker's file already downloaded is used without downloading it again.
+  before there was a table). Only a set that looks whole counts (a ZIP that opens, with files in it). Such a table
+  is listed under **Needs attention**. **Put in place** (**Put the built ROM set in place** in the open row) copies
+  it into the table's `pinmame\roms`; a copy left in `ready` is then removed. **Rebuild the ROM set** downloads and
+  builds it again instead. Adding a ROM set otherwise uses a set built before, and a maker's file already downloaded
+  is used without downloading it again.
 - **Play** starts an installed table in VPX 10.9.
 - **NIX** / **INI** in the **Features** column mark a table that has those files. **Needs NIX** / **Needs INI** show when the game's screen would
   not appear on the DMD screen without one.

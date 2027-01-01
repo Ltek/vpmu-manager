@@ -1,5 +1,22 @@
 # Changelog
 
+## v2027.01.01.91
+
+- **The look of VPX Screen Manager**: each part is a card with an accent edge, with plain headings (no capitals) and
+  the same type, on every page.
+- **What's new**:
+  - the parts start closed; the app remembers the ones you open;
+  - **Refresh What's New** at the top reads VPMU, the makers' pages and VPUniverse again (the same as Refresh All),
+    with when that was last done;
+  - **Find updates** under Update all is **List the tables to update**, with a line saying what it lists.
+- **ROM built, not in place**:
+  - such a table is under **Needs attention** and counts on the Tables card;
+  - the row shows one chip (no **Needs ROM** beside it) and one button, **Put in place**;
+  - in the open row, **Put the built ROM set in place** comes first, and **Add the ROM set** is now **Rebuild the ROM
+    set**, which builds it again instead of using the built one;
+  - a set counts as built only when it looks whole (a ZIP that opens, with files in it), so a build that stopped
+    half way is not offered.
+
 ## v2027.01.01.90
 
 - **What's new**: each item's **Show** button is a magnifying glass, at the left after its tick box, so the texts line

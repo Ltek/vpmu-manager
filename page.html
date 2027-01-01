@@ -16,7 +16,7 @@ button{background:var(--btn);color:var(--text);border:1px solid var(--border);bo
 button:hover:not(:disabled){border-color:var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}
 button.primary{background:#1f6feb;border-color:#1f6feb}button.small-btn{padding:4px 10px;font-size:13px}
 button.btn-outline{background:transparent;border-color:var(--accent);color:var(--accent)}
-select,input[type=text],input[type=password]{background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 9px;font:inherit}
+select,input[type=text],input[type=password],input[type=number]{background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 9px;font:inherit}
 input.wide{width:min(620px,100%)}
 #bar{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 6px}
 .stepbtn{flex:0 0 260px;text-align:left;padding:7px 9px;border-radius:10px;background:var(--card);border:2px solid var(--border);display:flex;flex-direction:column;gap:4px}
@@ -63,6 +63,18 @@ dialog{background:var(--card);color:var(--text);border:1px solid var(--border);b
 .keyrow{display:flex;gap:6px;align-items:center}.keyrow input{flex:1}
 .needkey,input[type=password].needkey{border:2px solid var(--warn);box-shadow:0 0 0 3px rgba(240,193,75,.3)}
 .err-t{color:var(--err)}.ok-t{color:var(--ok)}.warn-t{color:var(--warn)}
+/* VPX Screen Manager's look (fitter_ui.py): each part a card with an accent edge, plain headings, one type size */
+:root{--card2:#1c2330;--muted:#9aa6b8;--accent:#4aa3ff;--err:#ff6b6b}
+body{font:14px/1.5 'Segoe UI',system-ui,sans-serif}
+h3{font-size:15px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text);margin:0 0 8px}
+.panel,details.adv{background:var(--card2);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;padding:12px 14px;margin:0 0 14px}
+details.adv{padding:0}details.adv>summary{padding:10px 14px;gap:8px}details.adv>div{padding:4px 14px 12px}
+details.adv>summary::before{content:'\25B6';color:var(--text);font-size:11px;width:12px}details.adv[open]>summary::before{content:'\25BC'}
+details.adv>summary .h{font-size:15px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text);min-width:0}
+details.adv>summary .sum{font-size:12.5px}details.adv[open]>summary{border-bottom:0}
+details.adv.attn{border-color:var(--border);border-left:3px solid var(--warn)}
+p.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0 0}
+th,td{font-size:13.5px}.stepbtn{border-radius:8px}
 </style></head><body>
 <header id="wiz-top">
  <div class="toprow">
@@ -93,7 +105,7 @@ function quitQuick(){if(quick){quick='';store.setItem('vpmu-quick',JSON.stringif
 const QUICK=[
  ['available',"Available to Install",x=>!x.flags.includes('installed')&&x.support&&x.url&&x.vpuniverse_url],
  ['ready_now',"Ready now (nothing to fetch)",x=>!x.flags.includes('installed')&&x.flags.includes('ready')],
- ['needs_attention',"Needs attention",x=>x.flags.includes('problem')||x.flags.includes('old_script')||x.flags.includes('maker_newer')],
+ ['needs_attention',"Needs attention",x=>x.flags.includes('problem')||x.flags.includes('old_script')||x.flags.includes('maker_newer')||x.flags.includes('rom_built')],
  ['no_key',"No key needed",x=>!x.flags.includes('installed')&&x.support&&!x.keys],
 ];
 let UPD=null,DISK=null,BK={},NIP=null,NIPticks={};  // loaded when asked for: updates, disk space, score backups, Not in Popper
@@ -230,8 +242,8 @@ function workspaceView(){
 }
 // a collapsible part of What's new, open until closed (remembered), its header saying how many items it holds
 function newsFold(id,title,count,body){
- const open=folds[id]??true;
- return `<details class="fold newsfold" data-fold="${esc(id)}" data-defopen="1" ${open?'open':''}><summary><span class="h">${esc(title)}</span> <span class="stchip st-idle">${count}</span></summary>${body}</details>`;
+ const open=folds[id]??false;
+ return `<details class="adv newsfold" data-fold="${esc(id)}" ${open?'open':''}><summary><span class="h">${esc(title)}</span><span class="stchip st-idle">${count}</span></summary><div>${body}</div></details>`;
 }
 function workspaceFiles(){
  const ws=wsNow(),files=S.files||[];
@@ -262,15 +274,17 @@ function newsView(){
  const news=list.length?list.map(s=>newsFold('news:'+s.title,s.title,s.items.length,`<ul class="ticks">${s.items.map((i,n)=>{const id='nt-'+esc(s.title).replace(/\W+/g,'')+'-'+n;
    // the tick, then the magnifying glass (opens the game on Tables; a space where there is none, so the text lines up), then the text
    return `<li><input type="checkbox" id="${id}" data-newstick="${esc(i.key)}" ${NEWS_TICK.has(i.key)?'checked':''}>${i.id?`<button class="icon-btn" data-goto="${esc(i.id)}" title="Show it on Tables" aria-label="Show it on Tables">${GLASS}</button>`:'<span class="icon-gap"></span>'}<label for="${id}">${esc(i.text)}</label>${i.owned?' <span class="stchip st-done">You have it</span>':''}</li>`}).join('')}</ul>`)).join('')
-   +`<p><button class="primary" data-newsread="1" ${NEWS_TICK.size?'':'disabled'}>Mark Read</button> <button data-newsall="1">Tick All</button> <button data-newsnone="1">Tick None</button></p>`
-  :'<p class="muted">Nothing new since you last marked it read. <b>Refresh All</b> at the top reads VPMU and the makers\' pages.</p>';
+  :'<div class="panel"><p class="muted" style="margin:0">Nothing new since you last marked it read.</p></div>';
+ const when=S.data.online_when||S.data.when||'';
+ const head=`<div class="panel"><h3>What's new</h3><p class="muted small" style="margin:0">What changed for your tables, in VPMU and on VPUniverse since you last marked it read. Open a part to see its items; tick the ones you are done with.</p>
+  <p class="row"><button class="primary" data-act="check" title="Reads VPMU, the makers' pages and VPUniverse again (the same as Refresh All)">Refresh What's New</button> <span class="muted small">${when?'Last refreshed '+esc(when):'Not refreshed yet'}</span></p>
+  ${list.length?`<p class="row"><button data-newsread="1" ${NEWS_TICK.size?'':'disabled'}>Mark Read</button> <button data-newsall="1">Tick All</button> <button data-newsnone="1">Tick None</button></p>`:''}</div>`;
  const upd=UPD===null?'':!UPD.length?'<p class="ok-t">Every installed table has the newest set VPMU supports.</p>'
   :`<table><tr><th></th><th>Table</th><th>Yours</th><th>New</th><th></th></tr>${UPD.map(u=>`<tr><td><input type="checkbox" data-upd="${esc(u.id+'|'+u.folder)}" ${u.ok?'checked':'disabled'}></td><td>${esc(u.name)}<div class="muted small">${esc(u.folder)}</div></td><td>${esc(u.from)}</td><td>${esc(u.to)}</td>
    <td class="small">${u.ok?`<details class="fold"><summary>Steps</summary><ol class="plan">${u.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol></details>`:`<span class="warn-t">${esc(u.why)}</span>`}</td></tr>`).join('')}</table>
    <p><button class="primary" data-updrun="1" ${UPD.some(u=>u.ok)?'':'disabled'}>Update the ticked tables</button></p>`;
- return `<div class="panel">${news}</div>
- <div class="panel" style="margin-top:12px">${workspaceFiles()}</div>
- <div class="panel" style="margin-top:12px"><h3>Update all</h3><p><button data-updload="1">Find updates</button></p>${upd}</div>`;
+ return `${head}${news}${workspaceFiles()}
+ <div class="panel"><h3>Update all</h3><p class="muted small">Every installed table with a newer ROM set in VPMU, and what each update needs.</p><p><button data-updload="1">List the tables to update</button></p>${upd}</div>`;
 }
 // ---------- install a new table: what do you have, then the plan, then Start
 const HAVE=[['vpx','Table File','The .vpx, or a ZIP, 7z or RAR holding it (for one in parts, the .001)',['.vpx','.zip','.7z','.rar','.001']],['software','Maker File','What you downloaded from the maker',['*']],
@@ -297,7 +311,7 @@ function foundNote(){if(W.looking)return '<p class="small"><span class="spin"></
  return `<p class="small muted">Found: ${n}.${unsure?' Choose the game, or pick the file below.':''}</p>`}
 function others(id){const list=W.found?.[id]||[];if(list.length<2&&!(list.length===1&&!W.have[id]))return '';
  return `<select class="wide" data-found="${id}" style="margin-top:8px"><option value="">Files found in the folder (${list.length})...</option>${list.map(p=>`<option value="${esc(p)}" ${W.path[id]===p?'selected':''}>${esc(p.split(/[\\/]/).pop())}</option>`).join('')}</select>`}
-const want=()=>Object.assign({dif:W.dif,anyway:W.anyway?'yes':'',inner:W.inner,picks:W.picks,use_new:W.useNew,game:W.game,key:W.key,key2:W.key2||'',name:W.name,target:W.target,popper:W.popper?'':'no'},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
+const want=()=>Object.assign({rebuild:W.rebuild?'yes':'',dif:W.dif,anyway:W.anyway?'yes':'',inner:W.inner,picks:W.picks,use_new:W.useNew,game:W.game,key:W.key,key2:W.key2||'',name:W.name,target:W.target,popper:W.popper?'':'no'},...HAVE.map(h=>({[h[0]]:W.have[h[0]]?W.path[h[0]]||'':''})));
 async function replan(){if(!W)return;const w=W,seq=W.seq=(W.seq||0)+1;
  if((W.have.vpx&&W.path.vpx)||(W.have.folder&&W.path.folder)){W.reading=true;setTimeout(()=>{if(w===W&&W.reading)render(true)})}
  const r=await api('/api/plan',want()).finally(()=>{w.reading=false});if(w===W&&seq===W.seq){W.plan=r;if(r.game_id)W.game=r.game_id;render(true)}}
@@ -425,7 +439,7 @@ function detail(x){
  ${x.flags.includes('not_popper')?`<button data-popper="${esc(x.mark_id)}">Add to Popper</button> `:''}
  ${x.flags.includes('needs_nix')||x.flags.includes('needs_ini')?`<button data-screens="${esc(x.mark_id)}" title="Existing files are backed up first">Write the screen files (NIX / INI)</button> `:''}
  ${(x.misplaced||[]).length?`<button data-copyrom="${esc(x.mark_id)}">Copy the ROM set to the table's folder</button>`:''}
- ${(x.leftover||[]).length?`<button class="primary" data-usebuilt="${esc(x.mark_id)}" title="${esc(x.leftover.map(o=>o.source).join('\n'))}">Put the built ROM set in place</button>`:''}</p>
+ </p>
  <p><button data-mark="${esc(x.mark_id)}" data-k="dnt" data-v="${x.flags.includes('dnt')?0:1}">${x.flags.includes('dnt')?'Track again':'Do Not Track'}</button>
  <button data-mark="${esc(x.mark_id)}" data-k="hidden" data-v="${x.flags.includes('hidden')?0:1}">${x.flags.includes('hidden')?'Unhide':'Hide'}</button></p>
  ${x.tables.length||x.your_version?`<p><button data-scoresave="${esc(x.mark_id)}">Back up scores</button> <button data-scorelist="${esc(x.mark_id)}">Show backups</button></p>
@@ -440,11 +454,12 @@ function installLabel(x){
  return has('update')?'Update this table':has('problem')?'Repair this table':has('needs_rom')?'Add the ROM set':has('needs_table')?'Add the table':x.tables.length&&x.your_version?'':'Install this table';
 }
 function installButton(x){
+ if(x.flags.includes('rom_built'))return `<button class="primary" data-usebuilt="${esc(x.mark_id)}" title="${esc((x.leftover||[]).map(o=>o.source).join('\n'))}">Put the built ROM set in place</button> <button data-install="${esc(x.mark_id)}" data-rebuild="1" title="Download and build the ROM set again instead of using the one already built">Rebuild the ROM set</button> `;
  const label=installLabel(x);
  return `<button class="${label?'primary':''}" data-install="${esc(x.mark_id)}">${label||'Reinstall'}</button> `;
 }
 // on the row itself: what the table still needs (Install, Update, Repair, ...), not only inside the open row
-const rowInstall=x=>x.sets&&x.sets.length&&installLabel(x)?` <button class="small-btn primary" data-install="${esc(x.mark_id)}">${esc(installLabel(x).replace(' this table',''))}</button>`:'';
+const rowInstall=x=>x.flags.includes('rom_built')?` <button class="small-btn primary" data-usebuilt="${esc(x.mark_id)}">Put in place</button>`:x.sets&&x.sets.length&&installLabel(x)?` <button class="small-btn primary" data-install="${esc(x.mark_id)}">${esc(installLabel(x).replace(' this table',''))}</button>`:'';
 const KEYTIP=n=>`The maker's update is encrypted: building its ROM needs ${n===2?'two keys':'a key'} that you get yourself. Not needed with a ready ROM file.`;
 const keyMark=x=>x.keys&&(!x.flags.includes('installed')||x.flags.includes('update'))?` <span class="stchip st-todo" title="${esc(KEYTIP(x.keys))}">${x.keys===2?'Needs 2 keys':'Needs key'}</span>`:'';
 const mark=x=>!x?'':(x.nix?' <span class="stchip st-idle" title="Has a .nix screen layout">NIX</span>':'')+(x.ini?' <span class="stchip st-idle" title="Has its own .ini settings">INI</span>':'');
@@ -491,7 +506,7 @@ function tabsHtml(){
  const attention=[v.blocked||!v.installed||v.installed!==v.latest,(d.installs||[]).some(i=>!i.targets.length)||!(d.installs||[]).length||(d.targets||[]).some(t=>!t.version||(t.off||[]).length),
   d.popper&&(d.emulators||[]).some(e=>!e.name||e.issues.length),badChecks(d).length,!!(d.workspace_state||{}).problem].filter(Boolean).length;
  const all=S.rows.flatMap(r=>[r,...r.mods]),n=f=>all.filter(x=>x.flags.includes(f)&&!x.flags.includes('hidden')).length;
- const todo=n('problem')+n('update');
+ const todo=n('problem')+n('update')+n('rom_built');
  const card=(id,title,cls,badge,line)=>`<button class="stepbtn ${cls}" data-tab="${id}" ${tab===id?'aria-current="page"':''}><span class="r1"><span class="t">${title}</span>${badge}</span><span class="n">${line}</span></button>`;
  const fresh=(S.news||[]).reduce((k,s)=>k+s.items.length,0);
  return card('news','What\'s new',fresh?'isdone':'',fresh?`<span class="stchip st-done">${fresh}</span>`:'',
@@ -563,7 +578,7 @@ document.addEventListener('click',async e=>{
  else if(d.browse==='lookin')browse('lookin','Look in this folder',[],W.lookin||wdirs.software||S.download_folder);
  else if(d.browse){const h=HAVE.find(x=>x[0]===d.browse);browse(d.browse,h[1],d.browse==='software'?makerKinds():h[3]||[],wdirs[d.browse]||(d.browse==='folder'?S.tables_root:S.download_folder))}
  else if(d.pickdir)browse('set:'+d.pickdir,'Choose a folder',[],$('#'+d.pickdir).value||S.tables_root);
- else if(d.install!==undefined){tab='tables';store.setItem('vpmu-tab','"tables"');newWizard(d.install);if(d.install)replan()}
+ else if(d.install!==undefined){tab='tables';store.setItem('vpmu-tab','"tables"');newWizard(d.install);if(d.rebuild)W.rebuild=true;if(d.install)replan()}
  else if(d.closew){W=null;render(true)}
  else if(d.start){const body=want(),kept=W;W=null;render(true);await api('/api/install',body);retry=kept;refresh(true)}
  else if(d.popper){await api('/api/popper',{id:d.popper});refresh(true)}

@@ -523,7 +523,7 @@ def found_before(rows: list[dict[str, Any]], tables_: list[dict[str, Any]], sets
             x["issues"] = [i for i in x["issues"] if not i.startswith("The table needs the ROM set")] + [
                 f"The ROM set {o['set']} is already built, in {Path(o['source']).parent}, but it is not in "
                 f"{Path(o['table']).stem}'s folder: press Put the built ROM set in place." for o in left]
-            x["flags"] = sorted({*x["flags"], "rom_built"})
+            x["flags"] = sorted({*x["flags"], "rom_built"} - {"needs_rom"})  # one chip: what it needs is to be put in place
         elif "needs_rom" in x["flags"]:
             got = installer.downloaded_before(x.get("url", ""))
             if got is not None:

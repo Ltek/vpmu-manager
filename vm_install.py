@@ -127,7 +127,7 @@ def built_index(places: list[Path] | None = None, depth: int = 2) -> dict[str, l
             if p.name.endswith(".part"):
                 continue
             if p.is_file():
-                if p.suffix.lower() in SET_FILES:
+                if p.suffix.lower() in SET_FILES and whole_set(p):
                     found.setdefault(p.stem.lower(), []).append(p)
             elif p.is_dir() and p.name.lower() not in ("unpacked", "_previous"):
                 inner = sets_in(p)
@@ -142,6 +142,20 @@ def built_index(places: list[Path] | None = None, depth: int = 2) -> dict[str, l
     for name, paths in found.items():
         paths.sort(key=lambda p: -_mtime(p))
     return found
+
+
+def whole_set(p: Path) -> bool:
+    """A set file that looks complete: a ZIP whose list of files can be read and is not empty (a build that stopped
+    half way leaves a broken one), or a 7z with something in it.  Only the list is read, not the files."""
+    try:
+        if p.stat().st_size == 0:
+            return False
+        if p.suffix.lower() == ".zip":
+            with zipfile.ZipFile(p) as z:
+                return bool(z.namelist())
+        return True
+    except (OSError, zipfile.BadZipFile):
+        return False
 
 
 def _mtime(p: Path) -> float:
@@ -516,7 +530,8 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     elif folder is not None and wanted and any(find_set(s, [folder / "pinmame" / "roms"]) for s in plays_from(wanted)) \
             and not want.get("newest"):
         rom_set = next(s for s in plays_from(wanted) if find_set(s, [folder / "pinmame" / "roms"]))
-    elif folder is not None and wanted and not software and look_for_built() and built_set([wanted]) is not None:
+    elif folder is not None and wanted and not software and not want.get("rebuild") and look_for_built() \
+            and built_set([wanted]) is not None:
         rom = built_set([wanted])
         rom_set = (rom.stem if rom.suffix.lower() in SET_FILES else rom.name).lower()
         steps.append(f"Use the ROM set {rom_set} already built, in {rom.parent} (nothing is downloaded or built)")

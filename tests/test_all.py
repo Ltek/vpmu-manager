@@ -1760,6 +1760,15 @@ class OverTheNetwork(unittest.TestCase):
                          ("C:\\vPinball\\VPinballX", "C:\\vPinball\\VPinballX\\Settings\\10.9", "C:\\vPinball\\VPinballX\\Tables"))
 
 
+def zipped(path):
+    """A real (tiny) ROM set ZIP at ``path``."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("rom.bin", b"set")
+    return path
+
+
 class Install(unittest.TestCase):
     """Install a new table: the plan for what the user has, then the run (VPMU's builder stood in for)."""
 
@@ -2050,8 +2059,9 @@ class Install(unittest.TestCase):
         in the download folder's ready folder or kept in the app's roms folder is found; a .part is not."""
         ready = self.dir / "dl" / "ready" / "godzilla_117h"
         ready.mkdir(parents=True)
-        (ready / "godzilla_117h.zip").write_bytes(b"set")
+        zipped(ready / "godzilla_117h.zip")
         (self.dir / "dl" / "ready" / "dpool_116.zip.part").write_bytes(b"half")
+        (self.dir / "dl" / "ready" / "ehoh_113h.zip").write_bytes(b"not a zip: a build that stopped half way")
         folder_set = common.ROMS / "jpark_116h" / "jpark_116h"  # a set kept as a folder of ROM files
         folder_set.mkdir(parents=True)
         (folder_set / "jp.bin").write_bytes(b"r")
@@ -2059,7 +2069,8 @@ class Install(unittest.TestCase):
         self.assertEqual(installer.built_set(["godzilla_117h"], index), ready / "godzilla_117h.zip")
         self.assertEqual(installer.built_set(["jpark_116h"], index), folder_set)
         self.assertIsNone(installer.built_set(["dpool_116"], index))
-        (self.dir / "dl" / "bm66_114h.zip").write_bytes(b"set")  # the same card: bm66_114s plays from it
+        self.assertIsNone(installer.built_set(["ehoh_113h"], index))  # a broken set is not offered
+        zipped(self.dir / "dl" / "bm66_114h.zip")  # the same card: bm66_114s plays from it
         self.assertEqual(installer.built_set(["bm66_114s"]).name, "bm66_114h.zip")
 
     def test_the_plan_uses_a_set_built_before_and_moves_it_in(self):
@@ -2067,17 +2078,20 @@ class Install(unittest.TestCase):
         self.table(folder)
         ready = self.dir / "dl" / "ready" / "godzilla_117h"
         ready.mkdir(parents=True)
-        (ready / "godzilla_117h.zip").write_bytes(b"set")
+        zipped(ready / "godzilla_117h.zip")
         p = self.plan(game=self.gz, folder=str(folder))
         self.assertTrue(p["ok"], p["problems"])
         self.assertEqual((p["rom"], p["download"], p["software"]), (str(ready / "godzilla_117h.zip"), "", []))
         self.assertTrue(any("already built" in s for s in p["steps"]), p["steps"])
+        again = self.plan(game=self.gz, folder=str(folder), rebuild="yes")  # Rebuild the ROM set: not the built one
+        self.assertEqual(again["rom"], "")
+        self.assertFalse(any("already built" in s for s in again["steps"]), again["steps"])
         said = self.go(p)
         self.assertTrue((folder / "pinmame" / "roms" / "godzilla_117h.zip").is_file(), said)
         self.assertFalse((self.dir / "dl" / "ready" / "godzilla_117h").exists())  # the leftover is cleared
         common.save_json("settings.json", {"download_folder": str(self.dir / "dl"), "look_for_built": "no"})
         ready.mkdir(parents=True)
-        (ready / "godzilla_117h.zip").write_bytes(b"set")
+        zipped(ready / "godzilla_117h.zip")
         shutil.rmtree(folder / "pinmame")
         self.assertEqual(self.plan(game=self.gz, folder=str(folder))["rom"], "")  # switched off: not used
 
@@ -2087,12 +2101,13 @@ class Install(unittest.TestCase):
         (folder / "pinmame" / "roms").mkdir(parents=True)
         kept = common.ROMS / "godzilla_117h"
         kept.mkdir(parents=True)
-        (kept / "godzilla_117h.zip").write_bytes(b"set")
+        zipped(kept / "godzilla_117h.zip")
         st = app.State()
         st.data = {"rows": self.rows, "tables": tables.find_tables([self.root], {s["set"] for s in SUPPORTED}),
                    "sets": {}, "folders": [], "files": []}
         gz = row(app.audited(st), "Godzilla", "LE")
         self.assertIn("rom_built", gz["flags"])
+        self.assertNotIn("needs_rom", gz["flags"])  # one chip
         self.assertEqual(gz["leftover"][0]["source"], str(kept / "godzilla_117h.zip"))
         self.assertTrue(any("already built" in i for i in gz["issues"]), gz["issues"])
         self.assertFalse(any(i.startswith("The table needs the ROM set") for i in gz["issues"]))
