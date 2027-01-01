@@ -387,20 +387,25 @@ function detail(x){
 const scriptButton=f=>!f?'':f.fix?` <span class="stchip st-idle">script fixed</span> <button class="small-btn" data-fixscript="${esc(f.path)}" data-undo="1">Undo script fix</button>`
  :f.old_script?` <button class="small-btn primary" data-fixscript="${esc(f.path)}">Fix script</button>`:'';
 // named for what the row still lacks; once it is all there, a plain Reinstall
-function installButton(x){
+function installLabel(x){
  const has=f=>x.flags.includes(f);
- const label=has('update')?'Update this table':has('problem')?'Repair this table':has('needs_rom')?'Add the ROM set':has('needs_table')?'Add the table':x.tables.length&&x.your_version?'':'Install this table';
+ return has('update')?'Update this table':has('problem')?'Repair this table':has('needs_rom')?'Add the ROM set':has('needs_table')?'Add the table':x.tables.length&&x.your_version?'':'Install this table';
+}
+function installButton(x){
+ const label=installLabel(x);
  return `<button class="${label?'primary':''}" data-install="${esc(x.mark_id)}">${label||'Reinstall'}</button> `;
 }
+// on the row itself: what the table still needs (Install, Update, Repair, ...), not only inside the open row
+const rowInstall=x=>x.sets&&x.sets.length&&installLabel(x)?` <button class="small-btn primary" data-install="${esc(x.mark_id)}">${esc(installLabel(x).replace(' this table',''))}</button>`:'';
 const KEYTIP=n=>`The maker's update is encrypted: building its ROM needs ${n===2?'two keys':'a key'} that you get yourself. Not needed with a ready ROM file.`;
 const keyMark=x=>x.keys&&(!x.flags.includes('installed')||x.flags.includes('update'))?` <span class="stchip st-todo" title="${esc(KEYTIP(x.keys))}">${x.keys===2?'Needs 2 keys':'Needs key'}</span>`:'';
 const mark=x=>!x?'':(x.nix?' <span class="stchip st-idle" title="Has a .nix screen layout">NIX</span>':'')+(x.ini?' <span class="stchip st-idle" title="Has its own .ini settings">INI</span>':'');
 // the VPUniverse column: the table file's own page there, its version and the day it was last updated
 const VPU_TAG='https://vpuniverse.com/tags/vpmu/';
-const vpuCell=x=>x.vpuniverse_url?`<a href="${esc(x.vpuniverse_url)}" target="_blank" rel="noopener" title="On VPUniverse as &quot;${esc(x.vpuniverse_title||'')}&quot;${x.vpuniverse_source?', newest found in '+esc(x.vpuniverse_source):''}: check this is really the right table" onclick="event.stopPropagation()">${esc(x.vpuniverse_version?'v'+x.vpuniverse_version:'Open')}</a>${x.vpuniverse_fit==='unknown'?' <span class="stchip st-todo" title="VPUniverse\'s file does not say whether it is the LE, Pro or another edition: open it to check it is the one you want">Edition?</span>':x.vpuniverse_fit==='premium'?' <span class="stchip st-idle" title="This VPUniverse file is the Premium. Stern\'s Premium and LE run the same game software, and VPMU lists no Premium for this game">Premium</span>':''}${x.vpuniverse_posted?`<div class="muted small">updated ${esc(x.vpuniverse_posted.slice(0,10))}</div>`:''}`:'<span class="muted">-</span>';
+const vpuCell=x=>x.vpuniverse_url?`<a href="${esc(x.vpuniverse_url)}" target="_blank" rel="noopener" title="On VPUniverse as &quot;${esc(x.vpuniverse_title||'')}&quot;${x.vpuniverse_source?', newest found in '+esc(x.vpuniverse_source):''}${x.vpuniverse_fit==='set'?'. Its page names this table\'s own ROM set':': check this is really the right table'}" onclick="event.stopPropagation()">${esc(x.vpuniverse_version?'v'+x.vpuniverse_version:'Open')}</a>${x.vpuniverse_fit==='unknown'?' <span class="stchip st-todo" title="VPUniverse\'s file does not say whether it is the LE, Pro or another edition: open it to check it is the one you want">Edition?</span>':x.vpuniverse_fit==='premium'?' <span class="stchip st-idle" title="This VPUniverse file is the Premium. Stern\'s Premium and LE run the same game software, and VPMU lists no Premium for this game">Premium</span>':''}${x.vpuniverse_posted?`<div class="muted small">updated ${esc(x.vpuniverse_posted.slice(0,10))}</div>`:''}`:'<span class="muted">-</span>';
 function rowHtml(x,label,mod){
  return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}${x.tables.length>1?` <span class="stchip st-todo" title="Open the row to see each copy">${x.tables.length} copies</span>`:''}</td><td>${x.tables.length>1?'':mark(x)}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
- <td>${esc(x.vpmu_version||'-')}</td><td>${esc(x.maker_version||'-')}</td><td>${vpuCell(x)}</td><td>${x.flags.map(chip).join(' ')}${keyMark(x)}${x.flags.includes('installed')&&x.tables.length?` <button class="small-btn primary" data-play="${esc(x.tables[0])}" title="Start this table in VPX 10.9">&#9654; Play</button>`:''}</td></tr>${open===x.mark_id?detail(x):''}`;
+ <td>${esc(x.vpmu_version||'-')}</td><td>${esc(x.maker_version||'-')}</td><td>${vpuCell(x)}</td><td>${x.flags.map(chip).join(' ')}${keyMark(x)}${rowInstall(x)}${x.flags.includes('installed')&&x.tables.length?` <button class="small-btn primary" data-play="${esc(x.tables[0])}" title="Start this table in VPX 10.9">&#9654; Play</button>`:''}</td></tr>${open===x.mark_id?detail(x):''}`;
 }
 function nipView(){
  if(NIP===null)return '<p><button data-nip="1">Look</button></p>';

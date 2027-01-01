@@ -145,7 +145,8 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
   its update is not encrypted). Picking one clears the search box and replaces Makers and Status for
   as long as it is on (both go dim, saying so); click it again, click a maker or status pill, or type a search to
   go back to them.
-- **Open a row** to see what the table needs and the buttons for it.
+- **Install**, **Update**, **Repair**, **Add the ROM set** or **Add the table** is on each row, beside its status.
+- **Open a row** to see what the table needs and the rest of its buttons.
 - **Installed** marks a table that is set up. **Ready** appears beside **Update available** when the app has what the
   update needs: the maker's download, or the file in your workspace.
 - **Play** starts an installed table in VPX 10.9.
@@ -158,7 +159,9 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
   undo the fix before you replace the table with a newer version.
 - **The table on VPUniverse**: the **VPUniverse** column links each VPMU game to its table file's own page there,
   with that file's version and the day it was last updated (its title, and where that newest version was found, are
-  in the link's tooltip, so you can check it is really the right one). A file goes only on its own edition's row
+  in the link's tooltip, so you can check it is really the right one). A file whose VPUniverse page names the ROM set
+  it runs (King Kong's "Premium" file runs `kkong_101h`, VPMU's LE set) goes on the row that owns that set; otherwise
+  a file goes only on its own edition's row
   (LE, Pro, Premium, Home Edition, as its title, link or the spreadsheet says): a Pro table shows no link when only the
   LE is on VPUniverse. **Edition?** marks a file that does not say which edition it is; **Premium**, a Premium file
   shown on the LE (Stern's Premium and LE run the same software) when VPMU lists no Premium. Four sources are read, and the newest release

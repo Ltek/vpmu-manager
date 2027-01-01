@@ -1,5 +1,13 @@
 # Changelog
 
+## v2027.01.01.79
+
+- **A VPUniverse file that names its ROM set goes on that set's row.** The bundled list now keeps the ROM set each
+  file's own page names (9 of the 15 do). King Kong's file is titled "Premium" but runs `kkong_101h`, VPMU's LE set:
+  it is matched to the LE by that, never the Pro.
+- **Install, Update, Repair, Add the ROM set and Add the table are on the table's own row**, beside its status, not
+  only inside the opened row.
+
 ## v2027.01.01.78
 
 - **VPUniverse files go only on their own edition's row.** A Pro table used to show the LE file's link and version

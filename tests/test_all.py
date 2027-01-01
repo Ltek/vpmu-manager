@@ -910,18 +910,36 @@ class VPUniverse(unittest.TestCase):
                                    vpuniverse.parse_rss((Path(__file__).parent / "fixtures" / "vpuniverse-rss.xml").read_text(encoding="utf-8")))
         vpuniverse.match_rows(entries, rows)
         for name in ("Black Knight: Sword of Rage", "Avengers: Infinity Quest", "Rush", "The Mandalorian", "Jurassic Park", "Star Wars"):
-            self.assertEqual(row(rows, name, "LE")["vpuniverse_fit"], "yes", name)
+            self.assertIn(row(rows, name, "LE")["vpuniverse_fit"], ("yes", "set"), name)
             self.assertNotIn("vpuniverse_url", row(rows, name, "Pro"), name)  # the LE file is not the Pro's
         self.assertNotIn("vpuniverse_url", row(rows, "Star Wars", "Home Edition"))
         self.assertIn("33917-godzilla-pro", row(rows, "Godzilla", "Pro")["vpuniverse_url"])
         self.assertNotIn("vpuniverse_url", row(rows, "Godzilla", "LE"))
         self.assertEqual(row(rows, "Deadpool", "Pro")["vpuniverse_fit"], "unknown")  # its file does not say
-        self.assertEqual(row(rows, "King Kong: Myth of Terror Island", "LE")["vpuniverse_fit"], "premium")
+        self.assertEqual(row(rows, "King Kong: Myth of Terror Island", "LE")["vpuniverse_fit"], "set")  # its page names kkong_101h
         self.assertNotIn("vpuniverse_url", row(rows, "James Bond 007 60th Anniversary", "LE"))  # James Bond 007 LE's file
         self.assertEqual(vpuniverse.file_edition({"title": "Batman '66 Super Limited Edition - (Stern 2016)"}), "LE")
         self.assertEqual(vpuniverse.file_edition({"title": "Deadpool (Stern 2018)", "url": "https://vpuniverse.com/files/file/1-deadpool-pro-vpmu/"}), "Pro")
         self.assertEqual(vpuniverse.file_edition({"title": "Galactic Tank Force"}), "")
         self.assertEqual(vpuniverse.edition_fit("", "", {""}), "yes")  # one table, no editions: any file fits
+
+    def test_a_file_whose_page_names_its_rom_set_goes_on_that_sets_row(self):
+        """King Kong's file is titled "Premium" but its page says it runs kkong_101h, VPMU's LE 1.01.0 set (the
+        user asked about it; read from the real page). A named set decides the row, over the title: LE here, never
+        Pro, and the file is not also matched by its title elsewhere."""
+        page = '''<h2>About This File</h2><p>King Kong: Myth of Terror Island (Premium / LE) for Stern Spike 2, running the
+        kkong_101h game code through VPMU.</p><p>See also not_a_set and KKONG_101H.</p>'''
+        known = {s["set"].lower() for s in SUPPORTED}
+        self.assertEqual(vpuniverse.page_sets(page, known), ["kkong_101h"])
+        rows = catalog.build(SUPPORTED + catalog.SPIKE1, [])
+        kk = {"id": "33980", "url": "https://vpuniverse.com/files/file/33980-king-kong-premium-vr-vpmu-v10/",
+              "title": "King Kong Premium VR (VPMU) v1.0", "version": "1.1.0", "posted": "2026-12-25T14:11:15Z", "sets": ["kkong_101h"]}
+        vpuniverse.match_rows([kk], rows)
+        le = row(rows, "King Kong: Myth of Terror Island", "LE")
+        self.assertEqual((le["vpuniverse_url"], le["vpuniverse_fit"]), (kk["url"], "set"))
+        self.assertNotIn("vpuniverse_url", row(rows, "King Kong: Myth of Terror Island", "Pro"))
+        bundled = {e["id"]: e for e in vpuniverse.bundled()}
+        self.assertEqual(bundled["33980"]["sets"], ["kkong_101h"])  # in the list shipped with the release
 
     def test_score_does_not_confuse_a_substring_for_a_word(self):
         """The real bug found: "dead" is a substring of "deadpool", so a plain substring check (the one
@@ -1163,7 +1181,7 @@ class Start(unittest.TestCase):
     def test_vpuniverse_is_read_again_on_each_start_and_a_failed_read_keeps_what_was_known(self):
         """The user's choice: each start reads VPUniverse again. Only the first check after a start does, and a
         read that fails keeps what was known."""
-        good = {"entries": [{"id": "1", "url": "https://vpuniverse.com/files/file/1-galactic-tank-force/", "title": "Galactic Tank Force",
+        good = {"entries": [{"id": "34052", "url": "https://vpuniverse.com/files/file/34052-galactic-tank-force/", "title": "Galactic Tank Force",
                              "version": "9.9", "posted": "2027-01-01T00:00:00Z"}], "parser": vpuniverse.PARSER, "when": "before"}
         st = app.State()
         f = self._vpu_check(st, OSError("offline"), good)
@@ -2102,6 +2120,7 @@ class PageHtml(unittest.TestCase):
         ordinary text so it always renders, in a browser with no emoji font at all."""
         self.assertNotIn("128279", self.page)  # the old decimal entity, in &#...; or any other escaping
         self.assertIn("vpuCell=x=>x.vpuniverse_url?", self.page)
+        self.assertIn("${rowInstall(x)}", self.page)  # Install / Update / Repair on the row itself, not only when opened
         self.assertIn("<th>VPUniverse</th>", self.page)  # its own column in the grid, not hidden in the open row
         self.assertIn("<th>Table</th><th>Features</th>", self.page)  # NIX / INI chips in their own column
 

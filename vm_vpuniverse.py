@@ -132,6 +132,16 @@ def parse_vps(text: str) -> list[dict[str, str]]:
     return out
 
 
+def page_sets(page: str, known: set[str]) -> list[str]:
+    """The ROM sets a table file's own VPUniverse page names in its "About This File" text, of those VPMU knows
+    (King Kong's: "running the kkong_101h game code", VPMU's LE 1.01.0 set). The surest match there is: better
+    than its title, which may say "Premium" for Premium/LE software."""
+    text = re.sub(r"<[^>]+>", " ", re.sub(r"<script.*?</script>|<style.*?</style>", " ", page, flags=re.S))
+    i = text.find("About This File")
+    about = html.unescape(text[i:i + 20000]) if i >= 0 else ""
+    return sorted({w.lower() for w in re.findall(r"[A-Za-z0-9]+_[A-Za-z0-9]+", about) if w.lower() in known})
+
+
 def _vkey(v: str) -> tuple[int, ...]:
     """A version to compare: "1.0" and "1.0.0" are the same."""
     k = list(common.version_key(v))
@@ -167,7 +177,8 @@ def merge(*lists: list[dict[str, str]]) -> list[dict[str, str]]:
             win = e if newer(e, old) or (tie and rank(e) >= rank(old)) else old
             lose = old if win is e else e
             title = max((win, lose), key=lambda x: _RANK.index(x["source"]) if x["source"] in _RANK and x["source"] != "vps" else -1)["title"]
-            out[e["id"]] = {**win, "title": title, "edition": win.get("edition") or lose.get("edition", "")}
+            out[e["id"]] = {**win, "title": title, "edition": win.get("edition") or lose.get("edition", ""),
+                            "sets": win.get("sets") or lose.get("sets") or []}
     return sorted(out.values(), key=lambda e: e.get("posted", ""), reverse=True)
 
 
@@ -307,15 +318,30 @@ def match_rows(entries: list[dict[str, str]], rows: list[dict[str, Any]]) -> Non
         if r.get("support"):
             game_eds.setdefault(r["name"], set()).add(r.get("edition", ""))
     editions = {e["id"]: file_edition(e) for e in entries}
+    # a file whose page names its ROM set goes on the row (or MOD) that owns that set, and nowhere else
+    by_set = {s["set"].lower(): x for r in rows for x in [r, *r.get("mods", [])] for s in x.get("sets", [])}
+    placed: dict[int, dict[str, str]] = {}
+    for e in entries:
+        for s in e.get("sets") or []:
+            x = by_set.get(s.lower())
+            if x is not None and (id(x) not in placed or newer(e, placed[id(x)])):
+                placed[id(x)] = e
+    by_sets = {e["id"] for e in entries if e.get("sets")}
     for r in rows:
         for x in [r, *r.get("mods", [])]:
             if not x.get("support", r.get("support")):
+                continue
+            if id(x) in placed:
+                e = placed[id(x)]
+                x.update(vpuniverse_url=e["url"], vpuniverse_title=e["title"], vpuniverse_version=e.get("version", ""),
+                         vpuniverse_posted=e.get("posted", ""), vpuniverse_source=SOURCES.get(e.get("source", "page"), ""),
+                         vpuniverse_fit="set", vpuniverse_file_edition=editions[e["id"]])
                 continue
             fits = {e["id"]: edition_fit(editions[e["id"]], r.get("edition", ""), game_eds.get(r["name"], {""}))
                     for e in entries}
             scored = [(_score(e["title"], r["name"], r.get("edition", "")) + (20 if fits[e["id"]] == "yes" else 0), e)
                       for e in entries
-                      if fits[e["id"]] and fit(e["title"], r["name"]) >= best_name[e["id"]]
+                      if e["id"] not in by_sets and fits[e["id"]] and fit(e["title"], r["name"]) >= best_name[e["id"]]
                       and _score(e["title"], r["name"], "") > 0]
             if scored:
                 best = max(scored, key=lambda s: s[0])[1]
