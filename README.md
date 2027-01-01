@@ -255,6 +255,15 @@ Each section shows its state while closed.
   in. A table on a network path to this same cabinet is matched to its local folder by itself; if it is not,
   "This computer's own network name" says what to match. **Before building a ROM set, use one already built or
   downloaded** (on by default) is the switch for **ROM built, not in place** above.
+- **Running from another computer**: fill in the cabinet's folder as the cabinet has it (`C:\vPinball`) and the same
+  folder over the network (`\\ARCADE-PIN\vPinball`). When the app is started from its folder through the network,
+  it sees that its own folder is under the network one, and then:
+  - looks at the cabinet through the network folder, not the other PC's own drives;
+  - writes the cabinet's own paths into VPX, Popper and VPMU's settings, since those run on the cabinet;
+  - keeps what it finds apart from the cabinet's own runs;
+  - turns **Play** off, because it would start VPX on the PC you are sitting at.
+
+  The top of the page says when it is running over the network.
 - **Report and history**, for troubleshooting.
 
 **Updates**: later starts do not go online. **Refresh All** installs a newer VPMU and reads the makers' versions.

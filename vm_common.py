@@ -452,12 +452,76 @@ def _local_share_path(share: str) -> str:
         return ""
 
 
-def path_forms(path: str) -> list[str]:
+# ---------- the cabinet's folder, on the cabinet and over the network
+# Two settings under Folders and options: the cabinet's folder as the cabinet writes it (``C:\\vPinball``) and the
+# same folder over the network (``\\\\ARCADE-PIN\\vPinball``).  The app runs "over the network" when its own
+# folder is under the network one (started from another PC).  Paths are then opened through the network one, and
+# written for VPX, Popper and VPMU (which run on the cabinet) in the cabinet's own form.
+
+
+def cabinet_roots() -> tuple[str, str]:
+    """``(on the cabinet, over the network)`` as the user wrote them (no trailing backslash); "" when not set."""
+    s = settings()
+    clean = lambda v: ntpath.normpath(str(v).strip().strip('"')).rstrip("\\") if str(v or "").strip() else ""  # noqa: E731
+    return clean(s.get("cabinet_local")), clean(s.get("cabinet_network"))
+
+
+def _swap(path: str, old: str, new: str) -> str | None:
+    """``path`` moved from under ``old`` to under ``new``; None when it is not under ``old``."""
+    if not (path and old and new):
+        return None
+    n, o = norm_path(str(path).strip().strip('"')), norm_path(old)
+    if n == o or n.startswith(o + "\\"):
+        rest = ntpath.normpath(str(path).strip().strip('"'))[len(o):]
+        return new + rest
+    return None
+
+
+def _app_dir_forms() -> list[str]:
+    """The app's own folder, also as a mapped drive's network path (started from ``Z:\\...``)."""
+    return path_forms(str(APP_DIR), cabinet=False)
+
+
+def on_network() -> bool:
+    """The app was started from the cabinet's folder over the network (its own folder is under the network one)."""
+    local, net = cabinet_roots()
+    if not net:
+        return False
+    return any(_swap(f, net, local or net) is not None for f in _app_dir_forms())
+
+
+def to_here(path: str) -> str:
+    """A cabinet path as this computer opens it: over the network, ``C:\\vPinball\\...`` becomes
+    ``\\\\ARCADE-PIN\\vPinball\\...``; on the cabinet, unchanged."""
+    if not path or not on_network():
+        return path
+    local, net = cabinet_roots()
+    return _swap(path, local, net) or path
+
+
+def to_cabinet(path: str) -> str:
+    """A path as the cabinet writes it (for VPX, Popper and VPMU settings): ``\\\\ARCADE-PIN\\vPinball\\...`` becomes
+    ``C:\\vPinball\\...``. Unchanged when it is not under the network folder, or the settings are not filled in."""
+    local, net = cabinet_roots()
+    return (_swap(path, net, local) if local else None) or path
+
+
+def mode_file(name: str) -> str:
+    """What the app found is kept apart per place it runs: ``scan.json`` on the cabinet, ``scan-network.json`` over
+    the network, so the two never mix."""
+    return name.replace(".json", "-network.json") if on_network() else name
+
+
+def path_forms(path: str, cabinet: bool = True) -> list[str]:
     """A path as written, and (Windows) the same place written as a mapped drive, a network path, or (a UNC path
     naming this machine's own hostname) the matching local path: a games or Tables folder may be known as
     ``Z:\\...`` under one name, ``\\\\nas\\...`` under another, or ``\\\\THIS-MACHINE\\share\\...`` under a third when
     a table was installed or chosen by its own computer's network name instead of a local drive letter."""
     out = [norm_path(path)]
+    local, net = cabinet_roots() if cabinet else ("", "")
+    for other in (_swap(path, local, net), _swap(path, net, local)):
+        if other:
+            out.append(norm_path(other))
     if os.name != "nt" or not path:
         return out
     norm = norm_path(path)

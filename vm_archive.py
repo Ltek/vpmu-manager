@@ -122,7 +122,7 @@ def unpack(path: Path) -> Path:
 
 
 def root_dir() -> Path:
-    return Path(common.settings().get("download_folder") or common.DOWNLOADS) / "unpacked"
+    return Path(common.to_here(common.settings().get("download_folder") or "") or common.DOWNLOADS) / "unpacked"
 
 
 def tidy() -> None:

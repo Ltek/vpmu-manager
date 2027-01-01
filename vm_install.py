@@ -85,7 +85,7 @@ def _size(path: Path) -> int:
 
 
 def download_folder() -> Path:
-    return Path(common.settings().get("download_folder") or common.DOWNLOADS)
+    return Path(common.to_here(common.settings().get("download_folder") or "") or common.DOWNLOADS)
 
 
 # ---------------------------------------------------------------- ROM sets on disk
@@ -101,7 +101,7 @@ def sets_in(folder: Path) -> list[str]:
 
 def look_for_built() -> bool:
     """Setting (on unless switched off): before building or downloading, use a ROM set or maker download already here."""
-    return common.settings().get("look_for_built", "yes") != ""
+    return common.settings().get("look_for_built", "yes") != "no"
 
 
 def built_places() -> list[Path]:
@@ -234,7 +234,9 @@ def shared_folders(inis: list[str]) -> tuple[Path | None, Path | None]:
     for ini in inis:
         given = vm_vpx.read_ini(Path(ini)).get("plugin.vpmu", {}).get("pinmamepath", "").strip()
         if given:
-            return Path(given), Path(given) / "nvram"
+            return Path(common.to_here(given)), Path(common.to_here(given)) / "nvram"
+    if common.on_network():  # this PC's registry is not the cabinet's
+        return None, None
     try:
         import winreg
     except ImportError:

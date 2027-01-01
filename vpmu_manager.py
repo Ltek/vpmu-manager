@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import secrets
 import subprocess
@@ -50,7 +51,7 @@ class State:
         self.cancel = threading.Event()
         self.stop = threading.Event()
         self.last_ping = time.time()
-        self.data: dict[str, Any] = common.load_json("last-check.json", {})
+        self.data: dict[str, Any] = common.load_json(common.mode_file("last-check.json"), {})
         self.vpu_fresh = False  # VPUniverse is read again once each time the app starts, not only on Refresh All
 
     def progress(self, text: str, fraction: float = -1) -> None:
@@ -126,7 +127,7 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     online = install
     data: dict[str, Any] = {"when": time.strftime("%Y-%m-%d %H:%M"), "problems": []}
     found = None if rescan else vpx.cached_scan()
-    if found is None or (online and time.time() - (common.DATA / "scan.json").stat().st_mtime > 7 * 86400):
+    if found is None or (online and time.time() - (common.DATA / common.mode_file("scan.json")).stat().st_mtime > 7 * 86400):
         st.progress("Searching the drives for Visual Pinball X")
         found = vpx.scan(st.progress)
     chosen = common.settings().get("vpx_dir", "")
@@ -202,7 +203,7 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     st.progress("Looking at your tables")
     db = popper.find_database(found["popper"])
     folders = [Path(f["path"]) for f in data["folders"] if f["kind"] == "Tables"]
-    folders += [Path(p) for p in common.settings().get("table_folders", [])]
+    folders += [Path(common.to_here(p)) for p in common.settings().get("table_folders", [])]
     data["tables"] = tables.find_tables(folders, {s["set"] for s in supported})
     data["popper"] = str(db or "")
     look_at_screens(data, supported, db, all_targets)
@@ -243,7 +244,7 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     rows = audited(st)
     st.progress("Looking in your workspace folder")
     data["files"] = workspace.scan(search_folders(), {s["set"] for s in supported})
-    common.save_json("last-check.json", data)
+    common.save_json(common.mode_file("last-check.json"), data)
     if not common.load_json("seen.json", {}):  # the first look is what "new" is measured from
         common.save_json("seen.json", current(st, rows))
     if blocked:
@@ -265,7 +266,7 @@ def search_folders() -> list[str]:
 def rescan_files(st: State) -> str:
     st.progress("Looking in your workspace folder")
     st.data["files"] = workspace.scan(search_folders(), {s["set"] for s in st.data.get("supported", [])})
-    common.save_json("last-check.json", st.data)
+    common.save_json(common.mode_file("last-check.json"), st.data)
     return ""
 
 
@@ -566,11 +567,19 @@ def to_popper(st: State, row: dict[str, Any]) -> list[str]:
     return done
 
 
+def where_running() -> dict[str, Any]:
+    """Whether the app runs on the cabinet or from its folder over the network, for the page."""
+    import socket
+    local, net = common.cabinet_roots()
+    return {"network": common.on_network(), "local": local, "net": net, "app": str(common.APP_DIR),
+            "computer": os.environ.get("COMPUTERNAME") or socket.gethostname()}
+
+
 def tables_root(st: State) -> str:
     """Where a new table folder is made: the user's choice, else the main install's Tables folder with the most tables."""
     chosen = common.settings().get("tables_root", "")
     if chosen:
-        return chosen
+        return common.to_here(chosen)
     target = primary(st)
     for inst in st.data.get("installs", []):
         if target and Path(inst["dir"]) == Path(target["app"]):
@@ -801,7 +810,7 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
             job = dict(st.job)
         rows = audited(st)
         return {"job": job, "data": d, "rows": rows, "news": whats_new(st, rows), "files": files_view(st, rows), "history": common.load_json("history.json", [])[-100:],
-                "settings": common.settings(), "version": VERSION, "tables_root": tables_root(st),
+                "settings": common.settings(), "version": VERSION, "where": where_running(), "tables_root": tables_root(st),
                 "download_folder": str(installer.download_folder()), "maker_files": makers.MAKER_FILES}
     if path == "/api/seen":  # What's new: the ticked items read, or everything (the snapshot taken again)
         keys = [str(k) for k in body.get("keys") or []]
@@ -952,8 +961,18 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
             if value and not Path(value).is_dir():
                 raise ValueError("There is no such folder.")
             common.set_setting(key, value)
+        elif key == "look_for_built":  # on unless switched off, so off is stored
+            common.set_setting(key, "yes" if value == "yes" else "no")
         elif key in ("keep_downloads", "fetch_parts", "check_at_start"):
             common.set_setting(key, "yes" if value == "yes" else "")
+        elif key == "cabinet_local":
+            if value and not re.match(r"^[A-Za-z]:\\", value):
+                raise ValueError("Write the cabinet's folder as the cabinet itself has it, with its drive: C:\\vPinball.")
+            common.set_setting(key, value)
+        elif key == "cabinet_network":
+            if value and not value.startswith("\\\\"):
+                raise ValueError("Write the network path of the same folder: \\\\ARCADE-PIN\\vPinball.")
+            common.set_setting(key, value)
         elif key == "vpx_dirs":
             common.set_setting(key, sorted(set(common.settings().get(key, []) + ([value] if value else []))))
         elif key in ("vpx_dir", "popper_db"):
@@ -966,7 +985,7 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         if key in ("download_folder", "tables_root", "vpx_dirs", "popper_db", "table_folders"):
             for v in value.split(";"):
                 installer.remember_place(v)
-        if key in ("download_folder", "tables_root", "keep_downloads", "fetch_parts", "check_at_start"):
+        if key in ("download_folder", "tables_root", "keep_downloads", "fetch_parts", "check_at_start", "look_for_built"):
             return {}  # nothing on the computer changes: no new check
         if key in ("workspace", "workspace_now"):
             installer.remember_place(value)
@@ -1011,6 +1030,9 @@ def launch_command(st: State, table: str) -> tuple[list[str], str]:
 
 
 def play(st: State, table: str) -> str:
+    if common.on_network():
+        raise ValueError("The app is running over the network: Play starts a table on the cabinet only. Start the app "
+                         "on the cabinet to play from it.")
     if table not in [t["path"] for t in st.data.get("tables", [])]:  # only a table the app itself found is started
         raise ValueError("That table is not in the list any more; press Refresh All.")
     if not Path(table).is_file():

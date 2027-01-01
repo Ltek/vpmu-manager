@@ -16,7 +16,7 @@ SKIP = {"_previous", "vpxwiz-backup", "$recycle.bin", "system volume information
 
 def find_tables(folders: list[Path], known_sets: set[str]) -> list[dict[str, Any]]:
     """Every .vpx under the folders that names one of VPMU's sets. Scripts are read once per change."""
-    cache = common.load_json("tables-cache.json", {})
+    cache = common.load_json(common.mode_file("tables-cache.json"), {})
     new_cache: dict[str, Any] = {}
     out, seen = [], set()
     sig_sets = f"{len(known_sets)}.2"  # the number goes up when the reading changes
@@ -50,7 +50,7 @@ def find_tables(folders: list[Path], known_sets: set[str]) -> list[dict[str, Any
                     out.append({"path": str(path), "name": path.stem, "sets": info["sets"], "old_script": info["old_script"],
                                 "fix": scriptfix.status(path),
                                 "local": None if local is None else sorted(install.with_clones(install.sets_in(local)))})
-    common.save_json("tables-cache.json", new_cache)
+    common.save_json(common.mode_file("tables-cache.json"), new_cache)
     return out
 
 

@@ -30,18 +30,20 @@ def find_database(scanned: list[str] = ()) -> Path | None:
     """Found by itself: of the copies on the drives, the one in a PinUPSystem folder that was written last (the one
     Popper is using). A path typed on the page, when nothing was found, counts while that file is there."""
     chosen = common.settings().get("popper_db")
-    if chosen and Path(chosen).is_file():
-        return Path(chosen)
+    if chosen and Path(common.to_here(chosen)).is_file():
+        return Path(common.to_here(chosen))
     found = [p for p in map(Path, scanned) if p.is_file()] or [p for p in usual_places() if p.is_file()]
     return min(found, key=lambda p: (p.parent.name.lower() != "pinupsystem", -p.stat().st_mtime), default=None)
 
 
 def layout_for(install: dict[str, Any], tables: str) -> lay.Vpx109Layout:
     """The Wizard's layout for this install: Unified when it runs with -PrefPath, else the default (%APPDATA%) one."""
+    # written into Popper, which runs on the cabinet: the cabinet's own paths, also when the app runs over the network
     pref = next((t["user"] for t in install["targets"] if "PrefPath" in t["why"]), "")
+    here = common.to_cabinet
     if pref:
-        return lay.layout_from_values(install["dir"], pref, tables)
-    return lay.layout_from_values(install["dir"], lay.APPDATA_VALUE, tables)
+        return lay.layout_from_values(here(install["dir"]), here(pref), here(tables))
+    return lay.layout_from_values(here(install["dir"]), lay.APPDATA_VALUE, here(tables))
 
 
 def emulator_status(db: Path, layout: lay.Vpx109Layout) -> dict[str, Any]:
@@ -107,7 +109,8 @@ def _cols(con: sqlite3.Connection, table: str) -> dict[str, tuple[str, int, Any]
 
 
 def _norm(p: str) -> str:
-    return common.norm_path(p)
+    """Compared as the cabinet writes it: Popper's paths are the cabinet's own, the app may see them over the network."""
+    return common.norm_path(common.to_cabinet(p))
 
 
 def emulators(con: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -241,7 +244,7 @@ def not_in_popper(db: Path, vpx_dir: str, roms: dict[str, str] | None = None) ->
     elsewhere = {_norm(str(fn or "")).rsplit("\\", 1)[-1][:-4].casefold() for _g, emu, _n, fn in games
                 if emu != out["emu_id"] and str(fn or "").casefold().endswith(".vpx")}
     rows_out: list[dict[str, Any]] = []
-    for sub, name, rel in table_files(folder):
+    for sub, name, rel in table_files(common.to_here(folder)):
         stem = name[:-4]
         row = {"stem": stem, "folder": sub, "file": rel, "rom": roms.get(stem) or "", "status": "missing", "ticked": True, "why": ""}
         if _norm(rel) in have:

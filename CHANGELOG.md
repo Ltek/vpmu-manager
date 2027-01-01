@@ -1,5 +1,20 @@
 # Changelog
 
+## v2027.01.01.87
+
+- **Running from another computer.** Two settings under Folders and options: the cabinet's folder as the cabinet has
+  it (`C:\vPinball`) and the same folder over the network (`\\ARCADE-PIN\vPinball`). When the app's own folder
+  is under the network one, it runs "over the network":
+  - it searches the cabinet through that folder, not the other PC's drives or `%APPDATA%`;
+  - `C:\vPinball\VPinballX` and `\\ARCADE-PIN\vPinball\VPinballX` are one install, not two;
+  - Popper's launch scripts are checked and repaired with the cabinet's own paths, so a correct script is no longer
+    called wrong;
+  - the drive search, the last check and the table cache are kept apart (`-network.json`) from the cabinet's runs;
+  - **Play** is off, and the top of the page says where it runs.
+- **Fixed**: switching off **Before building a ROM set, use one already built or downloaded** (new in .86) answered
+  "Unknown setting" and stayed on.
+- **Fixed**: the example under "More folders to look for tables in" lost its backslashes.
+
 ## v2027.01.01.86
 
 - **A ROM set built before is found.** When a table needs its ROM set and the set was already built (left in the

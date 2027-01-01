@@ -159,7 +159,8 @@ def popper_args(db: Path) -> list[dict[str, str]]:
 
 
 def _key(p: str | Path) -> str:
-    return os.path.normcase(os.path.normpath(str(p))).replace("\\", "/").rstrip("/").lower()
+    """One spelling per place: the cabinet's own form (``\\\\ARCADE-PIN\\vPinball\\X`` and ``C:\\vPinball\\X`` are one)."""
+    return os.path.normcase(os.path.normpath(common.to_cabinet(str(p)))).replace("\\", "/").rstrip("/").lower()
 
 
 def under(child: str | Path, parent: str | Path) -> bool:
@@ -200,7 +201,7 @@ def associate(installs: list[dict[str, str]], inis: list[Path], args: list[dict[
     for inst in installs:
         root = Path(inst["dir"])
         mine = [a for a in args if a["exe"] and _key(Path(a["exe"].replace("\\", "/")).parent) == _key(root)]
-        prefs = [a["value"] for a in mine if a["opt"] == "prefpath"]
+        prefs = [common.to_here(a["value"]) for a in mine if a["opt"] == "prefpath"]
         unified = root / "Settings" / "10.9"
         if (unified / "VPinballX.ini").is_file():
             prefs.append(str(unified))
@@ -224,7 +225,7 @@ def associate(installs: list[dict[str, str]], inis: list[Path], args: list[dict[
         for a in mine:  # -Ini files: in the settings folder of that start, else the first
             if a["opt"] != "ini" or not targets:
                 continue
-            ini = Path(a["value"])
+            ini = Path(common.to_here(a["value"]))
             home = next((t for t in targets.values() if under(ini, t["user"])), next(iter(targets.values())))
             add(home["user"], ini, home["why"])
         for t in list(targets.values()):  # the Wizard's Popper copy of the settings
@@ -237,7 +238,12 @@ def associate(installs: list[dict[str, str]], inis: list[Path], args: list[dict[
 
 def scan(progress: Callable[[str, float], None] | None = None, roots: list[Path] | None = None) -> dict[str, Any]:
     """Search every fixed drive (and %APPDATA%, the user's desktop and Start menu) for VPX 10.9."""
-    places = fixed_drives() if roots is None else roots
+    if roots is not None:
+        places = roots
+    elif common.on_network():  # started from the cabinet's folder over the network: look at the cabinet, not this PC
+        places = [Path(common.cabinet_roots()[1])]
+    else:
+        places = fixed_drives()
     found = walk(places, progress)
     seen: dict[str, dict[str, str]] = {}
     for exe in found["exe"]:
@@ -245,7 +251,7 @@ def scan(progress: Callable[[str, float], None] | None = None, roots: list[Path]
         if inst:
             seen.setdefault(_key(exe.parent), inst)
     for extra in common.settings().get("vpx_dirs", []):
-        inst = install_in(Path(extra))
+        inst = install_in(Path(common.to_here(extra)))
         if inst:
             seen.setdefault(_key(extra), inst)
     args: list[dict[str, str]] = []
@@ -253,15 +259,16 @@ def scan(progress: Callable[[str, float], None] | None = None, roots: list[Path]
         args += script_args(s)
     for db in found["popper"]:
         args += popper_args(db)
-    installs, loose = associate(list(seen.values()), found["ini"], args, appdata_folder())
+    # over the network this PC's own %APPDATA% is not the cabinet's
+    installs, loose = associate(list(seen.values()), found["ini"], args, None if common.on_network() else appdata_folder())
     result = {"version": VERSION, "installs": installs, "loose_inis": loose, "popper": [str(p) for p in found["popper"]]}
-    common.save_json("scan.json", result)
+    common.save_json(common.mode_file("scan.json"), result)
     return result
 
 
 def cached_scan() -> dict[str, Any] | None:
     """The last search, while every install it found is still there."""
-    result = common.load_json("scan.json", None)
+    result = common.load_json(common.mode_file("scan.json"), None)
     if not result or result.get("version") != VERSION or not result.get("installs"):  # an update searches again
         return None
     if all(Path(i["dir"], i["exe"]).is_file() and i["targets"] for i in result["installs"]):
@@ -307,7 +314,7 @@ def folders(all_targets: list[dict[str, Any]]) -> list[dict[str, str]]:
     seen: set[tuple[str, str]] = set()
 
     def add(kind: str, path: str | Path, source: str) -> None:
-        p = str(path)
+        p = common.to_here(str(path))
         k = (kind, _key(p))
         if p and k not in seen and Path(p).is_dir():
             seen.add(k)

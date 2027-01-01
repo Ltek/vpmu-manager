@@ -13,6 +13,7 @@ import unittest
 import urllib.error
 import urllib.request
 import zipfile
+from pathlib import PureWindowsPath
 from pathlib import Path
 from unittest import mock
 
@@ -1644,6 +1645,50 @@ class Server(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError):
             post("/api/fix-everything", {}, **ok)
 
+class OverTheNetwork(unittest.TestCase):
+    """The user's report: started from the cabinet's folder on another PC, the app showed the cabinet's VPX twice
+    (C:\\vPinball\\VPinballX and \\\\ARCADE-PIN\\vPinball\\VPinballX) and called Popper's correct launch script
+    wrong. Two settings name the cabinet's folder on the cabinet and over the network."""
+
+    def setUp(self):
+        common.DATA.mkdir(parents=True, exist_ok=True)
+        common.save_json("settings.json", {"cabinet_local": "C:\\vPinball", "cabinet_network": "\\\\ARCADE-PIN\\vPinball\\"})
+        self.addCleanup(common.save_json, "settings.json", {})
+
+    def at(self, app_dir):
+        patch = mock.patch.object(common, "APP_DIR", PureWindowsPath(app_dir))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_where_it_runs_and_the_two_forms(self):
+        self.at("C:\\vPinball\\vpmumanager")
+        self.assertFalse(common.on_network())
+        self.assertEqual(common.to_here("C:\\vPinball\\VPinballX"), "C:\\vPinball\\VPinballX")
+        self.assertEqual(common.mode_file("scan.json"), "scan.json")
+        self.at("\\\\arcade-pin\\VPINBALL\\vpmumanager")
+        self.assertTrue(common.on_network())
+        self.assertEqual(common.to_here("C:\\vPinball\\VPinballX\\Tables"), "\\\\ARCADE-PIN\\vPinball\\VPinballX\\Tables")
+        self.assertEqual(common.to_cabinet("\\\\ARCADE-PIN\\vPinball\\VPinballX\\VPinballX_BGFX64.exe"),
+                         "C:\\vPinball\\VPinballX\\VPinballX_BGFX64.exe")
+        self.assertEqual(common.to_here("D:\\Other"), "D:\\Other")
+        self.assertEqual(common.mode_file("last-check.json"), "last-check-network.json")
+        self.assertTrue(common.same_place("C:\\vPinball\\VPinballX", "\\\\ARCADE-PIN\\vPinball\\VPinballX"))
+        self.assertFalse(common.same_place("C:\\vPinballX", "\\\\ARCADE-PIN\\vPinball"))
+        self.assertEqual(vpx._key("C:\\vPinball\\VPinballX"), vpx._key("\\\\ARCADE-PIN\\vPinball\\VPinballX"))
+        with self.assertRaises(ValueError):
+            app.play(app.State(), "x")
+        common.save_json("settings.json", {})  # not filled in: always on the cabinet, as before
+        self.assertFalse(common.on_network())
+
+    def test_popper_gets_the_cabinets_paths(self):
+        self.at("\\\\ARCADE-PIN\\vPinball\\vpmumanager")
+        inst = {"dir": "\\\\ARCADE-PIN\\vPinball\\VPinballX", "targets": [
+            {"user": "\\\\ARCADE-PIN\\vPinball\\VPinballX\\Settings\\10.9", "why": "-PrefPath (Unified layout)", "inis": []}]}
+        layout = popper.layout_for(inst, "\\\\ARCADE-PIN\\vPinball\\VPinballX\\Tables")
+        self.assertEqual((layout.root, layout.pref_path, layout.tables),
+                         ("C:\\vPinball\\VPinballX", "C:\\vPinball\\VPinballX\\Settings\\10.9", "C:\\vPinball\\VPinballX\\Tables"))
+
+
 class Install(unittest.TestCase):
     """Install a new table: the plan for what the user has, then the run (VPMU's builder stood in for)."""
 
@@ -1959,7 +2004,7 @@ class Install(unittest.TestCase):
         said = self.go(p)
         self.assertTrue((folder / "pinmame" / "roms" / "godzilla_117h.zip").is_file(), said)
         self.assertFalse((self.dir / "dl" / "ready" / "godzilla_117h").exists())  # the leftover is cleared
-        common.save_json("settings.json", {"download_folder": str(self.dir / "dl"), "look_for_built": ""})
+        common.save_json("settings.json", {"download_folder": str(self.dir / "dl"), "look_for_built": "no"})
         ready.mkdir(parents=True)
         (ready / "godzilla_117h.zip").write_bytes(b"set")
         shutil.rmtree(folder / "pinmame")
