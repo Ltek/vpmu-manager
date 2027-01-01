@@ -911,7 +911,8 @@ class VPUniverse(unittest.TestCase):
         vpuniverse.match_rows(entries, rows)
         for name in ("Black Knight: Sword of Rage", "Avengers: Infinity Quest", "Rush", "The Mandalorian", "Jurassic Park", "Star Wars"):
             self.assertIn(row(rows, name, "LE")["vpuniverse_fit"], ("yes", "set"), name)
-            self.assertNotIn("vpuniverse_url", row(rows, name, "Pro"), name)  # the LE file is not the Pro's
+            pro = row(rows, name, "Pro")  # the LE file is not the Pro's; a Pro file of its own is (Black Knight's VR mod)
+            self.assertTrue("vpuniverse_url" not in pro or pro["vpuniverse_url"] != row(rows, name, "LE")["vpuniverse_url"], name)
         self.assertNotIn("vpuniverse_url", row(rows, "Star Wars", "Home Edition"))
         self.assertIn("33917-godzilla-pro", row(rows, "Godzilla", "Pro")["vpuniverse_url"])
         self.assertNotIn("vpuniverse_url", row(rows, "Godzilla", "LE"))
@@ -1189,7 +1190,8 @@ class Start(unittest.TestCase):
         self.assertIn("33981-the-beatles-vpmu", beatles["vpuniverse_url"])  # known only from VPS
         self.assertEqual(beatles["vpuniverse_source"], "the Virtual Pinball Spreadsheet")
         scooby = next(e for e in common.load_json("vpuniverse.json", {})["entries"] if e["id"] == "34270")
-        self.assertEqual((scooby["posted"], scooby["version"]), ("2026-12-31T21:57:16Z", "1.0.0"))  # feed date, bundled version kept
+        kept = next(e for e in vpuniverse.bundled() if e["id"] == "34270")["version"]  # refreshed before each release
+        self.assertEqual((scooby["posted"], scooby["version"]), ("2026-12-31T21:57:16Z", kept))  # feed date, bundled version kept
         self.assertTrue(row(rows, "Galactic Tank Force")["vpuniverse_posted"])
         self.assertEqual(st.data["vpuniverse"]["problems"], [])
         self.assertEqual(len(st.data["vpuniverse"]["notes"]), 2)
@@ -1654,6 +1656,10 @@ class Install(unittest.TestCase):
         common.save_json("settings.json", {"download_folder": str(self.dir / "dl")})
         self.addCleanup(common.save_json, "settings.json", {})
         self.gz = row(self.rows, "Godzilla", "LE")["id"]
+        # each test has its own app roms folder: a set one test keeps there is not a "built before" set for the next
+        patch = mock.patch.object(common, "ROMS", self.dir / "approms")
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def table(self, folder, name="Godzilla (Stern 2021)", rom="godzilla_117h"):
         folder.mkdir(parents=True, exist_ok=True)
@@ -1922,6 +1928,64 @@ class Install(unittest.TestCase):
         said = " ".join(installer.plan({"game": row(unread_rows, "Looney Tunes")["id"]}, unread_rows, str(self.root), "")["problems"])
         self.assertIn("could not be read just now", said)
         self.assertIn("Refresh All", said)
+
+    def test_a_set_built_before_is_found(self):
+        """The user's report: everything looked done, but the built set never reached the table's folder. A set left
+        in the download folder's ready folder or kept in the app's roms folder is found; a .part is not."""
+        ready = self.dir / "dl" / "ready" / "godzilla_117h"
+        ready.mkdir(parents=True)
+        (ready / "godzilla_117h.zip").write_bytes(b"set")
+        (self.dir / "dl" / "ready" / "dpool_116.zip.part").write_bytes(b"half")
+        folder_set = common.ROMS / "jpark_116h" / "jpark_116h"  # a set kept as a folder of ROM files
+        folder_set.mkdir(parents=True)
+        (folder_set / "jp.bin").write_bytes(b"r")
+        index = installer.built_index()
+        self.assertEqual(installer.built_set(["godzilla_117h"], index), ready / "godzilla_117h.zip")
+        self.assertEqual(installer.built_set(["jpark_116h"], index), folder_set)
+        self.assertIsNone(installer.built_set(["dpool_116"], index))
+        (self.dir / "dl" / "bm66_114h.zip").write_bytes(b"set")  # the same card: bm66_114s plays from it
+        self.assertEqual(installer.built_set(["bm66_114s"]).name, "bm66_114h.zip")
+
+    def test_the_plan_uses_a_set_built_before_and_moves_it_in(self):
+        folder = self.root / "Godzilla (Stern 2021)"
+        self.table(folder)
+        ready = self.dir / "dl" / "ready" / "godzilla_117h"
+        ready.mkdir(parents=True)
+        (ready / "godzilla_117h.zip").write_bytes(b"set")
+        p = self.plan(game=self.gz, folder=str(folder))
+        self.assertTrue(p["ok"], p["problems"])
+        self.assertEqual((p["rom"], p["download"], p["software"]), (str(ready / "godzilla_117h.zip"), "", []))
+        self.assertTrue(any("already built" in s for s in p["steps"]), p["steps"])
+        said = self.go(p)
+        self.assertTrue((folder / "pinmame" / "roms" / "godzilla_117h.zip").is_file(), said)
+        self.assertFalse((self.dir / "dl" / "ready" / "godzilla_117h").exists())  # the leftover is cleared
+        common.save_json("settings.json", {"download_folder": str(self.dir / "dl"), "look_for_built": ""})
+        ready.mkdir(parents=True)
+        (ready / "godzilla_117h.zip").write_bytes(b"set")
+        shutil.rmtree(folder / "pinmame")
+        self.assertEqual(self.plan(game=self.gz, folder=str(folder))["rom"], "")  # switched off: not used
+
+    def test_tables_say_a_set_was_built_before_and_put_it_in(self):
+        folder = self.root / "Godzilla (Stern 2021)"
+        self.table(folder)
+        (folder / "pinmame" / "roms").mkdir(parents=True)
+        kept = common.ROMS / "godzilla_117h"
+        kept.mkdir(parents=True)
+        (kept / "godzilla_117h.zip").write_bytes(b"set")
+        st = app.State()
+        st.data = {"rows": self.rows, "tables": tables.find_tables([self.root], {s["set"] for s in SUPPORTED}),
+                   "sets": {}, "folders": [], "files": []}
+        gz = row(app.audited(st), "Godzilla", "LE")
+        self.assertIn("rom_built", gz["flags"])
+        self.assertEqual(gz["leftover"][0]["source"], str(kept / "godzilla_117h.zip"))
+        self.assertTrue(any("already built" in i for i in gz["issues"]), gz["issues"])
+        self.assertFalse(any(i.startswith("The table needs the ROM set") for i in gz["issues"]))
+        with mock.patch.object(app, "check", lambda *a, **k: ""), mock.patch.object(app, "primary", lambda st: None):
+            said = app.use_built(st, self.gz)
+        self.assertTrue((folder / "pinmame" / "roms" / "godzilla_117h.zip").is_file(), said)
+        self.assertTrue((kept / "godzilla_117h.zip").is_file())  # the app's own roms folder keeps its copy
+        st.data["tables"] = tables.find_tables([self.root], {s["set"] for s in SUPPORTED})
+        self.assertNotIn("leftover", row(app.audited(st), "Godzilla", "LE"))
 
     def test_no_table_yet_keeps_the_set(self):
         p = self.plan(game=self.gz)

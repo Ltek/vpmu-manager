@@ -99,6 +99,102 @@ def sets_in(folder: Path) -> list[str]:
         return []
 
 
+def look_for_built() -> bool:
+    """Setting (on unless switched off): before building or downloading, use a ROM set or maker download already here."""
+    return common.settings().get("look_for_built", "yes") != ""
+
+
+def built_places() -> list[Path]:
+    """Where a ROM set built earlier can be left: the download folder's ``ready`` folder (a build whose last step, the
+    move into the table's folder, did not happen), the app's own roms folder (built before there was a table) and the
+    download folder itself."""
+    d = download_folder()
+    return [d / "ready", common.ROMS, d]
+
+
+def built_index(places: list[Path] | None = None, depth: int = 2) -> dict[str, list[Path]]:
+    """``{set: [files or folders]}`` for every ROM set in those places, newest first.  A folder named after a set is
+    the set itself when it holds no ``<set>.zip`` of its own (a set kept as a folder of ROM files), else it is looked
+    into."""
+    found: dict[str, list[Path]] = {}
+
+    def walk(folder: Path, level: int) -> None:
+        try:
+            entries = sorted(folder.iterdir())
+        except OSError:
+            return
+        for p in entries:
+            if p.name.endswith(".part"):
+                continue
+            if p.is_file():
+                if p.suffix.lower() in SET_FILES:
+                    found.setdefault(p.stem.lower(), []).append(p)
+            elif p.is_dir() and p.name.lower() not in ("unpacked", "_previous"):
+                inner = sets_in(p)
+                if p.name.lower() not in inner and level > 0 and any(True for _ in p.iterdir()) \
+                        and not any(q.suffix.lower() in SET_FILES or q.is_dir() for q in p.iterdir()):
+                    found.setdefault(p.name.lower(), []).append(p)  # a set as a folder of ROM files
+                elif level < depth:
+                    walk(p, level + 1)
+
+    for place in dict.fromkeys(places if places is not None else built_places()):
+        walk(place, 0)
+    for name, paths in found.items():
+        paths.sort(key=lambda p: -_mtime(p))
+    return found
+
+
+def _mtime(p: Path) -> float:
+    try:
+        return p.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def built_set(names: list[str], index: dict[str, list[Path]] | None = None) -> Path | None:
+    """The newest ROM set already built for the first of ``names`` that has one (with a same-card parent's)."""
+    index = built_index() if index is None else index
+    for name in names:
+        for s in plays_from(name.lower()):
+            if index.get(s):
+                return index[s][0]
+    return None
+
+
+def source_set(p: Path) -> str:
+    return (p.stem if p.suffix.lower() in SET_FILES else p.name).lower()
+
+
+def left_in_ready(p: Path) -> bool:
+    """The set is a leftover in the download folder's ``ready`` folder (not the user's own file, not the app's roms)."""
+    try:
+        return p.resolve().is_relative_to((download_folder() / "ready").resolve())
+    except (OSError, ValueError):
+        return False
+
+
+def clear_ready(p: Path) -> None:
+    """Remove a leftover once it is in the table's folder, with its ``ready\\<set>`` folder when that is left empty."""
+    shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
+    ready = (download_folder() / "ready").resolve()
+    parent = p.parent
+    while parent.resolve() != ready and parent.resolve().is_relative_to(ready):
+        try:
+            parent.rmdir()
+        except OSError:
+            break
+        parent = parent.parent
+
+
+def downloaded_before(url: str) -> Path | None:
+    """The maker's file for ``url`` when it was downloaded in full before (a ``.part`` is not).  Nothing is fetched:
+    the name each download got is remembered (``downloads.json``), else the name in the link is tried."""
+    if not url:
+        return None
+    names = [common.load_json("downloads.json", {}).get(url, ""), common.file_name(url)]
+    return next((download_folder() / n for n in names if n and (download_folder() / n).is_file()), None)
+
+
 def local_roms(table: str | Path) -> Path | None:
     """The table folder's own ``pinmame\\roms``; None if it has none (VPMU then uses the shared folder)."""
     roms = Path(table).parent / "pinmame" / "roms"
@@ -418,6 +514,10 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     elif folder is not None and wanted and any(find_set(s, [folder / "pinmame" / "roms"]) for s in plays_from(wanted)) \
             and not want.get("newest"):
         rom_set = next(s for s in plays_from(wanted) if find_set(s, [folder / "pinmame" / "roms"]))
+    elif folder is not None and wanted and not software and look_for_built() and built_set([wanted]) is not None:
+        rom = built_set([wanted])
+        rom_set = (rom.stem if rom.suffix.lower() in SET_FILES else rom.name).lower()
+        steps.append(f"Use the ROM set {rom_set} already built, in {rom.parent} (nothing is downloaded or built)")
     else:
         rom_set = wanted
         if software:
@@ -506,7 +606,9 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
                 renamed = f" as {x['to']}" if x["to"] != x["name"] else ""
                 steps.append(f"Copy {x['name']}{renamed}" + (", backing up yours first" if x["state"] == "replace" else ""))
     if download:
-        steps.append(f"Download {row.get('maker_version')} from the maker into {download_folder()}")
+        steps.append(f"Use the maker's download already in {download_folder()} ({common.final_name(download)})"
+                     if downloaded_before(download) else
+                     f"Download {row.get('maker_version')} from the maker into {download_folder()}")
     if building and part and out["part_allowed"]:
         steps.append(f"VPMU downloads {part}, unless it already has it")
     if building:
@@ -565,6 +667,7 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
                                f"{p['game']}'s download ({common.gb(size)}) and building its ROM set (about {common.gb(size)})",
                                SPACE_HINT)
         common.download(p["download"], downloaded, progress, cancel, unpacked=1.0, hint=SPACE_HINT)
+        common.save_json("downloads.json", {**common.load_json("downloads.json", {}), p["download"]: downloaded.name})
         software = [downloaded]
         ok("downloaded the maker's file" if not existed else "used the maker's download already there")
 
@@ -649,8 +752,11 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
                 else:
                     shutil.move(str(f), str(dest))
             shutil.rmtree(built, ignore_errors=True)
-        if not find_set(p["set"], [roms]):
+        if not find_set(p["set"], [roms]) and not (source is not None and find_set(source_set(source), [roms])):
             raise common.Blocked(f"{p['set']} is not in {roms} after the copy.")
+        if source is not None and left_in_ready(source):
+            clear_ready(source)
+            ok(f"removed the leftover copy in {source.parent}")
         if first:
             try:
                 for text in carry_saved(shared_folders((target or {}).get("inis", [])), roms.parent, p["sets"]):

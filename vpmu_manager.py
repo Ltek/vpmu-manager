@@ -462,7 +462,79 @@ def audited(st: State) -> list[dict[str, Any]]:
     for x in [y for r in rows for y in [r, *r.get("mods", [])]]:  # Ready: an update whose files are at hand
         if "update" in x["flags"] and "problem" not in x["flags"] and workspace.can_update(x, d.get("files", []), rows):
             x["flags"] = sorted([*x["flags"], "ready"])
+    if installer.look_for_built():
+        found_before(rows, d.get("tables", []), d.get("sets", {}))
     return rows
+
+
+def found_before(rows: list[dict[str, Any]], tables_: list[dict[str, Any]], sets: dict[str, dict[str, str]]) -> None:
+    """A table that needs its ROM set, when the set was already built (left in the download folder's ready folder, or
+    kept in the app's roms folder) or the maker's file was already downloaded: say so, and offer to put the set in."""
+    index: dict[str, list[Path]] | None = None
+    by_path = {t["path"]: t for t in tables_}
+    for x in [y for r in rows for y in [r, *r.get("mods", [])]]:
+        if not x.get("tables") or {"dnt", "hidden"} & set(x["flags"]):
+            continue
+        names = [s["set"] for s in x.get("sets", [])]
+        left: list[dict[str, str]] = []
+        for path in x["tables"]:
+            t = by_path.get(path, {})
+            wanted = [s for s in t.get("sets", []) if s in names]
+            there = set(t.get("local") or []) if t.get("local") is not None else {
+                s for s in wanted if sets.get(s, {}).get("status") not in (None, "", "Missing")}
+            if not wanted or any(p in there for s in wanted for p in installer.plays_from(s)):
+                continue
+            if index is None:
+                index = installer.built_index()
+            source = installer.built_set(wanted, index)
+            if source is not None:
+                left.append({"table": path, "set": installer.source_set(source), "source": str(source)})
+        if left:
+            x["leftover"] = left
+            x["issues"] = [i for i in x["issues"] if not i.startswith("The table needs the ROM set")] + [
+                f"The ROM set {o['set']} is already built, in {Path(o['source']).parent}, but it is not in "
+                f"{Path(o['table']).stem}'s folder: press Put the built ROM set in place." for o in left]
+            x["flags"] = sorted({*x["flags"], "rom_built"})
+        elif "needs_rom" in x["flags"]:
+            got = installer.downloaded_before(x.get("url", ""))
+            if got is not None:
+                x["downloaded"] = str(got)
+                x["issues"] = x["issues"] + [f"The maker's file is already downloaded ({got}): Add the ROM set builds from "
+                                             "it without downloading it again."]
+
+
+def use_built(st: State, mark_id: str) -> str:
+    """Put a ROM set built earlier into the table folders that need it (a leftover in ready is then removed)."""
+    row = find_row(st, mark_id)
+    if not row.get("leftover"):
+        raise common.Blocked("No ROM set built earlier was found for this table. Press Refresh All and look again.")
+    folders = roms_folders(st)
+    shared = installer.shared_folders((primary(st) or {}).get("inis", []))
+    done, moved = [], []
+    for need in row["leftover"]:
+        source = Path(need["source"])
+        if not source.exists():
+            raise common.Blocked(f"{source} is not there any more. Press Refresh All.")
+        roms = Path(need["table"]).parent / "pinmame" / "roms"
+        first = not roms.is_dir()
+        common.check_space(roms.parent, installer._size(source), f"copying the ROM set {need['set']} into the table's folder",
+                           " Free some up on the table's drive, then try again.", "Nothing was copied.")
+        roms.mkdir(parents=True, exist_ok=True)
+        how = installer.put_set(source, roms / source.name, folders) or f"{source.name} was already there and is kept"
+        if not installer.find_set(need["set"], [roms]):
+            raise common.Blocked(f"{need['set']} is not in {roms} after the copy; the built set is kept in {source.parent}.")
+        said = installer.carry_saved(shared, roms.parent, [s["set"] for s in row["sets"]]) if first else []
+        done.append(f"{'; '.join([how] + said)}: {roms}.")
+        if installer.left_in_ready(source):
+            moved.append(source)
+    for source in dict.fromkeys(moved):
+        installer.clear_ready(source)
+        done.append(f"Removed the leftover copy in {source.parent}.")
+    common.log(f"Put the built ROM set in place for {title(row)}:")
+    for text in done:
+        common.log(text)
+    check(st, install=False)
+    return " ".join(done)
 
 
 def find_row(st: State, mark_id: str) -> dict[str, Any]:
@@ -814,6 +886,8 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
     elif path == "/api/fix-script":
         table, undo = str(body.get("table") or ""), bool(body.get("undo"))
         started = st.start("Undoing the script fix" if undo else "Fixing the table's script", lambda: fix_script(st, table, undo))
+    elif path == "/api/use-built":
+        started = st.start("Putting the built ROM set in place", lambda: use_built(st, text["id"]))
     elif path == "/api/copy-rom":
         started = st.start("Copying the ROM set", lambda: copy_rom(st, text["id"]))
     elif path == "/api/add-popper-missing":

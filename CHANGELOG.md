@@ -1,5 +1,16 @@
 # Changelog
 
+## v2027.01.01.86
+
+- **A ROM set built before is found.** When a table needs its ROM set and the set was already built (left in the
+  download folder's `ready` folder, where a build whose last step did not run leaves it, or kept in the app's roms
+  folder), the row says **ROM built, not in place** and **Put the built ROM set in place** copies it into the table's
+  folder. A copy left in `ready` is then removed. **Add the ROM set** uses such a set too, instead of downloading and
+  building again, and says when the maker's file is already downloaded. It can be switched off under Folders and
+  options.
+- **Tests**: two tests no longer assume the VPUniverse list bundled before 2027.01.01.85's refresh. The .85 package
+  was built before that refresh, so it still carries the older list; this release has the new one.
+
 ## v2027.01.01.85
 
 - **What's new: tick off items one at a time.** Each item has a tick box. **Mark Read** hides the ticked items until

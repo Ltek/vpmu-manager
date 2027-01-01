@@ -156,6 +156,11 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
 - **Open a row** to see what the table needs and the rest of its buttons.
 - **Installed** marks a table that is set up. **Ready** appears beside **Update available** when the app has what the
   update needs: the maker's download, or the file in your workspace.
+- **ROM built, not in place**: the table needs its ROM set, and the set was already built but never reached the
+  table's folder. It may be left in the download folder's `ready` folder, or kept in the app's roms folder (built
+  before there was a table). **Put the built ROM set in place** copies it into the table's `pinmame\roms`; a copy
+  left in `ready` is then removed. **Add the ROM set** uses it too, instead of downloading and building again, and a
+  maker's file already downloaded is used without downloading it again.
 - **Play** starts an installed table in VPX 10.9.
 - **NIX** / **INI** in the **Features** column mark a table that has those files. **Needs NIX** / **Needs INI** show when the game's screen would
   not appear on the DMD screen without one.
@@ -248,7 +253,8 @@ Each section shows its state while closed.
   backs up an installed game before it installs or updates it.
 - **Folders and options**: where downloads go, where new table folders are made, and more folders to look for tables
   in. A table on a network path to this same cabinet is matched to its local folder by itself; if it is not,
-  "This computer's own network name" says what to match.
+  "This computer's own network name" says what to match. **Before building a ROM set, use one already built or
+  downloaded** (on by default) is the switch for **ROM built, not in place** above.
 - **Report and history**, for troubleshooting.
 
 **Updates**: later starts do not go online. **Refresh All** installs a newer VPMU and reads the makers' versions.

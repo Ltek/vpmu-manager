@@ -71,7 +71,7 @@ dialog{background:var(--card);color:var(--text);border:1px solid var(--border);b
 <main id="view"></main><dialog id="fs"></dialog>
 <script>
 const TOKEN='__TOKEN__';
-const CHIPS=[['installed','Installed',1],['ready','Ready',1],['update','Update available',1],['problem','Problem',1],['needs_rom','Needs ROM',1],['needs_table','Needs table',1],
+const CHIPS=[['installed','Installed',1],['ready','Ready',1],['update','Update available',1],['problem','Problem',1],['needs_rom','Needs ROM',1],['rom_built','ROM built, not in place',1],['needs_table','Needs table',1],
  ['not_popper','Not in Popper',1],['old_script','Table script outdated',1],['maker_newer','Maker has newer code',1],['not_installed','Not installed',1],
  ['needs_nix','Needs NIX',1],['needs_ini','Needs INI',1],['nosupport','No VPMU support',0],['dnt','Do Not Track',0],['hidden','Hidden',0]];
 const SPECIAL=['nosupport','dnt','hidden'];
@@ -103,7 +103,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Token':TOKEN},body:JSON.stringify(body||{})});
  const j=await r.json();if(!r.ok){alert(j.error||'Failed');throw new Error(j.error)}return j}
-const KIND={installed:'st-done',ready:'st-done',problem:'st-bad',update:'st-todo',needs_rom:'st-todo',needs_table:'st-todo',not_popper:'st-todo',old_script:'st-todo',maker_newer:'st-todo',needs_nix:'st-todo',needs_ini:'st-todo'};
+const KIND={installed:'st-done',ready:'st-done',problem:'st-bad',update:'st-todo',needs_rom:'st-todo',rom_built:'st-todo',needs_table:'st-todo',not_popper:'st-todo',old_script:'st-todo',maker_newer:'st-todo',needs_nix:'st-todo',needs_ini:'st-todo'};
 const chip=f=>`<span class="stchip ${KIND[f]||'st-idle'}">${esc(CHIPS.find(c=>c[0]===f)?.[1]||f)}</span>`;
 function shown(r){
  const all=[r,...r.mods];
@@ -168,6 +168,7 @@ function setupView(d){
   ${pathRow('download_folder','Maker downloads (needs several GB free). Edit the path and press Enter, or Browse.',S.download_folder,'')}
   ${pathRow('tables_root','New table folders are made in',S.tables_root,'not found')}
   ${check('keep_downloads','Keep maker downloads after the ROM set is built')}
+  <p><label><input type="checkbox" data-flag="look_for_built" ${st.look_for_built!==''?'checked':''}> Before building a ROM set, use one already built or downloaded: a set left in the download folder's <code>ready</code> folder or kept in the app's roms folder, or the maker's file already downloaded. A table that needs its ROM set says so, with <b>Put the built ROM set in place</b>.</label></p>
   ${check('fetch_parts','Let VPMU fetch Unity, Python or Godot for the games that need them')}
   <h3>Found</h3><table><tr><th>What</th><th>Folder</th><th>From</th></tr>${(d.folders||[]).map(f=>`<tr><td>${esc(f.kind)}</td><td>${esc(f.path)}</td><td class="muted">${esc(f.from)}</td></tr>`).join('')}</table>
   <p>More folders to look for tables in (separated by <code>;</code>; the app already finds tables under the folders above)<br>
@@ -387,7 +388,8 @@ function detail(x){
  <p>${x.sets&&x.sets.length?installButton(x):''}
  ${x.flags.includes('not_popper')?`<button data-popper="${esc(x.mark_id)}">Add to Popper</button> `:''}
  ${x.flags.includes('needs_nix')||x.flags.includes('needs_ini')?`<button data-screens="${esc(x.mark_id)}" title="Existing files are backed up first">Write the screen files (NIX / INI)</button> `:''}
- ${(x.misplaced||[]).length?`<button data-copyrom="${esc(x.mark_id)}">Copy the ROM set to the table's folder</button>`:''}</p>
+ ${(x.misplaced||[]).length?`<button data-copyrom="${esc(x.mark_id)}">Copy the ROM set to the table's folder</button>`:''}
+ ${(x.leftover||[]).length?`<button class="primary" data-usebuilt="${esc(x.mark_id)}" title="${esc(x.leftover.map(o=>o.source).join('\n'))}">Put the built ROM set in place</button>`:''}</p>
  <p><button data-mark="${esc(x.mark_id)}" data-k="dnt" data-v="${x.flags.includes('dnt')?0:1}">${x.flags.includes('dnt')?'Track again':'Do Not Track'}</button>
  <button data-mark="${esc(x.mark_id)}" data-k="hidden" data-v="${x.flags.includes('hidden')?0:1}">${x.flags.includes('hidden')?'Unhide':'Hide'}</button></p>
  ${x.tables.length||x.your_version?`<p><button data-scoresave="${esc(x.mark_id)}">Back up scores</button> <button data-scorelist="${esc(x.mark_id)}">Show backups</button></p>
@@ -473,7 +475,7 @@ function render(force){
  const j=S.job;
  $('#jobbar').innerHTML=j.running?`<span class="spin"></span><span>${esc(j.text)}</span><progress ${j.fraction>=0?`value="${j.fraction}"`:''}></progress><button class="small-btn" data-act="cancel">Cancel</button>`:'';
  $('#banner').innerHTML=j.running?'':j.error?`<div class="err">${esc(j.error)}<p><button class="small-btn" data-report="save">Save report</button> <button class="small-btn" data-report="copy">Copy report</button></p></div>`:j.done?resultHtml(j.done):'';
- const busy=()=>document.querySelectorAll('[data-act=self-update],[data-act=check],[data-act=repair],[data-act=scan],[data-start],[data-popper],[data-copyrom],[data-screens],[data-fixscript],[data-emu],[data-fix],[data-set],[data-flag],[data-updrun],[data-updload],[data-diskfix],[data-scoresave],[data-scoresall],[data-restore],[data-refiles],[data-wsreset]').forEach(b=>{if(j.running)b.disabled=true});
+ const busy=()=>document.querySelectorAll('[data-act=self-update],[data-act=check],[data-act=repair],[data-act=scan],[data-start],[data-popper],[data-copyrom],[data-usebuilt],[data-screens],[data-fixscript],[data-emu],[data-fix],[data-set],[data-flag],[data-updrun],[data-updload],[data-diskfix],[data-scoresave],[data-scoresall],[data-restore],[data-refiles],[data-wsreset]').forEach(b=>{if(j.running)b.disabled=true});
  document.querySelectorAll('[data-act=check],[data-act=self-update]').forEach(b=>b.disabled=j.running);
  const sig=JSON.stringify([tab,open,S.data,S.rows,S.history,S.settings,S.news,S.files,UPD,DISK,BK,on,mk,search,j.running,[...expanded],W]);
  const typing=document.activeElement?.matches('#view input[type=text]:not(#search),#view input[type=password],#view select');
@@ -527,6 +529,7 @@ document.addEventListener('click',async e=>{
   await api('/api/fix-script',{table:d.fixscript,undo:!!d.undo});refresh(true)}
  else if(d.screens){await api('/api/screens',{id:d.screens});refresh(true)}
  else if(d.copyrom){await api('/api/copy-rom',{id:d.copyrom});refresh(true)}
+ else if(d.usebuilt){await api('/api/use-built',{id:d.usebuilt});refresh(true)}
  else if(d.mods){expanded.has(d.mods)?expanded.delete(d.mods):expanded.add(d.mods);store.setItem('vpmu-mods',JSON.stringify([...expanded]));render(true)}
  else if(d.tab){tab=d.tab;store.setItem('vpmu-tab',JSON.stringify(tab));W=null;render(true)}
  else if(d.maker){quitQuick();mk[d.maker]=mk[d.maker]===false;store.setItem('vpmu-makers',JSON.stringify(mk));render(true)}
