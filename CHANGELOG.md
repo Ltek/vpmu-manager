@@ -1,5 +1,17 @@
 # Changelog
 
+## v2027.01.01.77
+
+- **VPUniverse links work on a computer VPUniverse's pages refuse** (a Cloudflare challenge, HTTP 403, as on the
+  user's cabinet). Four sources are read and merged, and the newest release of each table file is what the
+  VPUniverse column shows: VPUniverse's own vpmu page (when it answers), its RSS feed (files naming VPMU), the
+  Virtual Pinball Spreadsheet database (what VPin Studio uses; on GitHub, never challenged) and a list bundled with
+  each release. A higher version always wins; the date decides only when one has no version (a later date with the
+  same version is an edited listing, not a new file, and no longer shows as an update in What's new).
+- **Open VPUniverse (vpmu tables)** and **Import a saved VPUniverse page...** buttons at the top of Tables.
+- Better matching: "Scooby-Doo, Where Are You!" finds VPUniverse's "Scooby-Doo", and a file goes only to the game it
+  names best (Infinity Quest's file no longer lands on Avengers The Pin too).
+
 ## v2027.01.01.76
 
 - **VPUniverse is read again every time the app starts**, not only on Refresh All, so a saved copy is never what

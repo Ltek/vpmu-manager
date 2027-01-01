@@ -259,12 +259,18 @@ def verified_context(url: str, timeout: int = 15) -> ssl.SSLContext:
     return ctx
 
 
-def fetch(url: str, timeout: int = 30) -> str:
+def fetch(url: str, timeout: int = 30, gzip: bool = False) -> str:
+    """``gzip``: ask for it compressed (the VPS database: 8.5 MB plain, 1.8 MB compressed)."""
     ctx = verified_context(url, timeout)
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": AGENT})
+        headers = {"User-Agent": AGENT, **({"Accept-Encoding": "gzip"} if gzip else {})}
+        req = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:  # noqa: S310 - fixed https addresses
-            return r.read().decode("utf-8", errors="replace")
+            data = r.read()
+            if r.headers.get("Content-Encoding", "").lower() == "gzip":
+                import gzip as gz
+                data = gz.decompress(data)
+            return data.decode("utf-8", errors="replace")
     except urllib.error.URLError as exc:
         if not (isinstance(exc.reason, ssl.SSLCertVerificationError) or "CERTIFICATE_VERIFY_FAILED" in str(exc)):
             raise

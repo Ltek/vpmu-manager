@@ -886,7 +886,7 @@ class VPUniverse(unittest.TestCase):
     def test_match_rows_against_the_real_page(self):
         page = (Path(__file__).parent / "fixtures" / "vpuniverse-vpmu-tag.html").read_text(encoding="utf-8", errors="replace")
         found = vpuniverse.parse_tag_page(page)
-        rows = catalog.build(SUPPORTED, [])
+        rows = catalog.build(SUPPORTED + catalog.SPIKE1, [])  # SPIKE 1 holds Avengers The Pin
         vpuniverse.match_rows(found, rows)
         self.assertEqual(row(rows, "Hot Wheels")["vpuniverse_title"], "HotWheels (American Pinball 2021)")
         self.assertEqual(row(rows, "Galactic Tank Force")["vpuniverse_title"], "Galactic Tank Force")
@@ -894,6 +894,8 @@ class VPUniverse(unittest.TestCase):
         self.assertEqual(bk["vpuniverse_title"], "Black Knight Sword of Rage LE (Stern 2019) VR TFC MOD VPMU")
         self.assertEqual(bk["vpuniverse_version"], "0.98")
         self.assertEqual(bk["vpuniverse_posted"], "2026-12-30T00:32:32Z")
+        self.assertNotIn("vpuniverse_url", row(rows, "Avengers The Pin"))  # Infinity Quest's file is not its
+        self.assertIn("33928-", row(rows, "Avengers: Infinity Quest", "LE")["vpuniverse_url"])
         unsupported = {"name": "Nightmare Before Pinball", "edition": "", "support": False, "mods": []}
         vpuniverse.match_rows(found, [unsupported])
         self.assertNotIn("vpuniverse_url", unsupported)  # not supported: never matched, even if a title were close
@@ -906,6 +908,10 @@ class VPUniverse(unittest.TestCase):
         game's own name the same way rather than checking each of its words alone against the squashed title."""
         self.assertEqual(vpuniverse._score("Deadpool (Stern 2018) (VPMU) JP's Deadpool", "Evil Dead", ""), 0)
         self.assertGreater(vpuniverse._score("HotWheels (American Pinball 2021)", "Hot Wheels", ""), 0)
+        # VPMU names the game with its subtitle, VPUniverse without it
+        self.assertGreater(vpuniverse._score("Scooby-Doo", "Scooby-Doo, Where Are You!", ""), 0)
+        full = vpuniverse._score("Black Knight Sword of Rage LE (Stern 2019)", "Black Knight: Sword of Rage", "LE")
+        self.assertGreater(full, vpuniverse._score("Black Knight 2000 (Williams 1989) VPMU", "Black Knight: Sword of Rage", "LE"))
         self.assertGreater(vpuniverse._score("Galactic Tank Force", "Galactic Tank Force", ""), 0)
         self.assertEqual(vpuniverse._score("Some Unrelated Table", "Hot Wheels", ""), 0)
 
@@ -1082,67 +1088,113 @@ class Start(unittest.TestCase):
             app.check(st, install=False)
         self.assertEqual(row(st.data["rows"], "Godzilla", "LE")["maker_version"], "1.17.0")
 
-    def test_a_stale_empty_vpuniverse_cache_is_read_again_and_links_reach_the_grid(self):
-        """What the user's cabinet had: vpuniverse.json holding zero tables, written by the older parser that could
-        not read the guest page, and every start (no Refresh All) used it, so no row ever got a link however the
-        parser was fixed. A cache from an older parser is read again, and the links and the file's version and
-        date reach the rows the page is sent, for installed games too."""
+    FIX = Path(__file__).parent / "fixtures"
+
+    def _vpu_check(self, st, fetch, cache=None):
+        common.save_json("makers.json", {"entries": makers.parse_stern(STERN)})
+        common.save_json("vpuniverse.json", cache if cache is not None else {})
+        empty = {"installs": [], "loose_inis": [], "popper": []}
+        with mock.patch.object(vpx, "cached_scan", return_value=empty), mock.patch.object(common, "fetch", side_effect=fetch) as f, \
+                mock.patch.object(vpmu, "latest_release", return_value={}), mock.patch.object(popper, "find_database", return_value=None):
+            app.check(st, install=False)
+        return f
+
+    def test_the_users_cabinet_feed_read_pages_refused(self):
+        """What the user's cabinet gets (confirmed there with PowerShell): the RSS feed answers 200, both pages are a
+        Cloudflare challenge (HTTP 403). Links still reach the grid for every table: the newest from the feed, the
+        rest (Elvira LE, posted before the feed's 25 newest) from the list bundled with the release, with its
+        version. The refused pages are a note, not a problem, because the feed worked."""
+        rss = (self.FIX / "vpuniverse-rss.xml").read_text(encoding="utf-8")
+        vps = (self.FIX / "vpsdb-vpmu.json").read_text(encoding="utf-8")
+
+        def fetch(url, timeout=30, gzip=False):
+            if url == vpuniverse.RSS:
+                return rss
+            if url == vpuniverse.VPS:
+                return vps
+            raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
         st = app.State()
-        common.save_json("makers.json", {"entries": makers.parse_stern(STERN)})
-        common.save_json("vpuniverse.json", {"entries": [], "when": "2026-12-31 10:00"})  # the old, stale one
-        guest = (Path(__file__).parent / "fixtures" / "vpuniverse-vpmu-tag-guest.html").read_text(encoding="utf-8", errors="replace")
-        empty = {"installs": [], "loose_inis": [], "popper": []}
-        with mock.patch.object(vpx, "cached_scan", return_value=empty), mock.patch.object(common, "fetch", return_value=guest) as fetch, \
-                mock.patch.object(vpmu, "latest_release", return_value={}), mock.patch.object(popper, "find_database", return_value=None):
-            app.check(st, install=False)
-        self.assertTrue(fetch.called)
-        elvira = row(app.audited(st), "Elvira's House of Horrors", "LE")
+        self._vpu_check(st, fetch, {"entries": [], "when": "2026-12-31 10:00"})  # the stale, empty one
+        rows = app.audited(st)
+        elvira = row(rows, "Elvira's House of Horrors", "LE")
         self.assertTrue(elvira["vpuniverse_url"].startswith("https://vpuniverse.com/files/file/33940-"), elvira.get("vpuniverse_url"))
-        self.assertTrue(elvira["vpuniverse_version"])
-        self.assertTrue(elvira["vpuniverse_posted"])
-        self.assertEqual(st.data["vpuniverse"]["count"], 14)
-        self.assertEqual(common.load_json("vpuniverse.json", {})["parser"], vpuniverse.PARSER)
+        self.assertEqual(elvira["vpuniverse_version"], "1.4")  # the bundled page's 1.4 beats VPS's 1.3, dated later
+        beatles = row(rows, "The Beatles")
+        self.assertIn("33981-the-beatles-vpmu", beatles["vpuniverse_url"])  # known only from VPS
+        self.assertEqual(beatles["vpuniverse_source"], "the Virtual Pinball Spreadsheet")
+        scooby = next(e for e in common.load_json("vpuniverse.json", {})["entries"] if e["id"] == "34270")
+        self.assertEqual((scooby["posted"], scooby["version"]), ("2026-12-31T21:57:16Z", "1.0.0"))  # feed date, bundled version kept
+        self.assertTrue(row(rows, "Galactic Tank Force")["vpuniverse_posted"])
+        self.assertEqual(st.data["vpuniverse"]["problems"], [])
+        self.assertEqual(len(st.data["vpuniverse"]["notes"]), 2)
+        self.assertFalse([p for p in st.data["problems"] if "VPUniverse" in p])
 
-    def test_vpuniverse_is_read_again_on_each_start_and_a_failed_read_keeps_the_last_good_one(self):
-        """The user's choice: each start reads VPUniverse again, whatever was saved. Only the first check after a
-        start does (others stay off the internet), and a read that fails keeps the saved tables."""
-        common.save_json("makers.json", {"entries": makers.parse_stern(STERN)})
+    def test_the_feed_is_not_a_tag_filter_so_only_files_naming_vpmu_count(self):
+        found = vpuniverse.parse_rss((self.FIX / "vpuniverse-rss.xml").read_text(encoding="utf-8"))
+        titles = {e["title"] for e in found}
+        self.assertIn("Scooby-Doo", titles)
+        self.assertNotIn("GTA VI 6 Vice City", titles)  # a table that does not name VPMU
+        self.assertTrue(all(e["version"] == "" and e["posted"].endswith("Z") for e in found))
+        self.assertEqual(vpuniverse.parse_rss("not xml"), [])
+
+    def test_vpuniverse_is_read_again_on_each_start_and_a_failed_read_keeps_what_was_known(self):
+        """The user's choice: each start reads VPUniverse again. Only the first check after a start does, and a
+        read that fails keeps what was known."""
         good = {"entries": [{"id": "1", "url": "https://vpuniverse.com/files/file/1-galactic-tank-force/", "title": "Galactic Tank Force",
-                             "version": "1.2", "posted": "2026-12-28T09:50:58Z"}], "parser": vpuniverse.PARSER, "when": "before"}
-        common.save_json("vpuniverse.json", good)
-        empty = {"installs": [], "loose_inis": [], "popper": []}
-        st = app.State()  # a fresh start
-        with mock.patch.object(vpx, "cached_scan", return_value=empty), mock.patch.object(common, "fetch", side_effect=OSError("offline")) as fetch, \
-                mock.patch.object(vpmu, "latest_release", return_value={}), mock.patch.object(popper, "find_database", return_value=None):
-            app.check(st, install=False)
-            self.assertEqual(fetch.call_count, len(vpuniverse.PAGES))  # tried (both pages, as the first failed), though offline
-            self.assertEqual(row(st.data["rows"], "Galactic Tank Force")["vpuniverse_version"], "1.2")  # kept
-            self.assertEqual(common.load_json("vpuniverse.json", {})["when"], "before")  # not wiped by the failure
+                             "version": "9.9", "posted": "2027-01-01T00:00:00Z"}], "parser": vpuniverse.PARSER, "when": "before"}
+        st = app.State()
+        f = self._vpu_check(st, OSError("offline"), good)
+        self.assertEqual(f.call_count, 2 + len(vpuniverse.PAGES))  # feed, VPS, both pages: tried, though offline
+        self.assertEqual(row(st.data["rows"], "Galactic Tank Force")["vpuniverse_version"], "9.9")
+        self.assertEqual(common.load_json("vpuniverse.json", {})["when"], "before")
+        with mock.patch.object(common, "fetch", side_effect=AssertionError("read twice")), \
+                mock.patch.object(vpx, "cached_scan", return_value={"installs": [], "loose_inis": [], "popper": []}), \
+                mock.patch.object(popper, "find_database", return_value=None):
             app.check(st, install=False)  # a later check in the same run: no second read
-            self.assertEqual(fetch.call_count, len(vpuniverse.PAGES))
 
-    def test_vpuniverse_reads_only_the_search_page_when_it_has_tables(self):
-        """Each page read is a network wait the start sits through: the tag page is only read when the search page
-        gave nothing. The search page is the one the user asked for (every vpmu file in node 82 on one page)."""
-        guest = (Path(__file__).parent / "fixtures" / "vpuniverse-vpmu-tag-guest.html").read_text(encoding="utf-8", errors="replace")
+    def test_pages_read_only_until_one_has_tables(self):
+        guest = (self.FIX / "vpuniverse-vpmu-tag-guest.html").read_text(encoding="utf-8", errors="replace")
         asked = []
-        found, problems = vpuniverse.read_all(lambda url: asked.append(url) or guest)
-        self.assertEqual(asked, [vpuniverse.SEARCH_PAGE])
-        self.assertEqual((len(found), problems), (14, []))
-        import threading
+        found, problems, notes = vpuniverse.read_all(lambda url, **kw: asked.append(url) or (guest if url not in (vpuniverse.RSS, vpuniverse.VPS) else "[]" if url == vpuniverse.VPS else "<rss/>"))
+        self.assertEqual(asked, [vpuniverse.RSS, vpuniverse.VPS, vpuniverse.SEARCH_PAGE])
+        self.assertEqual(len(found), 14)
+        self.assertEqual(notes, [])
+        self.assertEqual(len(problems), 2)  # the feed and VPS gave nothing: problems to show
         stop = threading.Event(); stop.set()
-        self.assertEqual(vpuniverse.read_all(lambda url: self.fail("read after Cancel"), stop), ([], []))
+        self.assertEqual(vpuniverse.read_all(lambda url, **kw: "<rss/>", stop)[0], [])
+
+    def test_the_newest_release_of_a_file_wins_whatever_its_source(self):
+        """The user's rule: the newest entry wins and is what is shown. A higher version wins over a later date
+        (VPS dates an edit of its listing); with no version on one side (the feed), the later date wins; the
+        same version twice keeps the better source and VPUniverse's own title."""
+        page = {"id": "1", "url": "u", "title": "Elvira LE (Stern 2019) VPMU", "version": "1.4", "posted": "2026-12-24T02:54:23Z", "source": "page"}
+        vps = {**page, "title": "Elvira's House of Horrors LE (Stern 2019)", "version": "1.3", "posted": "2026-12-30T07:04:58Z", "source": "vps"}
+        self.assertEqual(vpuniverse.merge([vps], [page])[0]["version"], "1.4")
+        self.assertEqual(vpuniverse.merge([page], [vps])[0]["version"], "1.4")  # the order read does not matter
+        vps15 = {**vps, "version": "1.5"}
+        won = vpuniverse.merge([page], [vps15])[0]
+        self.assertEqual((won["version"], won["source"], won["title"]), ("1.5", "vps", page["title"]))
+        feed = {**page, "version": "", "posted": "2027-01-02T00:00:00Z", "source": "rss"}
+        self.assertEqual(vpuniverse.merge([page], [feed])[0]["posted"], "2027-01-02T00:00:00Z")
+        same = {**page, "posted": "2027-01-03T00:00:00Z", "source": "vps"}  # same 1.4, a listing edit
+        self.assertEqual(vpuniverse.merge([page], [same])[0]["source"], "page")
+        self.assertEqual(vpuniverse.merge([page], [{**page, "version": "1.4.0", "source": "vps"}])[0]["source"], "page")
+
+    def test_vps_database_keeps_only_vpmu_table_files_on_vpuniverse(self):
+        found = vpuniverse.parse_vps((self.FIX / "vpsdb-vpmu.json").read_text(encoding="utf-8"))
+        by_id = {e["id"]: e for e in found}
+        self.assertEqual(by_id["33940"]["version"], "1.3")
+        self.assertTrue(by_id["33940"]["title"].startswith("Elvira's House of Horrors LE"))
+        self.assertTrue(all(e["url"].startswith("https://vpuniverse.com/files/file/") for e in found))
+        self.assertFalse([e for e in found if "Medieval Madness" in e["title"]])
+        self.assertEqual(vpuniverse.parse_vps("not json"), [])
 
     def test_a_vpuniverse_read_that_hangs_never_holds_up_the_check(self):
-        """The user reported .75 hung at start; the new start-up read of VPUniverse is the one new network wait
-        there. However VPUniverse behaves, the check waits for it at most VPU_LIMIT seconds, then goes on with the
-        saved tables and says why."""
-        import threading
         release = threading.Event()
         st = app.State()
         began = time.time()
         with mock.patch.object(common, "fetch", side_effect=lambda url, timeout=30: release.wait(30) and ""):
-            found, problems = app.read_vpuniverse(st, limit=1)
+            found, problems, notes = app.read_vpuniverse(st, limit=1)
         release.set()
         self.assertLess(time.time() - began, 5)
         self.assertEqual(found, [])
@@ -1815,11 +1867,13 @@ class News(unittest.TestCase):
         self.assertEqual(whatsnew.news(seen, before, supported, "1.4.0", ""), [])  # nothing changed yet
 
         after = [game("a", "Alpha", "1.1", "2026-12-05T00:00:00Z", mine=True),  # a new version posted
-                 game("b", "Beta", "2.0", "2026-12-09T00:00:00Z", mine=False)]  # same version, edited/reposted
+                 game("b", "Beta", "2.0", "2026-12-09T00:00:00Z", mine=False)]  # same version, listing edited
         got = {s["title"]: [i["text"] for i in s["items"]] for s in whatsnew.news(seen, after, supported, "1.4.0", "")}
-        self.assertEqual(got["VPUniverse file updated"],
-                          ["Alpha: the VPUniverse file was updated to 1.1 (you have this game)",
-                           "Beta: the VPUniverse file was updated"])
+        # the same version with a later date is an edited listing (VPS's updatedAt), not a new file: no alert
+        self.assertEqual(got["VPUniverse file updated"], ["Alpha: the VPUniverse file was updated to 1.1 (you have this game)"])
+        no_version = [game("a", "Alpha", "", "2026-12-06T00:00:00Z", mine=True), before[1]]  # the feed: a date only
+        got = {s["title"]: [i["text"] for i in s["items"]] for s in whatsnew.news(seen, no_version, supported, "1.4.0", "")}
+        self.assertEqual(got["VPUniverse file updated"], ["Alpha: the VPUniverse file was updated (you have this game)"])
 
         unchanged = [game("a", "Alpha", "1.0", "2026-12-01T00:00:00Z", mine=True), before[1]]
         self.assertNotIn("VPUniverse file updated", {s["title"] for s in whatsnew.news(seen, unchanged, supported, "1.4.0", "")})

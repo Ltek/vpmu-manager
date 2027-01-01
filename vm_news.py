@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import vm_common as common
+import vm_vpuniverse as vpuniverse
 
 
 def flat(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -43,7 +44,7 @@ def news(seen: dict[str, Any], rows: list[dict[str, Any]], supported: list[dict[
         was_vpu = seen.get("vpuniverse_files", {}).get(x["mark_id"])
         if was_vpu and x.get("vpuniverse_url") and not {"dnt", "hidden"} & set(x["flags"]):
             now_v, now_p = x.get("vpuniverse_version", ""), x.get("vpuniverse_posted", "")
-            if (was_vpu.get("version") or was_vpu.get("posted")) and (now_v, now_p) != (was_vpu.get("version", ""), was_vpu.get("posted", "")):
+            if (was_vpu.get("version") or was_vpu.get("posted")) and vpuniverse.newer({"version": now_v, "posted": now_p}, was_vpu):
                 note = f" to {now_v}" if now_v and now_v != was_vpu.get("version") else ""
                 have = " (you have this game)" if owned(x) else ""
                 vpu_updated.append({"text": f"{x['label']}: the VPUniverse file was updated{note}{have}", "id": x["mark_id"]})

@@ -212,8 +212,9 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     data["rows"] = catalog.build(supported, entries, makers.PAGES, data["makers_unread"])
 
     cached_vpu = common.load_json("vpuniverse.json", {})
-    vpu_entries = cached_vpu.get("entries", [])
-    vpu_problems = cached_vpu.get("problems", [])
+    # what is known: the list bundled with this release, then what this computer has read before (newer wins)
+    vpu_entries = vpuniverse.merge(vpuniverse.bundled(), cached_vpu.get("entries", []) if cached_vpu.get("parser") == vpuniverse.PARSER else [])
+    vpu_problems, vpu_notes = cached_vpu.get("problems", []), cached_vpu.get("notes", [])
     vpu_when = cached_vpu.get("when", "")
     # read again on Refresh All, on the first check after each start (the user's choice: the saved copy is never
     # what a fresh start shows), and when the cache was written by an older parser; a read that fails keeps the
@@ -222,18 +223,16 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
         st.vpu_fresh = True
         st.progress("Reading VPUniverse (tables tagged vpmu)")
         began = time.time()
-        vpu_entries, vpu_problems = read_vpuniverse(st)
+        fresh, vpu_problems, vpu_notes = read_vpuniverse(st)
         took = time.time() - began
-        vpu_when = data["when"]
-        if vpu_entries or not cached_vpu.get("entries"):  # a failed read never wipes a good earlier one
-            common.save_json("vpuniverse.json", {"entries": vpu_entries, "problems": vpu_problems,
-                                                 "when": vpu_when, "parser": vpuniverse.PARSER})
-        else:
-            vpu_entries, vpu_when = cached_vpu["entries"], cached_vpu.get("when", "")
-        common.log(f"VPUniverse read: {len(vpu_entries)} table(s) in {took:.0f} s ({data['when']})"
-                   + (f"; {'; '.join(vpu_problems)}" if vpu_problems else ""))
+        if fresh:  # added to what was known, never replacing it: the feed holds only the newest files
+            vpu_entries, vpu_when = vpuniverse.merge(vpu_entries, fresh), data["when"]
+        common.save_json("vpuniverse.json", {"entries": vpu_entries, "problems": vpu_problems, "notes": vpu_notes,
+                                             "when": vpu_when, "parser": vpuniverse.PARSER})
+        common.log(f"VPUniverse read: {len(fresh)} file(s) in {took:.0f} s, {len(vpu_entries)} known ({data['when']})"
+                   + "".join(f"; {p}" for p in vpu_problems + vpu_notes))
     data["problems"] += [f"VPUniverse: {p} ({data['when']})" for p in vpu_problems]
-    data["vpuniverse"] = {"count": len(vpu_entries), "when": vpu_when, "problems": vpu_problems}
+    data["vpuniverse"] = {"count": len(vpu_entries), "when": vpu_when, "problems": vpu_problems, "notes": vpu_notes}
     vpuniverse.match_rows(vpu_entries, data["rows"])
 
     st.data = data
@@ -399,10 +398,10 @@ def tables_folder(install: dict[str, Any], data: dict[str, Any]) -> str:
                default="")
 
 
-VPU_LIMIT = 25  # seconds: the most a check ever waits for VPUniverse
+VPU_LIMIT = 40  # seconds: the most a check ever waits for VPUniverse, its feed and the VPS database together
 
 
-def read_vpuniverse(st: State, limit: float = VPU_LIMIT) -> tuple[list[dict[str, Any]], list[str]]:
+def read_vpuniverse(st: State, limit: float = VPU_LIMIT) -> tuple[list[dict[str, Any]], list[str], list[str]]:
     """VPUniverse's tables, never holding the check up for more than ``limit`` seconds: a socket timeout alone does
     not bound it (a slow server can keep each read just under it), so the read runs on its own thread and is given
     up on, with a problem saying so, when it takes longer. Its late result is thrown away."""
@@ -412,9 +411,9 @@ def read_vpuniverse(st: State, limit: float = VPU_LIMIT) -> tuple[list[dict[str,
 
     def work() -> None:
         try:
-            out.append(vpuniverse.read_all(lambda url: common.fetch(url, timeout=10), stop))
+            out.append(vpuniverse.read_all(lambda url, **kw: common.fetch(url, timeout=10, **kw), stop))
         except Exception as exc:  # noqa: BLE001 - whatever went wrong, the check goes on without VPUniverse
-            out.append(([], [f"could not be read ({type(exc).__name__}: {exc})"]))
+            out.append(([], [f"could not be read ({type(exc).__name__}: {exc})"], []))
         finally:
             done.set()
 
@@ -424,8 +423,31 @@ def read_vpuniverse(st: State, limit: float = VPU_LIMIT) -> tuple[list[dict[str,
         if st.cancel.is_set() or time.time() - began > limit:
             stop.set()
             why = "cancelled" if st.cancel.is_set() else f"took longer than {limit:.0f} s, so it was skipped this time"
-            return [], [f"not read: it {why}"]
+            return [], [f"not read: it {why}"], []
     return out[0]
+
+
+def import_vpuniverse(st: State, path: str) -> str:
+    """A VPUniverse page the user saved from their browser (the tag page, or the search page for tag vpmu), read
+    as if it had been downloaded: its tables join what is known, the newest of each file winning as always."""
+    p = Path(path)
+    if not p.is_file():
+        raise common.Blocked(f"There is no such file: {path}")
+    if p.stat().st_size > 50_000_000:
+        raise common.Blocked("That file is too big to be a saved VPUniverse page.")
+    found = [{**e, "source": "import"} for e in vpuniverse.parse_tag_page(p.read_text(encoding="utf-8", errors="replace"))]
+    if not found:
+        raise common.Blocked("No VPMU tables were found in that file. Save VPUniverse's vpmu page (Ctrl+S, "
+                             "\"Webpage, HTML only\" or \"complete\") and import that .html file.")
+    cached = common.load_json("vpuniverse.json", {})
+    known = cached.get("entries", []) if cached.get("parser") == vpuniverse.PARSER else []
+    when = time.strftime("%Y-%m-%d %H:%M")
+    common.save_json("vpuniverse.json", {**cached, "entries": vpuniverse.merge(vpuniverse.bundled(), known, found),
+                                         "when": when, "parser": vpuniverse.PARSER})
+    common.log(f"VPUniverse page imported: {len(found)} table(s) from {p.name}")
+    st.vpu_fresh = True  # what was just imported is what the next check shows, not a new read over it
+    check(st, install=False)
+    return f"Read {len(found)} VPMU table(s) from {p.name}."
 
 
 def audited(st: State) -> list[dict[str, Any]]:
@@ -771,6 +793,8 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         started = st.start("Installing the table", lambda: install_table(st, want))
     elif path == "/api/popper":
         started = st.start("Adding to Popper", lambda: add_popper(st, text["id"]))
+    elif path == "/api/vpuniverse-import":
+        started = st.start("Reading the VPUniverse page", lambda: import_vpuniverse(st, text["value"]))
     elif path == "/api/screens":
         started = st.start("Writing the screen files", lambda: screens(st, text["id"]))
     elif path == "/api/fix-script":

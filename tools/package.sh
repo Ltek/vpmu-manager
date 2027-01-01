@@ -12,7 +12,7 @@ python3 -m unittest discover -s tests
 rm -rf build release
 mkdir -p build/vpmumanager/python build/vpmumanager/snapshot release
 cp ./*.py page.html run_manager.bat run_manager_console.bat README.md CHANGELOG.md LICENSE build/vpmumanager/
-cp snapshot/supported.md build/vpmumanager/snapshot/
+cp snapshot/supported.md snapshot/vpuniverse.json build/vpmumanager/snapshot/
 curl -fsSL -o build/python-embed.zip "$PYTHON_EMBED_URL"
 unzip -q build/python-embed.zip -d build/vpmumanager/python
 # let the embedded Python import the app's modules in the parent folder

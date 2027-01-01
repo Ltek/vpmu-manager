@@ -9,11 +9,17 @@ VPMU game reuses the same word-overlap scoring vm_lookin.py already uses for a d
 
 from __future__ import annotations
 
+import email.utils
 import html
+import json
 import re
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
 from typing import Any
 
 import vm_catalog as catalog
+import vm_common as common
 
 TAG_PAGE = "https://vpuniverse.com/tags/vpmu/"
 # every file tagged vpmu in VPX - Pinball Tables (category 82) on one page, newest first: no search text, only the
@@ -21,6 +27,23 @@ TAG_PAGE = "https://vpuniverse.com/tags/vpmu/"
 SEARCH_PAGE = ("https://vpuniverse.com/search/?tags=vpmu&type=downloads_file&nodes=82"
                "&updated_after=any&sortby=newest")
 PAGES = (SEARCH_PAGE, TAG_PAGE)
+# VPUniverse's own RSS feed for Visual Pinball: the 25 newest files, with title, link, description and date. The
+# one source here that Cloudflare lets a program read on every computer tried (the user's cabinet is given a
+# challenge, HTTP 403, for both pages above, and 200 for this feed); no version number and no tags, so a file
+# counts when its title or description names VPMU
+RSS = "https://vpuniverse.com/rss/2-vpuniverse-visual-pinball.xml/"
+# the Virtual Pinball Spreadsheet database: what VPin Studio's update notices come from (VPS.java), kept by the
+# community on GitHub (no Cloudflare), with each table file's game, edition, version and VPUniverse link. It can
+# trail VPUniverse (Elvira LE: 1.3 there, 1.4 on VPUniverse), and its updatedAt is when the entry was edited, not
+# when the file was posted, so a higher version elsewhere always wins over its date (see newer())
+VPS = "https://virtualpinballspreadsheet.github.io/vps-db/db/vpsdb.json"
+# where each entry came from, as the page says it; the better source wins a tie
+SOURCES = {"page": "VPUniverse's page", "import": "the page you imported", "vps": "the Virtual Pinball Spreadsheet",
+           "rss": "VPUniverse's feed", "bundled": "the list bundled with this release"}
+_RANK = ["rss", "vps", "bundled", "import", "page"]
+# every table the pages above list, as read when this release was made: what a computer that is refused the
+# pages starts from (the feed only has the newest files). Made by tools/refresh-vpuniverse.py
+BUNDLED = Path(__file__).resolve().parent / "snapshot" / "vpuniverse.json"
 TABLE_CATEGORY = "files/category/82-vpx-pinball-tables/"
 # bumped whenever parse_tag_page changes: a cache written by an older parser is read again, not trusted (an older
 # one read the guest page as zero tables, and that empty result was kept and used on every start after it)
@@ -57,27 +80,145 @@ def parse_tag_page(page: str) -> list[dict[str, str]]:
     return out
 
 
-def read_all(fetch, stop=None) -> tuple[list[dict[str, str]], list[str]]:
-    """Every table, merged by file id: ``(entries, problems)``. The search page first; the tag page only when the
-    search page gave nothing (each page read costs a connection or two, and the app waits for them while it starts).
-    A page that cannot be read, or is read but holds no table this parser recognises, is a problem, never a silent
-    empty list. ``stop``: an Event; set (Cancel pressed), no further page is read."""
-    entries: dict[str, dict[str, str]] = {}
-    problems: list[str] = []
+def parse_rss(xml: str) -> list[dict[str, str]]:
+    """``[{id, url, title, version, posted}]`` of the feed's files that name VPMU in their title or description;
+    ``version`` is always "" (the feed has none), ``posted`` is the feed's date as the pages write it (the two were
+    compared for the 9 files in both: equal to the second)."""
+    out = []
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return []
+    for item in root.iter("item"):
+        link, title = item.findtext("link") or "", (item.findtext("title") or "").strip()
+        m = re.match(r"https://vpuniverse\.com/files/file/(\d+)-", link)
+        if not m or "vpmu" not in (title + " " + (item.findtext("description") or "")).lower():
+            continue
+        try:
+            posted = email.utils.parsedate_to_datetime(item.findtext("pubDate") or "").strftime("%Y-%m-%dT%H:%M:%SZ")
+        except (TypeError, ValueError):
+            posted = ""
+        out.append({"id": m.group(1), "url": link, "title": html.unescape(title), "version": "", "posted": posted, "source": "rss"})
+    return out
+
+
+def parse_vps(text: str) -> list[dict[str, str]]:
+    """The VPS database's VPX table files on VPUniverse that are VPMU ones ("VPMU" in their link, comment or
+    features): ``[{id, url, title, version, posted, source}]``. ``posted`` is the entry's updatedAt."""
+    try:
+        games = json.loads(text)
+    except ValueError:
+        return []
+    out = []
+    for g in games if isinstance(games, list) else []:
+        for t in g.get("tableFiles") or []:
+            if (t.get("tableFormat") or "VPX") != "VPX":
+                continue
+            urls = [u.get("url", "") for u in t.get("urls") or [] if isinstance(u, dict)]
+            url = next((u for u in urls if re.match(r"https://vpuniverse\.com/files/file/\d+-", u)), "")
+            text_of = " ".join([url, t.get("comment") or "", *(t.get("features") or [])]).lower()
+            if not url or "vpmu" not in text_of:
+                continue
+            edition = t.get("edition") or ""
+            edition = "LE" if edition.lower().startswith("limited") else edition
+            made = " ".join(str(x) for x in (g.get("manufacturer"), g.get("year")) if x)
+            try:
+                posted = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(t.get("updatedAt") or t.get("createdAt")) / 1000))
+            except (TypeError, ValueError):
+                posted = ""
+            out.append({"id": re.search(r"/file/(\d+)-", url).group(1), "url": url, "source": "vps",
+                        "title": f"{g.get('name', '')} {edition}".strip() + (f" ({made})" if made else ""),
+                        "version": str(t.get("version") or ""), "posted": posted})
+    return out
+
+
+def _vkey(v: str) -> tuple[int, ...]:
+    """A version to compare: "1.0" and "1.0.0" are the same."""
+    k = list(common.version_key(v))
+    while len(k) > 1 and k[-1] == 0:
+        k.pop()
+    return tuple(k)
+
+
+def newer(a: dict[str, str], b: dict[str, str]) -> bool:
+    """Is ``a`` a newer release of the file than ``b``? By the version when both have one (a later date with the
+    same version is an edit of a listing, as VPS's updatedAt often is, not a new file); by the date only when one
+    of them has no version (the feed never has one)."""
+    va, vb = a.get("version", ""), b.get("version", "")
+    if va and vb:
+        return _vkey(va) > _vkey(vb)
+    return a.get("posted", "") > b.get("posted", "")
+
+
+def merge(*lists: list[dict[str, str]]) -> list[dict[str, str]]:
+    """One entry per file id, the newest release winning (see newer()); on a tie, the one with a version, then the
+    better source (the page over VPS over the feed). The title is the best source's, whichever entry won (the
+    pages and the feed have VPUniverse's own title; VPS's is made up from the game's name)."""
+    out: dict[str, dict[str, str]] = {}
+    for entries in lists:
+        for e in entries:
+            e = {**e, "source": e.get("source", "page")}
+            old = out.get(e["id"])
+            if old is None:
+                out[e["id"]] = e
+                continue
+            tie = not newer(e, old) and not newer(old, e)
+            rank = lambda x: (bool(x.get("version")), _RANK.index(x["source"]) if x["source"] in _RANK else 0)  # noqa: E731
+            win = e if newer(e, old) or (tie and rank(e) >= rank(old)) else old
+            lose = old if win is e else e
+            title = max((win, lose), key=lambda x: _RANK.index(x["source"]) if x["source"] in _RANK and x["source"] != "vps" else -1)["title"]
+            out[e["id"]] = {**win, "title": title}
+    return sorted(out.values(), key=lambda e: e.get("posted", ""), reverse=True)
+
+
+def bundled() -> list[dict[str, str]]:
+    try:
+        return [{**e, "source": "bundled"} for e in json.loads(BUNDLED.read_text(encoding="utf-8")).get("entries", [])]
+    except (OSError, ValueError):
+        return []
+
+
+def read_all(fetch, stop=None) -> tuple[list[dict[str, str]], list[str], list[str]]:
+    """What VPUniverse gives now, merged by file id: ``(entries, problems, notes)``. The feed always (it is the one
+    every computer may read); then the search page, and the tag page only when the search page gave nothing (they
+    carry the version numbers, but may be refused). A source that cannot be read, or holds nothing this recognises,
+    is a problem -- unless another one gave tables, when a refused page is only a note (expected on a computer
+    Cloudflare challenges). ``stop``: an Event; set (Cancel pressed), nothing more is read."""
+    found: list[list[dict[str, str]]] = []
+    failed: list[str] = []
+    try:
+        rss = parse_rss(fetch(RSS))
+        found.append(rss)
+        if not rss:
+            failed.append(f"{RSS}: read, but no VPMU files were recognised in it")
+    except OSError as exc:
+        failed.append(f"{RSS}: could not be read ({exc})")
+    if not (stop is not None and stop.is_set()):
+        try:
+            vps = parse_vps(fetch(VPS, gzip=True))
+            found.append(vps)
+            if not vps:
+                failed.append(f"{VPS}: read, but no VPMU table files were recognised in it")
+        except OSError as exc:
+            failed.append(f"{VPS}: could not be read ({exc})")
+    pages_ok = False
     for url in PAGES:
-        if entries or (stop is not None and stop.is_set()):
+        if pages_ok or (stop is not None and stop.is_set()):
             break
         try:
             page = fetch(url)
         except OSError as exc:
-            problems.append(f"{url}: could not be read ({exc})")
+            failed.append(f"{url}: could not be read ({exc})")
             continue
-        found = parse_tag_page(page)
-        if not found:
-            problems.append(f"{url}: read, but no tables were recognised in it (VPUniverse may have changed the page)")
-        for e in found:
-            entries.setdefault(e["id"], e)
-    return sorted(entries.values(), key=lambda e: e.get("posted", ""), reverse=True), problems
+        listed = [{**e, "source": "page"} for e in parse_tag_page(page)]
+        if not listed:
+            failed.append(f"{url}: read, but no tables were recognised in it (VPUniverse may have changed the page)")
+        pages_ok = bool(listed)
+        found.insert(0, listed)  # the feed is as new, and the pages carry the version: they go first
+    entries = merge(*found)
+    if entries:  # a refused page is expected (Cloudflare) when another source gave tables: a note, not a problem
+        return entries, [f for f in failed if f.startswith((RSS, VPS))], [f for f in failed if not f.startswith((RSS, VPS))]
+    return entries, failed, []
 
 
 def _score(title: str, name: str, edition: str) -> int:
@@ -100,6 +241,12 @@ def _score(title: str, name: str, edition: str) -> int:
     squashed_name, squashed_title = key_name.replace(" ", ""), catalog.key(title).replace(" ", "")
     if len(squashed_name) > 4 and squashed_name in squashed_title:
         return 10
+    # the game's main name, before a subtitle: VPMU's "Scooby-Doo, Where Are You!" is VPUniverse's "Scooby-Doo".
+    # Only a main name of two words or more, and scored low, so a title naming the whole game always wins
+    main = re.split(r"[:,]", name)[0]
+    main_words = [w for w in catalog.key(main).split() if len(w) > 2] or catalog.key(main).split()
+    if main != name and len(main_words) >= 2 and all(w in title_words for w in main_words):
+        return 5 * len(main_words)
     return 0
 
 
@@ -107,11 +254,16 @@ def match_rows(entries: list[dict[str, str]], rows: list[dict[str, Any]]) -> Non
     """Sets ``vpuniverse_url``/``vpuniverse_title``/``vpuniverse_version``/``vpuniverse_posted`` on each
     VPMU-supported row (and its mods) that one of ``entries`` names clearly; the best-scoring entry wins when
     more than one is close. Rows this does not touch keep whatever they had."""
+    # each file goes only to the game whose name it fits best: "Avengers Infinity Quest LE" names both VPMU's
+    # "Avengers: Infinity Quest" and its "Avengers" (The Pin, Stern 2012) -- only the first is that table
+    names = {r["name"] for r in rows if r.get("support") or any(m.get("support") for m in r.get("mods", []))}
+    best_name = {e["id"]: max((_score(e["title"], n, "") for n in names), default=0) for e in entries}
     for r in rows:
         for x in [r, *r.get("mods", [])]:
             if not x.get("support", r.get("support")):
                 continue
-            scored = [(_score(e["title"], r["name"], r.get("edition", "")), e) for e in entries]
+            scored = [(_score(e["title"], r["name"], r.get("edition", "")), e) for e in entries
+                      if _score(e["title"], r["name"], "") >= best_name[e["id"]]]
             scored = [s for s in scored if s[0] > 0]
             if scored:
                 best = max(scored, key=lambda s: s[0])[1]
@@ -119,6 +271,7 @@ def match_rows(entries: list[dict[str, str]], rows: list[dict[str, Any]]) -> Non
                 x["vpuniverse_title"] = best["title"]
                 x["vpuniverse_version"] = best.get("version", "")
                 x["vpuniverse_posted"] = best.get("posted", "")
+                x["vpuniverse_source"] = SOURCES.get(best.get("source", "page"), "")
 
 
 def self_test() -> None:

@@ -156,10 +156,15 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
   starting. The app writes `<table>.vbs` beside the table with that one line replaced; VPX runs it instead of the script
   in the `.vpx`, which stays as it is. **Undo script fix** removes it. Play a game afterwards to check the table, and
   undo the fix before you replace the table with a newer version.
-- **The table on VPUniverse**: its real file page, read from VPUniverse's own `vpmu`-tagged list (its VPX - Pinball
-  Tables category) and matched to the game by name; the **VPUniverse** column links each matched table to its own file
-  page there, with that file's version and the day it was last updated (its title is in the link's tooltip, so you
-  can check it is really the right one). The line above the table says how many tables were read and when. **What's new** says when that file's version or
+- **The table on VPUniverse**: the **VPUniverse** column links each VPMU game to its table file's own page there,
+  with that file's version and the day it was last updated (its title, and where that newest version was found, are
+  in the link's tooltip, so you can check it is really the right one). Four sources are read, and the newest release
+  of each file wins, by version first and by date when one has none: VPUniverse's own page of files tagged `vpmu` in
+  VPX - Pinball Tables, VPUniverse's RSS feed, the [Virtual Pinball Spreadsheet](https://virtualpinballspreadsheet.github.io/)
+  (what VPin Studio's update notices use) and a list bundled with each release. VPUniverse refuses its pages to some
+  computers (a Cloudflare challenge); the others still work there, and the line above the table says which were read
+  and when. **Open VPUniverse (vpmu tables)** opens that page in your browser; **Import a saved VPUniverse page...**
+  reads one you saved there (Ctrl+S), as if it had been downloaded. **What's new** says when that file's version or
   post date changes since you last looked, whether you have the table yet or not. Open the
   row for a search instead (not a guaranteed find, and it may show another result alongside the real one) when no
   table there is matched to the game.

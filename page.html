@@ -359,6 +359,7 @@ function chosen(path){
  if(F.field.startsWith('set:')){api('/api/setting',{what:F.field.slice(4),value:path}).then(()=>refresh(true));return}
  if(F.field==='target'){wdirs.target=path;store.setItem('vpmu-install-dirs',JSON.stringify(wdirs));const now=W.target||W.plan?.folder||'',sep=path.includes('\\')?'\\':'/',name=now.split(/[\\/]/).filter(Boolean).pop()||'';
   W.target=name?path.replace(/[\\/]+$/,'')+sep+name:path;render(true);replan();return}
+ if(F.field==='vpuimport'){remember('vpuimport',path);api('/api/vpuniverse-import',{value:path}).then(()=>refresh(true));return}
  if(F.field==='lookin'){W.lookin=path;store.setItem('vpmu-lookin',JSON.stringify(path));lookIn();return}
  delete W.auto[F.field];W.have[F.field]=true;
  if(F.field==='vpx'||F.field==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[];W.name=''}
@@ -395,7 +396,8 @@ const KEYTIP=n=>`The maker's update is encrypted: building its ROM needs ${n===2
 const keyMark=x=>x.keys&&(!x.flags.includes('installed')||x.flags.includes('update'))?` <span class="stchip st-todo" title="${esc(KEYTIP(x.keys))}">${x.keys===2?'Needs 2 keys':'Needs key'}</span>`:'';
 const mark=x=>!x?'':(x.nix?' <span class="stchip st-idle" title="Has a .nix screen layout">NIX</span>':'')+(x.ini?' <span class="stchip st-idle" title="Has its own .ini settings">INI</span>':'');
 // the VPUniverse column: the table file's own page there, its version and the day it was last updated
-const vpuCell=x=>x.vpuniverse_url?`<a href="${esc(x.vpuniverse_url)}" target="_blank" rel="noopener" title="On VPUniverse as &quot;${esc(x.vpuniverse_title||'')}&quot;: check this is really the right table" onclick="event.stopPropagation()">${esc(x.vpuniverse_version?'v'+x.vpuniverse_version:'Open')}</a>${x.vpuniverse_posted?`<div class="muted small">updated ${esc(x.vpuniverse_posted.slice(0,10))}</div>`:''}`:'<span class="muted">-</span>';
+const VPU_TAG='https://vpuniverse.com/tags/vpmu/';
+const vpuCell=x=>x.vpuniverse_url?`<a href="${esc(x.vpuniverse_url)}" target="_blank" rel="noopener" title="On VPUniverse as &quot;${esc(x.vpuniverse_title||'')}&quot;${x.vpuniverse_source?', newest found in '+esc(x.vpuniverse_source):''}: check this is really the right table" onclick="event.stopPropagation()">${esc(x.vpuniverse_version?'v'+x.vpuniverse_version:'Open')}</a>${x.vpuniverse_posted?`<div class="muted small">updated ${esc(x.vpuniverse_posted.slice(0,10))}</div>`:''}`:'<span class="muted">-</span>';
 function rowHtml(x,label,mod){
  return `<tr class="${mod?'mod':''}" data-open="${esc(x.mark_id)}" style="cursor:pointer"><td>${label}${x.tables.length>1?` <span class="stchip st-todo" title="Open the row to see each copy">${x.tables.length} copies</span>`:''}</td><td>${x.tables.length>1?'':mark(x)}</td><td>${mod?'':esc(x.maker)}</td><td>${esc(x.your_version||'-')}</td>
  <td>${esc(x.vpmu_version||'-')}</td><td>${esc(x.maker_version||'-')}</td><td>${vpuCell(x)}</td><td>${x.flags.map(chip).join(' ')}${keyMark(x)}${x.flags.includes('installed')&&x.tables.length?` <button class="small-btn primary" data-play="${esc(x.tables[0])}" title="Start this table in VPX 10.9">&#9654; Play</button>`:''}</td></tr>${open===x.mark_id?detail(x):''}`;
@@ -413,7 +415,7 @@ function nipView(){
  <p><button data-nip="1">Look again</button></p>`;
 }
 function vpuLine(){const v=S.data.vpuniverse;if(!v)return '<span class="muted small">VPUniverse: not read yet. Press Refresh All.</span>';
- const bad=(v.problems||[]).length;return `<span class="small ${bad&&!v.count?'warn-t':'muted'}">VPUniverse: ${v.count} table${v.count===1?'':'s'} tagged vpmu${v.when?', read '+esc(v.when):''}${bad?` &middot; <span class="warn-t" title="${esc(v.problems.join(' | '))}">${bad} page${bad===1?'':'s'} not read (see Setup &amp; Maintenance)</span>`:''}</span>`}
+ const bad=(v.problems||[]).length,feed=(v.notes||[]).length;return `<span class="small ${bad&&!v.count?'warn-t':'muted'}">VPUniverse: ${v.count} VPMU table${v.count===1?'':'s'} known${v.when?', read '+esc(v.when):''}${feed?` <span title="${esc(v.notes.join(' | '))}">(its pages refuse this computer, so from its feed and the Virtual Pinball Spreadsheet; the newest of each file is shown)</span>`:''}${bad?` &middot; <span class="warn-t" title="${esc(v.problems.join(' | '))}">${bad} page${bad===1?'':'s'} not read (see Setup &amp; Maintenance)</span>`:''}</span>`}
 function tablesView(){
  const count=f=>S.rows.reduce((n,r)=>n+[r,...r.mods].filter(x=>x.flags.includes(f)).length,0);
  const qcount=test=>S.rows.filter(r=>[r,...r.mods].some(test)).length;
@@ -421,7 +423,7 @@ function tablesView(){
  const hit=x=>(x.name+' '+(x.edition||'')+' '+(x.maker||'')).toLowerCase().includes(q);
  const rows=S.rows.filter(shown).filter(r=>!q||hit(r)||r.mods.some(hit));
  const makers=MAKERS.filter(m=>S.rows.some(r=>r.maker===m));
- return `<div class="panel"><div>${QUICK.map(([id,label,test])=>`<button class="pill ${quick===id?'active':''}" data-quick="${id}">${esc(label)} (${qcount(test)})</button>`).join('')}</div><h3>Makers${quick?' <span class="muted small">(not applied while a quick filter is picked)</span>':''}</h3><div class="${quick?'dim':''}">${makers.map(m=>`<button class="pill ${!quick&&mk[m]!==false?'active':''}" data-maker="${esc(m)}">${esc(m)} (${S.rows.filter(r=>r.maker===m).length})</button>`).join('')}
+ return `<div class="panel"><p><button class="small-btn" data-vpuopen="1" title="VPUniverse's list of tables tagged vpmu, in a new tab">Open VPUniverse (vpmu tables)</button> <button class="small-btn" data-vpuimport="1" title="Save that VPUniverse page in your browser (Ctrl+S), then pick the .html file here: its tables are read as if downloaded">Import a saved VPUniverse page...</button></p><div>${QUICK.map(([id,label,test])=>`<button class="pill ${quick===id?'active':''}" data-quick="${id}">${esc(label)} (${qcount(test)})</button>`).join('')}</div><h3>Makers${quick?' <span class="muted small">(not applied while a quick filter is picked)</span>':''}</h3><div class="${quick?'dim':''}">${makers.map(m=>`<button class="pill ${!quick&&mk[m]!==false?'active':''}" data-maker="${esc(m)}">${esc(m)} (${S.rows.filter(r=>r.maker===m).length})</button>`).join('')}
  <button class="small-btn" data-makers="all">All</button> <button class="small-btn" data-makers="none">None</button></div><h3>Status${quick?' <span class="muted small">(not applied while a quick filter is picked)</span>':''}</h3><div class="${quick?'dim':''}">${CHIPS.map(c=>`<button class="pill ${!quick&&on[c[0]]?'active':''}" data-chip="${c[0]}">${esc(c[1])} (${count(c[0])})</button>`).join('')}
  <button class="small-btn" data-chips="all">All</button> <button class="small-btn" data-chips="none">None</button></div>
  <p><input type="text" id="search" class="wide" placeholder="Search by name or maker" value="${esc(search)}"> <span class="muted">${rows.length} of ${S.rows.length}</span></p>
@@ -546,6 +548,8 @@ document.addEventListener('click',async e=>{
  else if(d.scorelist){BK[d.scorelist]=(await api('/api/scores',{id:d.scorelist})).backups;render(true)}
  else if(d.scoresall){await api('/api/scores-backup-all');refresh(true)}
  else if(d.restore){if(!confirm('Put these scores and settings back? What is there now is backed up first.'))return;await api('/api/scores-restore',{id:d.game,file:d.restore});BK={};refresh(true)}
+ else if(d.vpuopen)window.open(VPU_TAG,'_blank','noopener');
+ else if(d.vpuimport)browse('vpuimport','The VPUniverse page you saved',['.html','.htm'],wdirs.vpuimport||S.download_folder);
  else if(d.open){open=open===d.open?null:d.open;render(true)}
 });
 document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
