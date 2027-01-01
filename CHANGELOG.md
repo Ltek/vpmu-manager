@@ -1,5 +1,14 @@
 # Changelog
 
+## v2027.01.01.78
+
+- **VPUniverse files go only on their own edition's row.** A Pro table used to show the LE file's link and version
+  (many Pro tables are not on VPUniverse; their LE is). The edition is read from the file's title, its link, or the
+  Virtual Pinball Spreadsheet's edition field. A file that does not say its edition (Deadpool's) is marked
+  **Edition?** on each; a Premium file is shown on the LE, marked **Premium**, when VPMU lists no Premium.
+- A file goes only to the game whose whole name it carries (James Bond 007 LE's file no longer also lands on James
+  Bond 007 60th Anniversary).
+
 ## v2027.01.01.77
 
 - **VPUniverse links work on a computer VPUniverse's pages refuse** (a Cloudflare challenge, HTTP 403, as on the

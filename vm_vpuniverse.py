@@ -126,7 +126,7 @@ def parse_vps(text: str) -> list[dict[str, str]]:
                 posted = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(t.get("updatedAt") or t.get("createdAt")) / 1000))
             except (TypeError, ValueError):
                 posted = ""
-            out.append({"id": re.search(r"/file/(\d+)-", url).group(1), "url": url, "source": "vps",
+            out.append({"id": re.search(r"/file/(\d+)-", url).group(1), "url": url, "source": "vps", "edition": edition,
                         "title": f"{g.get('name', '')} {edition}".strip() + (f" ({made})" if made else ""),
                         "version": str(t.get("version") or ""), "posted": posted})
     return out
@@ -167,7 +167,7 @@ def merge(*lists: list[dict[str, str]]) -> list[dict[str, str]]:
             win = e if newer(e, old) or (tie and rank(e) >= rank(old)) else old
             lose = old if win is e else e
             title = max((win, lose), key=lambda x: _RANK.index(x["source"]) if x["source"] in _RANK and x["source"] != "vps" else -1)["title"]
-            out[e["id"]] = {**win, "title": title}
+            out[e["id"]] = {**win, "title": title, "edition": win.get("edition") or lose.get("edition", "")}
     return sorted(out.values(), key=lambda e: e.get("posted", ""), reverse=True)
 
 
@@ -250,6 +250,40 @@ def _score(title: str, name: str, edition: str) -> int:
     return 0
 
 
+# how a file's title or link names an edition, longest first ("super limited edition" before "limited edition");
+# Super LE is LE's software, so it counts as LE
+_EDITIONS = [("super limited edition", "LE"), ("limited edition", "LE"), ("home edition", "Home Edition"),
+             ("premium", "Premium"), ("sle", "LE"), ("le", "LE"), ("pro", "Pro"), ("home", "Home Edition"),
+             ("se", "SE"), ("40th", "40th")]
+
+
+def file_edition(e: dict[str, str]) -> str:
+    """The edition a VPUniverse file is for: named in its title, else in its link, else VPS's edition field; ""
+    when none says (Deadpool's file, for one)."""
+    for text in (e.get("title", ""), re.sub(r"^.*/file/\d+-", "", e.get("url", "")).replace("-", " ")):
+        words = " " + re.sub(r"[^a-z0-9]+", " ", text.lower()) + " "
+        for said, edition in _EDITIONS:
+            if f" {said} " in words:
+                return edition
+    edition = e.get("edition", "")
+    return "LE" if edition.lower().startswith(("limited", "super limited")) else edition
+
+
+def edition_fit(file_ed: str, row_ed: str, game_eds: set[str]) -> str:
+    """Whether a file for ``file_ed`` goes on a row for ``row_ed`` of a game VPMU lists in ``game_eds``: "" for
+    no, "yes", "premium" (a Premium file on the LE row of a game VPMU has no Premium row for: Stern's Premium and
+    LE run the same software), or "unknown" (the file does not say its edition, the game has several)."""
+    if game_eds <= {""}:
+        return "yes"  # VPMU lists one table for the game, with no edition: any file of it fits
+    if not file_ed:
+        return "unknown"
+    if file_ed == row_ed:
+        return "yes"
+    if file_ed == "Premium" and row_ed == "LE" and "Premium" not in game_eds:
+        return "premium"
+    return ""
+
+
 def match_rows(entries: list[dict[str, str]], rows: list[dict[str, Any]]) -> None:
     """Sets ``vpuniverse_url``/``vpuniverse_title``/``vpuniverse_version``/``vpuniverse_posted`` on each
     VPMU-supported row (and its mods) that one of ``entries`` names clearly; the best-scoring entry wins when
@@ -257,16 +291,36 @@ def match_rows(entries: list[dict[str, str]], rows: list[dict[str, Any]]) -> Non
     # each file goes only to the game whose name it fits best: "Avengers Infinity Quest LE" names both VPMU's
     # "Avengers: Infinity Quest" and its "Avengers" (The Pin, Stern 2012) -- only the first is that table
     names = {r["name"] for r in rows if r.get("support") or any(m.get("support") for m in r.get("mods", []))}
-    best_name = {e["id"]: max((_score(e["title"], n, "") for n in names), default=0) for e in entries}
+
+    def fit(title: str, name: str) -> tuple[int, float]:
+        """The score, then how much of the game's own name the title has: "James Bond 007 LE" is James Bond 007's
+        file, all of its name, not James Bond 007 60th Anniversary's, three words of five."""
+        s = _score(title, name, "")
+        words = [w for w in catalog.key(name).split() if len(w) > 2] or catalog.key(name).split()
+        title_words = set(catalog.key(title).split())
+        return s, (sum(w in title_words for w in words) / len(words) if words else 0)
+    best_name = {e["id"]: max((fit(e["title"], n) for n in names), default=(0, 0)) for e in entries}
+    # the editions VPMU lists for each game: a file goes only on the row of its own edition (the user's LE table
+    # is not the Pro row, and a Pro row must not show the LE file as if it were its own)
+    game_eds: dict[str, set[str]] = {}
+    for r in rows:
+        if r.get("support"):
+            game_eds.setdefault(r["name"], set()).add(r.get("edition", ""))
+    editions = {e["id"]: file_edition(e) for e in entries}
     for r in rows:
         for x in [r, *r.get("mods", [])]:
             if not x.get("support", r.get("support")):
                 continue
-            scored = [(_score(e["title"], r["name"], r.get("edition", "")), e) for e in entries
-                      if _score(e["title"], r["name"], "") >= best_name[e["id"]]]
-            scored = [s for s in scored if s[0] > 0]
+            fits = {e["id"]: edition_fit(editions[e["id"]], r.get("edition", ""), game_eds.get(r["name"], {""}))
+                    for e in entries}
+            scored = [(_score(e["title"], r["name"], r.get("edition", "")) + (20 if fits[e["id"]] == "yes" else 0), e)
+                      for e in entries
+                      if fits[e["id"]] and fit(e["title"], r["name"]) >= best_name[e["id"]]
+                      and _score(e["title"], r["name"], "") > 0]
             if scored:
                 best = max(scored, key=lambda s: s[0])[1]
+                x["vpuniverse_fit"] = fits[best["id"]]
+                x["vpuniverse_file_edition"] = editions[best["id"]]
                 x["vpuniverse_url"] = best["url"]
                 x["vpuniverse_title"] = best["title"]
                 x["vpuniverse_version"] = best.get("version", "")

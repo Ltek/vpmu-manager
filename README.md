@@ -158,7 +158,10 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
   undo the fix before you replace the table with a newer version.
 - **The table on VPUniverse**: the **VPUniverse** column links each VPMU game to its table file's own page there,
   with that file's version and the day it was last updated (its title, and where that newest version was found, are
-  in the link's tooltip, so you can check it is really the right one). Four sources are read, and the newest release
+  in the link's tooltip, so you can check it is really the right one). A file goes only on its own edition's row
+  (LE, Pro, Premium, Home Edition, as its title, link or the spreadsheet says): a Pro table shows no link when only the
+  LE is on VPUniverse. **Edition?** marks a file that does not say which edition it is; **Premium**, a Premium file
+  shown on the LE (Stern's Premium and LE run the same software) when VPMU lists no Premium. Four sources are read, and the newest release
   of each file wins, by version first and by date when one has none: VPUniverse's own page of files tagged `vpmu` in
   VPX - Pinball Tables, VPUniverse's RSS feed, the [Virtual Pinball Spreadsheet](https://virtualpinballspreadsheet.github.io/)
   (what VPin Studio's update notices use) and a list bundled with each release. VPUniverse refuses its pages to some

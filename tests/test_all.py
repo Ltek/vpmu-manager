@@ -900,6 +900,29 @@ class VPUniverse(unittest.TestCase):
         vpuniverse.match_rows(found, [unsupported])
         self.assertNotIn("vpuniverse_url", unsupported)  # not supported: never matched, even if a title were close
 
+    def test_a_file_goes_only_on_the_row_of_its_own_edition(self):
+        """The user's report: Pro rows showed the LE file's link and version (many Pro tables are not on VPUniverse,
+        the LE is, and the user has the LE). From the real sources: each file goes on its own edition's row only; a
+        file that does not say its edition goes on each edition marked "unknown"; a Premium file (Stern's Premium and
+        LE share the software) on the LE row, marked, when VPMU lists no Premium."""
+        rows = catalog.build(SUPPORTED + catalog.SPIKE1, [])
+        entries = vpuniverse.merge(vpuniverse.bundled(), vpuniverse.parse_vps((Path(__file__).parent / "fixtures" / "vpsdb-vpmu.json").read_text(encoding="utf-8")),
+                                   vpuniverse.parse_rss((Path(__file__).parent / "fixtures" / "vpuniverse-rss.xml").read_text(encoding="utf-8")))
+        vpuniverse.match_rows(entries, rows)
+        for name in ("Black Knight: Sword of Rage", "Avengers: Infinity Quest", "Rush", "The Mandalorian", "Jurassic Park", "Star Wars"):
+            self.assertEqual(row(rows, name, "LE")["vpuniverse_fit"], "yes", name)
+            self.assertNotIn("vpuniverse_url", row(rows, name, "Pro"), name)  # the LE file is not the Pro's
+        self.assertNotIn("vpuniverse_url", row(rows, "Star Wars", "Home Edition"))
+        self.assertIn("33917-godzilla-pro", row(rows, "Godzilla", "Pro")["vpuniverse_url"])
+        self.assertNotIn("vpuniverse_url", row(rows, "Godzilla", "LE"))
+        self.assertEqual(row(rows, "Deadpool", "Pro")["vpuniverse_fit"], "unknown")  # its file does not say
+        self.assertEqual(row(rows, "King Kong: Myth of Terror Island", "LE")["vpuniverse_fit"], "premium")
+        self.assertNotIn("vpuniverse_url", row(rows, "James Bond 007 60th Anniversary", "LE"))  # James Bond 007 LE's file
+        self.assertEqual(vpuniverse.file_edition({"title": "Batman '66 Super Limited Edition - (Stern 2016)"}), "LE")
+        self.assertEqual(vpuniverse.file_edition({"title": "Deadpool (Stern 2018)", "url": "https://vpuniverse.com/files/file/1-deadpool-pro-vpmu/"}), "Pro")
+        self.assertEqual(vpuniverse.file_edition({"title": "Galactic Tank Force"}), "")
+        self.assertEqual(vpuniverse.edition_fit("", "", {""}), "yes")  # one table, no editions: any file fits
+
     def test_score_does_not_confuse_a_substring_for_a_word(self):
         """The real bug found: "dead" is a substring of "deadpool", so a plain substring check (the one
         vm_lookin._score uses for a squashed-together file name, which has no spaces to tell words apart) wrongly
