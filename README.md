@@ -114,6 +114,8 @@ After **Refresh All**, this tab lists what changed since you last marked it read
 - your games with a newer version in VPMU, or newer software from the maker
 - games and versions VPMU added or dropped, and the new release's notes that mention your games
 - a game you do not have yet, newly found on VPUniverse
+
+A game you already have is marked with a **You have it** chip.
 - the VPUniverse file for a table you already matched was updated, whether you have it or not
 
 Tick the items you are done with and press **Mark Read**: those stay hidden until something newer replaces them (a
@@ -269,6 +271,10 @@ Each section shows its state while closed.
 **Updates**: later starts do not go online. **Refresh All** installs a newer VPMU and reads the makers' versions.
 **Check for app update** installs a newer VPMU Manager and restarts it, running a **Refresh All** by itself once it
 is back. To do both at every start, tick "Check for updates when the app starts" (off by default).
+
+The check at start waits 3 seconds first, so the page is up before it begins; change the wait next to that tick
+(0 to 60 seconds). **Cancel** in the bar at the top stops a check at its next step and keeps what the last check
+found; pressed during the wait, it skips the check.
 
 ---
 

@@ -35,6 +35,10 @@ class Blocked(Exception):
     """Something the user has to do first; the message says what."""
 
 
+class Cancelled(Blocked):
+    """The user pressed Cancel: the work stops at its next step, nothing half done is kept."""
+
+
 # ---------------------------------------------------------------- saved state
 
 def load_json(name: str, default: Any) -> Any:

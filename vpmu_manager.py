@@ -58,6 +58,12 @@ class State:
         with self.lock:
             self.job.update(text=text, fraction=fraction)
 
+    def step(self, text: str, fraction: float = -1) -> None:
+        """Progress that also stops the work when Cancel was pressed (used where stopping leaves nothing half done)."""
+        if self.cancel.is_set():
+            raise common.Cancelled("Cancelled. What the last check found is kept.")
+        self.progress(text, fraction)
+
     def start(self, name: str, work: Callable[[], str]) -> bool:
         with self.lock:
             if self.job["running"]:
@@ -70,6 +76,9 @@ class State:
             done, error = "", ""
             try:
                 done = work() or ""
+            except common.Cancelled as exc:
+                done = str(exc)
+                common.log(f"{name}: cancelled")
             except common.Blocked as exc:
                 error = str(exc)
             except Exception as exc:  # noqa: BLE001 - shown on the page, with the trace in the log
@@ -128,8 +137,8 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     data: dict[str, Any] = {"when": time.strftime("%Y-%m-%d %H:%M"), "problems": []}
     found = None if rescan else vpx.cached_scan()
     if found is None or (online and time.time() - (common.DATA / common.mode_file("scan.json")).stat().st_mtime > 7 * 86400):
-        st.progress("Searching the drives for Visual Pinball X")
-        found = vpx.scan(st.progress)
+        st.step("Searching the drives for Visual Pinball X")
+        found = vpx.scan(st.step)
     chosen = common.settings().get("vpx_dir", "")
     all_targets = vpx.targets(found["installs"], chosen)
 
@@ -166,7 +175,7 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     for t in states:
         if not t["version"] or not vpmu.installed():
             continue
-        st.progress(f"Asking VPMU to check {t['user']}")
+        st.step(f"Asking VPMU to check {t['user']}")
         try:
             r = vpmu.inspect(t)
         except (common.Blocked, OSError) as exc:
@@ -177,7 +186,7 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
         merge_sets(sets, r["sets"])
     data.update(checks=expected_removed(checks, states), report="\n\n".join(reports), sets=sets)
 
-    st.progress("Reading what VPMU supports")
+    st.step("Reading what VPMU supports")
     supported = vpmu.supported(version if online else "") + catalog.SPIKE1
     data["supported"] = [{"set": s["set"], "title": s["title"]} for s in supported]
 
@@ -185,7 +194,7 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     entries = cached.get("entries", [])
     failed, failed_when = st.data.get("maker_problems", []), st.data.get("maker_problems_when", data["when"])
     if online or not entries:
-        st.progress("Reading the makers' pages")
+        st.step("Reading the makers' pages")
         fresh, failed, read_ok = makers.read_all(common.fetch)
         failed_when = data["when"]
         if read_ok:
@@ -200,7 +209,7 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     data["makers_unread"] = sorted({p.split(":", 1)[0].strip() for p in failed})
     data["online_when"] = data["when"] if online else st.data.get("online_when", "")
 
-    st.progress("Looking at your tables")
+    st.step("Looking at your tables")
     db = popper.find_database(found["popper"])
     folders = [Path(f["path"]) for f in data["folders"] if f["kind"] == "Tables"]
     folders += [Path(common.to_here(p)) for p in common.settings().get("table_folders", [])]
@@ -226,9 +235,10 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     # last good copy, so a start with no internet still has its links
     if online or not st.vpu_fresh or cached_vpu.get("parser") != vpuniverse.PARSER:
         st.vpu_fresh = True
-        st.progress("Reading VPUniverse (tables tagged vpmu)")
+        st.step("Reading VPUniverse (tables tagged vpmu)")
         began = time.time()
         fresh, vpu_problems, vpu_notes = read_vpuniverse(st)
+        st.step("Matching VPUniverse's files")
         took = time.time() - began
         if fresh:  # added to what was known, never replacing it: the feed holds only the newest files
             vpu_entries, vpu_when = vpuniverse.merge(vpu_entries, fresh), data["when"]
@@ -240,9 +250,10 @@ def check(st: State, install: bool = True, force: bool = False, rescan: bool = F
     data["vpuniverse"] = {"count": len(vpu_entries), "when": vpu_when, "problems": vpu_problems, "notes": vpu_notes}
     vpuniverse.match_rows(vpu_entries, data["rows"])
 
+    st.step("Putting it together")
     st.data = data
     rows = audited(st)
-    st.progress("Looking in your workspace folder")
+    st.step("Looking in your workspace folder")
     data["files"] = workspace.scan(search_folders(), {s["set"] for s in supported})
     common.save_json(common.mode_file("last-check.json"), data)
     if not common.load_json("seen.json", {}):  # the first look is what "new" is measured from
@@ -961,6 +972,14 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
             if value and not Path(value).is_dir():
                 raise ValueError("There is no such folder.")
             common.set_setting(key, value)
+        elif key == "start_delay":
+            try:
+                seconds = int(float(value or 0))
+            except ValueError:
+                raise ValueError("Give the seconds as a number, 0 to 60.") from None
+            if not 0 <= seconds <= 60:
+                raise ValueError("Give the seconds as a number, 0 to 60.")
+            common.set_setting(key, str(seconds))
         elif key == "look_for_built":  # on unless switched off, so off is stored
             common.set_setting(key, "yes" if value == "yes" else "no")
         elif key in ("keep_downloads", "fetch_parts", "check_at_start"):
@@ -985,7 +1004,7 @@ def handle(st: State, path: str, body: dict[str, Any]) -> dict[str, Any]:
         if key in ("download_folder", "tables_root", "vpx_dirs", "popper_db", "table_folders"):
             for v in value.split(";"):
                 installer.remember_place(v)
-        if key in ("download_folder", "tables_root", "keep_downloads", "fetch_parts", "check_at_start", "look_for_built"):
+        if key in ("download_folder", "tables_root", "keep_downloads", "fetch_parts", "check_at_start", "look_for_built", "start_delay"):
             return {}  # nothing on the computer changes: no new check
         if key in ("workspace", "workspace_now"):
             installer.remember_place(value)
@@ -1051,6 +1070,15 @@ def play(st: State, table: str) -> str:
 def start_work(st: State, port: int, first_start: bool) -> str:
     """What happens when the app opens. Off the internet unless the user asked for checks at start, except to install
     VPMU where there is none yet (the first run)."""
+    # a pause first (Setup: "Wait ... seconds"), so the page is up and Cancel can be pressed before anything starts
+    try:
+        delay = max(0.0, min(60.0, float(common.settings().get("start_delay", 3))))
+    except (TypeError, ValueError):
+        delay = 3.0
+    began = time.time()
+    while time.time() - began < delay:
+        st.step(f"Starting the check in {max(1, round(delay - (time.time() - began)))} s (Cancel to skip it)")
+        time.sleep(0.1)
     wanted = bool(common.settings().get("check_at_start"))
     # not after a restart for an update: a copy that failed would otherwise restart for ever
     if wanted and first_start:

@@ -1,5 +1,15 @@
 # Changelog
 
+## v2027.01.01.88
+
+- **A pause before the check at start**: 3 seconds by default, so the page is up first. Change it under Setup &
+  Maintenance, next to "Check for updates when the app starts" (0 to 60 seconds).
+- **Cancel works during a check.** Before, only the VPUniverse read and an install looked at it, so the check at
+  start ran on. Now every step of a check does: it stops at the next one and keeps what the last check found (an
+  install of VPMU itself is not stopped half way). Pressed during the pause at start, it skips the check. The bar is
+  also no longer rebuilt every second, which could swallow the click on its Cancel button.
+- **What's new**: "(you have this game)" is a **You have it** chip instead of text.
+
 ## v2027.01.01.87
 
 - **Running from another computer.** Two settings under Folders and options: the cabinet's folder as the cabinet has

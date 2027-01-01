@@ -134,6 +134,7 @@ function setupView(d){
   v.installed?`${esc(v.installed)} installed${current?', the latest':` &middot; latest is ${esc(v.latest||'unknown')}`}`:`not installed &middot; latest is ${esc(v.latest||'unknown')}`,
   `<p>Latest release: <b>${esc(v.latest||'unknown')}</b> ${esc(v.published||'')}. Last checked online: ${esc(d.online_when||'never')}. <b>Refresh All</b> at the top installs a newer VPMU and reads the makers' pages.</p>
   <p><label><input type="checkbox" data-flag="check_at_start" ${S.settings.check_at_start?'checked':''}> Check for updates when the app starts (VPMU Manager, VPMU and the makers' versions; needs internet)</label></p>
+  <p>Wait <input type="number" id="start_delay" min="0" max="60" step="1" style="width:5em" value="${esc(S.settings.start_delay??'3')}"> seconds after the app opens before its check starts (Cancel skips it) <button data-set="start_delay">Save</button></p>
   <p><button data-act="repair">Install again (repair)</button></p>
   ${v.notes?`<details class="fold"><summary>Release notes</summary><pre>${esc(v.notes)}</pre></details>`:''}`);
  // Visual Pinball X
@@ -239,7 +240,7 @@ function newsView(){
  const list=S.news||[];
  // one tick per item: Mark Read hides the ticked ones until something newer comes
  const keys=new Set(list.flatMap(s=>s.items.map(i=>i.key)));for(const k of [...NEWS_TICK])if(!keys.has(k))NEWS_TICK.delete(k);
- const news=list.length?list.map(s=>`<h3>${esc(s.title)}</h3><ul class="ticks">${s.items.map(i=>`<li><label><input type="checkbox" data-newstick="${esc(i.key)}" ${NEWS_TICK.has(i.key)?'checked':''}> ${esc(i.text)}</label>${i.id?` <button class="small-btn" data-goto="${esc(i.id)}">Show</button>`:''}</li>`).join('')}</ul>`).join('')
+ const news=list.length?list.map(s=>`<h3>${esc(s.title)}</h3><ul class="ticks">${s.items.map(i=>`<li><label><input type="checkbox" data-newstick="${esc(i.key)}" ${NEWS_TICK.has(i.key)?'checked':''}> ${esc(i.text)}</label>${i.owned?' <span class="stchip st-done">You have it</span>':''}${i.id?` <button class="small-btn" data-goto="${esc(i.id)}">Show</button>`:''}</li>`).join('')}</ul>`).join('')
    +`<p><button class="primary" data-newsread="1" ${NEWS_TICK.size?'':'disabled'}>Mark Read</button> <button data-newsall="1">Tick All</button> <button data-newsnone="1">Tick None</button></p>`
   :'<p class="muted">Nothing new since you last marked it read. <b>Refresh All</b> at the top reads VPMU and the makers\' pages.</p>';
  const upd=UPD===null?'':!UPD.length?'<p class="ok-t">Every installed table has the newest set VPMU supports.</p>'
@@ -487,7 +488,12 @@ function render(force){
  if(!S)return;
  const w=S.where||{};$('#where').textContent=w.network?`over the network, on ${w.computer}: Play is off`:'';
  const j=S.job;
- $('#jobbar').innerHTML=j.running?`<span class="spin"></span><span>${esc(j.text)}</span><progress ${j.fraction>=0?`value="${j.fraction}"`:''}></progress><button class="small-btn" data-act="cancel">Cancel</button>`:'';
+ // the bar is built once per job and then only its text and progress change: redrawing it each second replaced the
+ // Cancel button between press and release, so the click was lost
+ const bar=$('#jobbar');
+ if(!j.running){bar.innerHTML='';bar.dataset.n=''}
+ else{if(bar.dataset.n!==String(j.n)){bar.innerHTML='<span class="spin"></span><span class="jt"></span><progress></progress><button class="small-btn" data-act="cancel">Cancel</button>';bar.dataset.n=String(j.n)}
+  bar.querySelector('.jt').textContent=j.text;const pg=bar.querySelector('progress');if(j.fraction>=0)pg.value=j.fraction;else pg.removeAttribute('value')}
  $('#banner').innerHTML=j.running?'':j.error?`<div class="err">${esc(j.error)}<p><button class="small-btn" data-report="save">Save report</button> <button class="small-btn" data-report="copy">Copy report</button></p></div>`:j.done?resultHtml(j.done):'';
  const busy=()=>document.querySelectorAll('[data-act=self-update],[data-act=check],[data-act=repair],[data-act=scan],[data-start],[data-popper],[data-copyrom],[data-usebuilt],[data-screens],[data-fixscript],[data-emu],[data-fix],[data-set],[data-flag],[data-updrun],[data-updload],[data-diskfix],[data-scoresave],[data-scoresall],[data-restore],[data-refiles],[data-wsreset]').forEach(b=>{if(j.running)b.disabled=true});
  document.querySelectorAll('[data-act=check],[data-act=self-update]').forEach(b=>b.disabled=j.running);
@@ -591,7 +597,7 @@ document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
  if(d.newstick!==undefined){t.checked?NEWS_TICK.add(d.newstick):NEWS_TICK.delete(d.newstick);const b=document.querySelector('[data-newsread]');if(b)b.disabled=!NEWS_TICK.size;return}
  if(t.classList?.contains('nip')){NIPticks[d.stem]=t.checked;return}
  if(d.fsall!==undefined){F.all=t.checked;browseTo($('#fspath').value);return}
- if(['workspace','workspace_now','download_folder','tables_root','popper_db','table_folders','vpx_dirs','this_computer_name','cabinet_local','cabinet_network'].includes(t.id)){try{await api('/api/setting',{what:t.id,value:t.value})}finally{refresh(true)}}
+ if(['workspace','workspace_now','download_folder','tables_root','popper_db','table_folders','vpx_dirs','this_computer_name','cabinet_local','cabinet_network','start_delay'].includes(t.id)){try{await api('/api/setting',{what:t.id,value:t.value})}finally{refresh(true)}}
  else if(d.inner){W.inner=t.value;W.name='';W.picks=[];W.useNew=[];t.blur();replan()}
  else if(d.dif){W.dif=t.value;t.blur();replan()}
  else if(d.pickfile){W.picks=t.checked?[...W.picks,d.pickfile]:W.picks.filter(x=>x!==d.pickfile);t.blur();replan()}
@@ -605,7 +611,7 @@ document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;
   else{if(d.w==='target')W.target=t.value.trim();else if(d.w==='name')W.name=t.value.trim();else if(d.w==='key')W.key=t.value;else if(d.w==='key2')W.key2=t.value;else{W.path[d.w]=t.value;remember(d.w,t.value);if(d.w==='vpx'||d.w==='folder'){W.inner='';W.dif='';W.picks=[];W.useNew=[];W.name=''}}t.blur();if(d.w==='folder')fillFromFolder();else replan()}}
  else if(d.flag){await api('/api/setting',{what:d.flag,value:t.checked?'yes':''});refresh(true)}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&['workspace','workspace_now','download_folder','tables_root','popper_db','table_folders','vpx_dirs','this_computer_name','cabinet_local','cabinet_network'].includes(e.target.id))e.target.blur()});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&['workspace','workspace_now','download_folder','tables_root','popper_db','table_folders','vpx_dirs','this_computer_name','cabinet_local','cabinet_network','start_delay'].includes(e.target.id))e.target.blur()});
 // a Save button keeps the box's focus, so the folder is saved once, by the button
 document.addEventListener('mousedown',e=>{if(e.target.closest('[data-set]'))e.preventDefault()});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fspath'){e.preventDefault();browseTo(e.target.value)}});

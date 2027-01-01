@@ -1132,15 +1132,15 @@ class Start(unittest.TestCase):
         st.data = {"rows": [1]}
         with mock.patch.object(app, "check") as check, mock.patch.object(vpmu, "installed", return_value={"version": "1"}), \
                 mock.patch.object(app, "update_app") as update, mock.patch.object(selfupdate, "staged", return_value=False):
-            common.save_json("settings.json", {})
+            common.save_json("settings.json", {"start_delay": "0"})
             app.start_work(st, 1, True)
             self.assertFalse(check.call_args[1]["install"])
             update.assert_not_called()
-            common.save_json("settings.json", {"check_at_start": "yes"})
+            common.save_json("settings.json", {"check_at_start": "yes", "start_delay": "0"})
             app.start_work(st, 1, True)
             self.assertTrue(check.call_args[1]["install"])
             update.assert_called_once()
-            common.save_json("settings.json", {})
+            common.save_json("settings.json", {"start_delay": "0"})
             with mock.patch.object(vpmu, "installed", return_value={}):  # first run: VPMU still gets installed
                 app.start_work(st, 1, True)
             self.assertTrue(check.call_args[1]["install"])
@@ -1645,6 +1645,61 @@ class Server(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError):
             post("/api/fix-everything", {}, **ok)
 
+class CancelAndStartDelay(unittest.TestCase):
+    """The user's report: Cancel did nothing during the check at start. A check stops at its next step, keeping what
+    the last check found; the start waits a few seconds first (a setting), and Cancel then skips the check."""
+
+    def setUp(self):
+        common.DATA.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(common.save_json, "settings.json", {})
+
+    def wait(self, st):
+        for _ in range(200):
+            if not st.job["running"]:
+                return
+            time.sleep(0.02)
+        self.fail("the job did not stop")
+
+    def test_cancel_stops_a_check_at_its_next_step(self):
+        st = app.State()
+        st.data = {"rows": ["kept"]}
+        reached = threading.Event()
+
+        def scan(progress):
+            reached.set()
+            for _ in range(500):
+                progress("Searching the drives", -1)
+                time.sleep(0.01)
+            return {"installs": [], "loose_inis": [], "popper": []}
+
+        with mock.patch.object(vpx, "cached_scan", return_value=None), mock.patch.object(vpx, "scan", scan):
+            st.start("Checking", lambda: app.check(st, install=False))
+            reached.wait(2)
+            st.cancel.set()
+            self.wait(st)
+        self.assertEqual(st.job["error"], "")
+        self.assertIn("Cancelled", st.job["done"])
+        self.assertEqual(st.data, {"rows": ["kept"]})  # nothing half done replaces the last check
+
+    def test_the_start_waits_and_cancel_skips_the_check(self):
+        common.save_json("settings.json", {"start_delay": "1"})
+        st = app.State()
+        with mock.patch.object(app, "check") as check:
+            st.start("Checking", lambda: app.start_work(st, 0, False))
+            time.sleep(0.3)
+            self.assertIn("Starting the check in", st.job["text"])
+            st.cancel.set()
+            self.wait(st)
+        check.assert_not_called()
+        self.assertIn("Cancelled", st.job["done"])
+        common.save_json("settings.json", {"start_delay": "0"})
+        with mock.patch.object(app, "check", return_value="") as check, mock.patch.object(vpmu, "installed", return_value=True):
+            began = time.time()
+            app.start_work(app.State(), 0, False)
+        check.assert_called_once()
+        self.assertLess(time.time() - began, 0.5)
+
+
 class OverTheNetwork(unittest.TestCase):
     """The user's report: started from the cabinet's folder on another PC, the app showed the cabinet's VPX twice
     (C:\\vPinball\\VPinballX and \\\\ARCADE-PIN\\vPinball\\VPinballX) and called Popper's correct launch script
@@ -2113,7 +2168,9 @@ class News(unittest.TestCase):
         self.assertEqual(said["Your tables"], ["Alpha LE: VPMU now supports 1.10 (you have 1.00)",
                                                "Alpha LE: the maker released 1.20; VPMU does not support it yet"])
         self.assertEqual(said["Stopped working"], ["Alpha LE: The table needs the ROM set."])
-        self.assertEqual(said["New in VPMU"], ["Alpha 1.10 (you have this game)", "Gamma 1.00"])
+        self.assertEqual(said["New in VPMU"], ["Alpha 1.10", "Gamma 1.00"])
+        owned = {i["text"]: i["owned"] for s in got if s["title"] == "New in VPMU" for i in s["items"]}
+        self.assertEqual(owned, {"Alpha 1.10": True, "Gamma 1.00": False})  # a chip on the page, not in the text
         self.assertEqual(said["No longer supported"], ["Beta 1.00"])
         self.assertEqual(said["VPMU"], ["VPMU 1.4.0 is now 1.4.1", "Alpha: sound fixed"])
 
@@ -2174,10 +2231,10 @@ class News(unittest.TestCase):
                  game("b", "Beta", "2.0", "2026-12-09T00:00:00Z", mine=False)]  # same version, listing edited
         got = {s["title"]: [i["text"] for i in s["items"]] for s in whatsnew.news(seen, after, supported, "1.4.0", "")}
         # the same version with a later date is an edited listing (VPS's updatedAt), not a new file: no alert
-        self.assertEqual(got["VPUniverse file updated"], ["Alpha: the VPUniverse file was updated to 1.1 (you have this game)"])
+        self.assertEqual(got["VPUniverse file updated"], ["Alpha: the VPUniverse file was updated to 1.1"])
         no_version = [game("a", "Alpha", "", "2026-12-06T00:00:00Z", mine=True), before[1]]  # the feed: a date only
         got = {s["title"]: [i["text"] for i in s["items"]] for s in whatsnew.news(seen, no_version, supported, "1.4.0", "")}
-        self.assertEqual(got["VPUniverse file updated"], ["Alpha: the VPUniverse file was updated (you have this game)"])
+        self.assertEqual(got["VPUniverse file updated"], ["Alpha: the VPUniverse file was updated"])
 
         unchanged = [game("a", "Alpha", "1.0", "2026-12-01T00:00:00Z", mine=True), before[1]]
         self.assertNotIn("VPUniverse file updated", {s["title"] for s in whatsnew.news(seen, unchanged, supported, "1.4.0", "")})
