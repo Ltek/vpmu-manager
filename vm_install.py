@@ -55,6 +55,21 @@ ANYWAY = "Install even if the version differs"
 BUILD_ANYWAY = "Build the ROM even though this table does not name it"
 SECOND_FILE = {"tbl_": "The Big Lebowski also needs a ZIP of the machine's game folder: choose both files."}
 SET_FILES = (".zip", ".7z")
+# sets VPMU plays from another set's files: the same card as another model, with its own NVRAM. VPMU 1.4.6's
+# src/wpc/spike2.c: "#define rom_bm66_114s rom_bm66_114h", and spike2_find_set takes the parent's zip or folder (and
+# bm66_114h_tv) when the clone has none of its own. So a table asking for the SLE needs only the LE's set, unrenamed
+SAME_CARD = {"bm66_114s": "bm66_114h"}
+
+
+def plays_from(name: str) -> list[str]:
+    """The sets whose files can play ``name``: itself, and its parent when it is a same-card clone."""
+    return [name] + ([SAME_CARD[name]] if name in SAME_CARD else [])
+
+
+def with_clones(names: set[str] | list[str]) -> set[str]:
+    """``names`` and every same-card clone they make playable (bm66_114h gives bm66_114s too)."""
+    have = {n.lower() for n in names}
+    return have | {clone for clone, parent in SAME_CARD.items() if parent in have}
 NOT_SOFTWARE = {".vpx", ".directb2s", ".nix", ".ini", ".vbs", ".txt", ".pdf", ".jpg", ".jpeg", ".png", ".mp4", ".mp3", ".url", ".nfo", ".info", ".dif", ".exe", ".dll"}
 RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL", *(f"{d}{n}" for d in ("COM", "LPT") for n in range(1, 10))}
 
@@ -397,11 +412,12 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         rom_set = (rom.stem if rom.suffix.lower() in SET_FILES else rom.name).lower()
         if rom_set not in versions:
             problems.append(f"{rom.name} is not a set VPMU knows for {name} ({', '.join(versions)}). A set's file is named <set>.zip.")
-        elif wanted and rom_set != wanted and not anyway:
+        elif wanted and rom_set != wanted and rom_set not in plays_from(wanted) and not anyway:
             problems.append(f"The table asks for {wanted} ({versions[wanted]}), and this set is {rom_set} ({versions[rom_set]}). "
                             f"Tick \"{ANYWAY}\" to use it.")
-    elif folder is not None and wanted and find_set(wanted, [folder / "pinmame" / "roms"]) and not want.get("newest"):
-        rom_set = wanted
+    elif folder is not None and wanted and any(find_set(s, [folder / "pinmame" / "roms"]) for s in plays_from(wanted)) \
+            and not want.get("newest"):
+        rom_set = next(s for s in plays_from(wanted) if find_set(s, [folder / "pinmame" / "roms"]))
     else:
         rom_set = wanted
         if software:
@@ -455,7 +471,7 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
         steps.append(switched)
     if foreign and (anyway or out.get("runs_vpmu")):
         steps.append("Warning: " + foreign)
-    if anyway and wanted and rom_set and rom_set != wanted:
+    if anyway and wanted and rom_set and rom_set not in plays_from(wanted):
         steps.append(f"Change the table's script to use {rom_set} instead of {wanted} (a .vbs beside the table; the .vpx is not changed)")
     if folder is None and rom is not None:
         problems.append("With only a ROM set there is nothing to do yet: also point to its table file or folder.")
@@ -494,7 +510,10 @@ def plan(want: dict[str, Any], rows: list[dict[str, Any]], tables_root: str, pop
     if building and part and out["part_allowed"]:
         steps.append(f"VPMU downloads {part}, unless it already has it")
     if building:
-        steps.append(f"Build the ROM set {rom_set or 'the files give'} with VPMU")
+        parent = SAME_CARD.get(rom_set, "")
+        steps.append(f"Build the ROM set {parent} with VPMU: {rom_set}, which the table asks for, plays from its files "
+                     "(the same card, with its own scores and settings)" if parent
+                     else f"Build the ROM set {rom_set or 'the files give'} with VPMU")
     if folder is not None:
         have = find_set(rom_set, [folder / "pinmame" / "roms"]) if rom_set else None
         steps.append(f"{rom_set} is already in {folder / 'pinmame' / 'roms'}" if have and not rom else
@@ -577,6 +596,10 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         if not made:
             raise common.Blocked("VPMU's builder gave no ROM set.")
         expected = p["wanted"] or p["set"]
+        parent = SAME_CARD.get(expected, "")
+        if expected and expected not in made and parent in made:
+            ok(f"{expected} plays from {parent}'s files in VPMU (the same card, its own scores and settings): nothing to rename")
+            expected = parent
         if expected and expected not in made:
             usable = [s for s in made if s in p["sets"]]
             if not (p.get("anyway") and usable):
@@ -637,7 +660,7 @@ def run(p: dict[str, Any], key: str, progress: Progress, cancel: threading.Event
         table = folder / (p.get("file") or table_file.name) if table_file is not None else None
         if table is None or not table.is_file():
             table = next(iter(sorted(folder.glob("*.vpx"), key=lambda f: f.stat().st_mtime, reverse=True)), None)
-        if table is not None and p.get("anyway") and p.get("wanted") and p["set"] != p["wanted"]:
+        if table is not None and p.get("anyway") and p.get("wanted") and p["set"] not in plays_from(p["wanted"]):
             try:
                 ok(scriptfix.point_at(table, p["wanted"], p["set"]))
             except (common.Blocked, OSError) as exc:

@@ -1,5 +1,15 @@
 # Changelog
 
+## v2027.01.01.82
+
+- **Batman 66 SLE tables install.** A table that asks for `bm66_114s` stopped with "The files gave bm66_114h, and this
+  table needs bm66_114s". VPMU 1.4.6 plays the SLE from the LE's files (the same card: `#define rom_bm66_114s
+  rom_bm66_114h` in its source, and it takes `bm66_114h`'s zip and `bm66_114h_tv` when there is no `bm66_114s` of
+  its own), so the LE's set now goes in as VPMU builds it: no renaming, no script change, no tick box. On Tables such
+  a table counts as installed with `bm66_114h`.
+- The list of VPMU's sets bundled with the app (used offline) is 1.4.6's: 115 sets, with Predator, Alien 4.14,
+  Heighway's Alien, Batman 66 SLE, Dune, Winchester Mystery House, Fathom Revisited and a Jurassic Park MOD.
+
 ## v2027.01.01.81
 
 - **Free space is checked before any download.** The drive must have room for the download and for unpacking and

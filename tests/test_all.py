@@ -285,7 +285,7 @@ class Patch(unittest.TestCase):
 
 class Catalog(unittest.TestCase):
     def test_supported_snapshot(self):
-        self.assertEqual(len(SUPPORTED), 106)
+        self.assertEqual(len(SUPPORTED), 115)  # VPMU 1.4.6's list
 
     def test_vpuniverse_word_and_tag_page_fallback(self):
         """vpuniverse_query_word is kept for its longest-word logic but no longer builds a search link: a plain
@@ -314,10 +314,10 @@ class Catalog(unittest.TestCase):
         self.assertEqual(row(rows, "James Bond 007 60th Anniversary", "LE")["maker_version"], "1.11.0")
         # a MOD with its own name is a row of its own; a MOD of the same game sits under it
         self.assertIn("MOD of Iron Maiden", row(rows, "Beastie Boys", "LE")["note"])
-        self.assertEqual(len(row(rows, "Jurassic Park", "LE")["mods"]), 1)
+        self.assertEqual(len(row(rows, "Jurassic Park", "LE")["mods"]), 2)  # 1.4.6 added jpark_116hc
         self.assertEqual(row(rows, "Jurassic Park", "Pro")["mods"], [])
         sets = sum(len(r["sets"]) + sum(len(m["sets"]) for m in r["mods"]) for r in rows)
-        self.assertEqual(sets, 106)
+        self.assertEqual(sets, 115)
 
     def test_maker_pages(self):
         spooky = makers.parse_spooky('<a href="https://spookypinball.s3.us-east-2.amazonaws.com/looneytoons/software_versions/v26.11.30/2026.11.24.looney">'
@@ -1473,7 +1473,8 @@ class Makers(unittest.TestCase):
         totan = makers.parse_totan("how-to-update-game-code-from-0-97-0-982 how-to-update-game-code-from-0-982-0-992")[0]
         self.assertEqual(totan["version"], "0.9.92")
         rows = catalog.build(SUPPORTED, [], makers.PAGES)
-        self.assertEqual([r["name"] for r in rows if not r["page"]], [])
+        # Haggis Pinball (Fathom Revisited, new in VPMU 1.4.6) has no maker page known to the app yet
+        self.assertEqual([r["name"] for r in rows if not r["page"]], ["Fathom Revisited"])
 
 
 class MakerFiles(unittest.TestCase):
@@ -1725,6 +1726,41 @@ class Install(unittest.TestCase):
             common.download("https://example.com/big.zip", dest, unpacked=1.0)
         self.assertIn("and unpacking it", str(said.exception))
         self.assertFalse(dest.exists() or dest.with_name("big.zip.part").exists())
+
+    def test_batman_66_sle_table_plays_from_the_le_set(self):
+        """The user's report: a Batman 66 SLE table asks for bm66_114s; VPMU's builder makes bm66_114h from Stern's card,
+        and the install stopped ("The files gave bm66_114h, and this table needs bm66_114s"). VPMU 1.4.6 plays the SLE
+        from the LE's files (spike2.c: "#define rom_bm66_114s rom_bm66_114h", spike2_find_set takes the parent's zip
+        or folder, and bm66_114h_tv), so the LE's set goes in as it is: no rename, no script change, no tick box."""
+        folder = self.root / "Batman 66 SLE (Stern2016)"
+        vpx_file = self.table(folder, "Batman66_1.2.24", rom="bm66_114s")
+        software = self.dir / "batman-1_14_0.Release.8G.sdcard.raw.zip"
+        software.write_bytes(b"x")
+        p = self.plan(vpx=str(vpx_file), software=str(software), folder=str(folder))
+        self.assertTrue(p["ok"], p["problems"])
+        self.assertEqual(p["wanted"], "bm66_114s")
+        self.assertTrue(any("Build the ROM set bm66_114h" in s and "bm66_114s" in s for s in p["steps"]), p["steps"])
+        self.assertFalse(any("Change the table's script" in s for s in p["steps"]))
+
+        def build(sources, key, parts, progress, cancel, target, out):
+            (out / "bm66_114h.zip").write_bytes(b"set")
+            (out / "bm66_114h_tv").mkdir()
+        with mock.patch.object(vpmu, "build_set", build):
+            said = installer.run(p, "", lambda *a: None, threading.Event(), None, None, set(), "")
+        roms = folder / "pinmame" / "roms"
+        self.assertTrue((roms / "bm66_114h.zip").is_file() and (roms / "bm66_114h_tv").is_dir())
+        self.assertFalse((roms / "bm66_114s.zip").exists())  # not renamed: VPMU finds the LE's
+        self.assertFalse((folder / "Batman66_1.2.24.vbs").read_text().count("bm66_114h"))  # script untouched
+        self.assertIn("plays from bm66_114h's files", said)
+        # on Tables: the table counts as installed, not "needs the ROM set" or "asks for a set you do not have"
+        found = tables.find_tables([self.root], {s["set"] for s in SUPPORTED})
+        out = tables.audit(self.rows, found, {}, None, {})
+        flags = row(out, "Batman 66", "LE")["flags"]
+        self.assertIn("installed", flags)
+        self.assertNotIn("problem", flags)
+        self.assertNotIn("needs_rom", flags)
+        # VPMU's own check listing only the LE's set: the same
+        self.assertIn("installed", row(tables.audit(self.rows, found, {"bm66_114h": {"status": "Ready", "where": "roms folder"}}, None, {}), "Batman 66", "LE")["flags"])
 
     def test_check_space_wants_ten_percent_more(self):
         with mock.patch.object(common, "free_space", return_value=(1100, "D:\\")):

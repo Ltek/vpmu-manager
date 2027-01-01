@@ -49,7 +49,7 @@ def find_tables(folders: list[Path], known_sets: set[str]) -> list[dict[str, Any
                     local = install.local_roms(path)
                     out.append({"path": str(path), "name": path.stem, "sets": info["sets"], "old_script": info["old_script"],
                                 "fix": scriptfix.status(path),
-                                "local": None if local is None else install.sets_in(local)})
+                                "local": None if local is None else sorted(install.with_clones(install.sets_in(local)))})
     common.save_json("tables-cache.json", new_cache)
     return out
 
@@ -59,7 +59,13 @@ def audit(rows: list[dict[str, Any]], tables: list[dict[str, Any]], sets: dict[s
     """Each row with what the user has of it and its status chips.
 
     ``sets``: VPMU's own check, {set: {status, where}}. ``popper``: lower-case file names in Popper, or None without Popper.
+    A same-card clone (bm66_114s) counts as there when its parent's files are (VPMU plays it from them).
     """
+    sets = {**{clone: sets[parent] for clone, parent in install.SAME_CARD.items()
+               if sets.get(parent, {}).get("status") not in (None, "", "Missing")
+               and sets.get(clone, {}).get("status") in (None, "", "Missing")}, **{k: v for k, v in sets.items()
+               if not (k in install.SAME_CARD and v.get("status") in (None, "", "Missing")
+                       and sets.get(install.SAME_CARD[k], {}).get("status") not in (None, "", "Missing"))}}
     def shared(name: str) -> bool:
         """Whether a table without its own roms folder finds the set: VPMU saw it somewhere else than a table's."""
         have = sets.get(name, {})
