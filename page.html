@@ -237,7 +237,12 @@ const HAVE=[['vpx','Table File','The .vpx, or a ZIP, 7z or RAR holding it (for o
 function makerKinds(){const x=items().find(i=>i.mark_id===W.game);const k=(S.maker_files||{})[x?.maker];return k&&k.length?k:['*']}
 const items=()=>S.rows.flatMap(r=>[r,...r.mods.map(m=>({...m,maker:r.maker,label:r.name+' '+r.edition+' ('+m.name+')'}))]).filter(x=>x.sets&&x.sets.length);
 // Folder to look in starts as the workspace folder, when one is set
-function newWizard(game){W={game:game||'',lookin:wsNow()||pref('vpmu-lookin',''),found:null,auto:{},anyway:false,have:{},path:{},inner:'',dif:'',picks:[],useNew:[],key:'',name:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;render(true);if(W.lookin)lookIn()}
+function newWizard(game){W={game:game||'',lookin:wsNow()||pref('vpmu-lookin',''),found:null,auto:{},anyway:false,have:{},path:{},inner:'',dif:'',picks:[],useNew:[],key:'',name:'',target:'',popper:pref('vpmu-popper',true),plan:null};open=null;
+ // a table the app already found for this game: its folder is filled in as the Existing Table Folder, so the user
+ // sees where it is, and its .vpx with it (fillFromFolder)
+ const x=game?items().find(i=>i.mark_id===game):null;
+ if(x&&(x.tables||[]).length){W.have.folder=true;W.path.folder=parent(x.tables[0]);W.foundFolder={path:W.path.folder,copies:x.tables.length}}
+ render(true);if(W.lookin)lookIn();if(W.foundFolder)fillFromFolder()}
 // fill the fields from the folder; what you typed or picked yourself is left alone
 async function lookIn(){if(!W||!W.lookin)return;const w=W,seq=W.seqL=(W.seqL||0)+1;W.looking=true;render(true);
  let r;try{r=await api('/api/look-in',{path:W.lookin,game:W.game})}catch(e){w.looking=false;if(w===W){W.found=null;render(true)}return}
@@ -315,7 +320,7 @@ function wizardView(){
  ${foundNote()}
  <p>What do you already have? Tick it and point to it.</p>
  ${HAVE.map(([id,label,hint])=>`<div class="opt ${W.have[id]?'sel':''}"><label><input type="checkbox" data-have="${id}" ${W.have[id]?'checked':''}> ${esc(label)}</label> <span class="muted small">${esc(hint)}</span>
-  ${W.have[id]?`<div class="row"><input type="text" data-w="${id}" id="w-${id}" value="${esc(W.path[id]||'')}" placeholder="${id==='software'?'Path, local or \\\\nas\\...; several files separated by ;':'Path, local or \\\\nas\\...'}"><button data-browse="${id}">Browse...</button></div>`:''}${others(id)}</div>`).join('')}
+  ${W.have[id]?`<div class="row"><input type="text" data-w="${id}" id="w-${id}" value="${esc(W.path[id]||'')}" placeholder="${id==='software'?'Path, local or \\\\nas\\...; several files separated by ;':'Path, local or \\\\nas\\...'}"><button data-browse="${id}">Browse...</button></div>`:''}${id==='folder'&&W.foundFolder&&W.have.folder&&W.path.folder===W.foundFolder.path?`<div class="muted small" style="margin-top:6px">Found by the app: the table for this game is in this folder${W.foundFolder.copies>1?` (it has ${W.foundFolder.copies} copies: this is the first; open its row on Tables to see each)`:''}. Untick it to install somewhere else.</div>`:''}${others(id)}</div>`).join('')}
  <p class="keyrow"><input type="password" class="wide${keys&&!W.key?' needkey':''}" id="wkey" data-w="key" data-needed="${keys?1:''}" autocomplete="off" title="${bof?'The passphrase':'The key'}" placeholder="${keyHint}" value="${esc(W.key)}"><button type="button" class="small-btn" data-showkey="wkey" title="Show what you typed">&#128065;</button></p>
  ${keys===2?`<p class="keyrow"><input type="password" class="wide${W.key2?'':' needkey'}" id="wkey2" data-w="key2" data-needed="1" autocomplete="off" title="${bof?'The game key':'The second key'}" placeholder="${key2Hint}" value="${esc(W.key2||'')}"><button type="button" class="small-btn" data-showkey="wkey2" title="Show what you typed">&#128065;</button></p>`:''}
  ${W.reading?'<p><span class="spin"></span> Reading the table file...</p>':''}

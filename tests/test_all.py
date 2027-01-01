@@ -2121,6 +2121,9 @@ class PageHtml(unittest.TestCase):
         self.assertNotIn("128279", self.page)  # the old decimal entity, in &#...; or any other escaping
         self.assertIn("vpuCell=x=>x.vpuniverse_url?", self.page)
         self.assertIn("${rowInstall(x)}", self.page)  # Install / Update / Repair on the row itself, not only when opened
+        # the installer opened for a game whose table was found fills in that table's folder, and says so
+        self.assertIn("W.have.folder=true;W.path.folder=parent(x.tables[0])", self.page)
+        self.assertIn("Found by the app: the table for this game is in this folder", self.page)
         self.assertIn("<th>VPUniverse</th>", self.page)  # its own column in the grid, not hidden in the open row
         self.assertIn("<th>Table</th><th>Features</th>", self.page)  # NIX / INI chips in their own column
 

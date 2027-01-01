@@ -1,5 +1,11 @@
 # Changelog
 
+## v2027.01.01.80
+
+- **The installer fills in the table the app found.** Opened from a game's row (Add the ROM set, Update, ...), it
+  ticks **Existing Table Folder** with that table's folder and its .vpx as the Table File, and says it was found
+  there, so you see where it is. With several copies, the first is filled in and the note says so.
+
 ## v2027.01.01.79
 
 - **A VPUniverse file that names its ROM set goes on that set's row.** The bundled list now keeps the ROM set each

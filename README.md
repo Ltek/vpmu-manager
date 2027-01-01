@@ -146,6 +146,8 @@ Every table VPMU supports, and makers' titles it does not, with your ROM version
   as long as it is on (both go dim, saying so); click it again, click a maker or status pill, or type a search to
   go back to them.
 - **Install**, **Update**, **Repair**, **Add the ROM set** or **Add the table** is on each row, beside its status.
+  When the app already found the game's table, the installer opens with its folder filled in as the **Existing
+  Table Folder** (and its .vpx as the Table File), saying it was found there.
 - **Open a row** to see what the table needs and the rest of its buttons.
 - **Installed** marks a table that is set up. **Ready** appears beside **Update available** when the app has what the
   update needs: the maker's download, or the file in your workspace.
