@@ -52,6 +52,8 @@ tr.mod td:first-child{padding-left:34px}
 .opt label{font-weight:600;cursor:pointer}.opt .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.opt input[type=text]{flex:1;min-width:260px}
 .plan li{margin:3px 0}
 details.newsfold{margin:4px 0}details.newsfold>summary{cursor:pointer;padding:6px 0;list-style-position:outside}details.newsfold>summary .h{font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent,#58a6ff);font-size:14px}
+ul.ticks li{display:flex;align-items:center;gap:6px}ul.ticks li input{margin:0}
+.icon-btn{padding:1px 6px;font-size:13px;line-height:1.3;min-width:30px}.icon-gap{display:inline-block;width:30px;flex:none}
 ul.ticks{list-style:none;padding-left:4px;margin:4px 0}ul.ticks li{margin:4px 0}ul.ticks label{cursor:pointer}ul.ticks input{margin-right:6px}
 dialog{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;width:min(700px,92vw)}dialog::backdrop{background:rgba(0,0,0,.55)}
 .pick{position:relative;display:inline-block;width:min(520px,100%);vertical-align:middle}.pick input{width:100%}
@@ -252,11 +254,14 @@ function useFile(f){
  render(true);replan();
 }
 const NEWS_TICK=new Set();
+const GLASS='<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="vertical-align:-2px"><circle cx="6.5" cy="6.5" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 10l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 function newsView(){
  const list=S.news||[];
  // one tick per item: Mark Read hides the ticked ones until something newer comes
  const keys=new Set(list.flatMap(s=>s.items.map(i=>i.key)));for(const k of [...NEWS_TICK])if(!keys.has(k))NEWS_TICK.delete(k);
- const news=list.length?list.map(s=>newsFold('news:'+s.title,s.title,s.items.length,`<ul class="ticks">${s.items.map(i=>`<li><label><input type="checkbox" data-newstick="${esc(i.key)}" ${NEWS_TICK.has(i.key)?'checked':''}> ${esc(i.text)}</label>${i.owned?' <span class="stchip st-done">You have it</span>':''}${i.id?` <button class="small-btn" data-goto="${esc(i.id)}">Show</button>`:''}</li>`).join('')}</ul>`)).join('')
+ const news=list.length?list.map(s=>newsFold('news:'+s.title,s.title,s.items.length,`<ul class="ticks">${s.items.map((i,n)=>{const id='nt-'+esc(s.title).replace(/\W+/g,'')+'-'+n;
+   // the tick, then the magnifying glass (opens the game on Tables; a space where there is none, so the text lines up), then the text
+   return `<li><input type="checkbox" id="${id}" data-newstick="${esc(i.key)}" ${NEWS_TICK.has(i.key)?'checked':''}>${i.id?`<button class="icon-btn" data-goto="${esc(i.id)}" title="Show it on Tables" aria-label="Show it on Tables">${GLASS}</button>`:'<span class="icon-gap"></span>'}<label for="${id}">${esc(i.text)}</label>${i.owned?' <span class="stchip st-done">You have it</span>':''}</li>`}).join('')}</ul>`)).join('')
    +`<p><button class="primary" data-newsread="1" ${NEWS_TICK.size?'':'disabled'}>Mark Read</button> <button data-newsall="1">Tick All</button> <button data-newsnone="1">Tick None</button></p>`
   :'<p class="muted">Nothing new since you last marked it read. <b>Refresh All</b> at the top reads VPMU and the makers\' pages.</p>';
  const upd=UPD===null?'':!UPD.length?'<p class="ok-t">Every installed table has the newest set VPMU supports.</p>'

@@ -1,5 +1,10 @@
 # Changelog
 
+## v2027.01.01.90
+
+- **What's new**: each item's **Show** button is a magnifying glass, at the left after its tick box, so the texts line
+  up. It still opens the game on Tables.
+
 ## v2027.01.01.89
 
 - **What's new**: each part (Your tables, New in VPMU, VPMU, ...) folds open or closed from its heading, which shows
